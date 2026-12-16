@@ -17,6 +17,14 @@ public struct SavedLink: Codable, Identifiable, Sendable {
     fileprivate let captureSource: ReplayCapture.Source?
 
     public var label: String { title.isEmpty ? webLink(url)?.host ?? url : title }
+
+    fileprivate var reviewSourcePriority: Int {
+        switch captureSource ?? .manual {
+        case .manual: return 0
+        case .live: return 1
+        case .backfill: return 2
+        }
+    }
 }
 
 public struct SavedPassage: Codable, Equatable, Sendable {
@@ -228,6 +236,9 @@ public struct LocalLibrary: Sendable {
             let leftPassage = left.passage?.savedAt ?? -1
             let rightPassage = right.passage?.savedAt ?? -1
             if leftPassage != rightPassage { return leftPassage > rightPassage }
+            if left.reviewSourcePriority != right.reviewSourcePriority {
+                return left.reviewSourcePriority < right.reviewSourcePriority
+            }
             if left.savedAt != right.savedAt { return left.savedAt > right.savedAt }
             return left.url < right.url
         }

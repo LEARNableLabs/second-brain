@@ -281,21 +281,25 @@ final class LibraryTests: XCTestCase {
         let backup = root.appendingPathComponent("links.json")
         let data = Data("""
         {"captures":{"2026-12-13":[
-          {"url":"https://example.org/new","title":"Newest link","timestamp":300},
+          {"url":"https://example.org/history","title":"History visit","timestamp":900,"source":"backfill"},
+          {"url":"https://example.org/visit","title":"Recent visit","timestamp":800,"source":"live"},
+          {"url":"https://example.org/new","title":"Newest save","timestamp":300,"source":"manual"},
           {"url":"https://example.org/shade","title":"Newest passage","timestamp":100,"passage":{"text":"Shade notes","savedAt":500}},
           {"url":"https://example.org/light","title":"Older passage","timestamp":200,"passage":{"text":"Light notes","savedAt":400}},
-          {"url":"https://example.org/old","title":"Oldest link","timestamp":50}
+          {"url":"https://example.org/old","title":"Legacy save","timestamp":50}
         ]}}
         """.utf8)
         try data.write(to: backup)
         _ = try library.importLibraryBackup(backup)
 
         let review = LocalLibrary.linksInReviewOrder(try library.links())
-        XCTAssertEqual(review.map(\.title), ["Newest passage", "Older passage", "Newest link", "Oldest link"])
+        XCTAssertEqual(review.map(\.title), ["Newest passage", "Older passage", "Newest save", "Legacy save",
+                                              "Recent visit", "History visit"])
         let selected = try XCTUnwrap(review.first)
         try library.writePassage(for: selected, text: nil, replacing: selected.passage)
         let afterRemoval = LocalLibrary.linksInReviewOrder(try library.links())
-        XCTAssertEqual(afterRemoval.map(\.title), ["Older passage", "Newest link", "Newest passage", "Oldest link"])
+        XCTAssertEqual(afterRemoval.map(\.title), ["Older passage", "Newest save", "Newest passage", "Legacy save",
+                                                    "Recent visit", "History visit"])
     }
 
     func testLocalReplayImportIsIdempotentAndDeletionSurvivesReopen() throws {

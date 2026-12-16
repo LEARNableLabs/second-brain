@@ -48,6 +48,12 @@ def wait_for(probe, description, seconds=20):
         time.sleep(0.3)
 
 
+def has_no_default_network():
+    report = adb('shell', 'dumpsys', 'connectivity')
+    return any(line.strip() in ('Active default network: none', 'Active default network: null')
+               for line in report.splitlines())
+
+
 def screen():
     dump = adb('shell', 'uiautomator', 'dump', WINDOW_XML, check=False)
     if 'dumped to:' not in dump:
@@ -452,8 +458,7 @@ def run_release(apks, bundletool, replay, guided_replay=None):
                    check=True, timeout=120)
     run_as = subprocess.run(['adb', 'shell', 'run-as', PACKAGE, 'id'], capture_output=True, text=True, timeout=30)
     assert run_as.returncode != 0 and 'not debuggable' in run_as.stdout + run_as.stderr, run_as
-    wait_for(lambda: 'Active default network: none' in adb('shell', 'dumpsys', 'connectivity'),
-             'the offline Android emulator')
+    wait_for(has_no_default_network, 'the offline Android emulator')
     print('PASS installed a non-debuggable APK set on an offline emulator', flush=True)
 
     original = replay.read_bytes()
@@ -610,7 +615,8 @@ def go_offline():
     adb('shell', 'svc', 'wifi', 'disable')
     adb('shell', 'cmd', 'connectivity', 'airplane-mode', 'enable')
     wait_for(lambda: adb('shell', 'settings', 'get', 'global', 'airplane_mode_on').strip() == '1'
-             and adb('shell', 'settings', 'get', 'global', 'wifi_on').strip() == '0', 'airplane mode with Wi-Fi off')
+             and adb('shell', 'settings', 'get', 'global', 'wifi_on').strip() == '0'
+             and has_no_default_network(), 'airplane mode with Wi-Fi off and no active network')
 
 
 def run_upgrade(previous_apk, apk, phone_replay):
@@ -728,8 +734,7 @@ def run_minimum(apk):
              'root ADB on the debuggable Android 8 system image', seconds=60)
     adb('shell', 'svc', 'wifi', 'disable')
     adb('shell', 'svc', 'data', 'disable')
-    wait_for(lambda: 'Active default network: none' in adb('shell', 'dumpsys', 'connectivity'),
-             'Android 8 to disconnect from the network')
+    wait_for(has_no_default_network, 'Android 8 to disconnect from the network')
     start_activity(*SAMPLE_SHARE)
     wait_for(lambda: focused(SHARE), 'the share confirmation activity')
     find_text('Save this link?')
@@ -892,6 +897,7 @@ if __name__ == '__main__':
             run_minimum(options.package)
         else:
             run(options.package, options.phone_replay, options.listing_screenshots)
+        assert has_no_default_network(), 'The emulator reconnected during the offline smoke run'
     except (RuntimeError, AssertionError, subprocess.SubprocessError, ElementTree.ParseError):
         options.diagnostics.mkdir(parents=True, exist_ok=True)
         for filename, args in (

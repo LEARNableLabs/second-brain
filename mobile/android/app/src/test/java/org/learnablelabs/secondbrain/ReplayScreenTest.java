@@ -20,6 +20,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
+import android.widget.ListAdapter;
 import android.widget.TextView;
 import java.io.ByteArrayInputStream;
 import java.io.DataOutputStream;
@@ -886,6 +887,41 @@ public class ReplayScreenTest {
             picker.getListView().performItemClick(null, 0, picker.getListView().getAdapter().getItemId(0));
             click(screen, "Show saved passage");
             assertEquals(View.VISIBLE, label(screen, "Measure under matching conditions.").getVisibility());
+        }
+    }
+
+    @Test
+    @Config(sdk = {26, 36})
+    public void dayReviewSuggestsSavedPassagesAndManualSavesBeforeAutomaticVisits() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        String day = LocalDate.now().toString();
+        String backup = "{\"captures\":{\"" + day + "\":["
+                + "{\"url\":\"https://example.org/history\",\"title\":\"History visit\",\"timestamp\":900,\"source\":\"backfill\"},"
+                + "{\"url\":\"https://example.org/visit\",\"title\":\"Recent visit\",\"timestamp\":800,\"source\":\"live\"},"
+                + "{\"url\":\"https://example.org/saved\",\"title\":\"Manual save\",\"timestamp\":300,\"source\":\"manual\"},"
+                + "{\"url\":\"https://example.org/notes\",\"title\":\"Saved notes\",\"timestamp\":100,"
+                + "\"passage\":{\"text\":\"Compare measurements\",\"savedAt\":400}},"
+                + "{\"url\":\"https://example.org/old\",\"title\":\"Legacy save\",\"timestamp\":50}"
+                + "]}}";
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            library.importLibraryBackup(new ByteArrayInputStream(backup.getBytes(StandardCharsets.UTF_8)));
+            try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+                click(screen, "Review today");
+                label(screen, "Saved notes");
+            }
+            library.writePassage(day, "https://example.org/notes", null, "Compare measurements");
+        }
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, "Review today");
+            label(screen, "Manual save");
+            click(screen, "Choose a source");
+            ListAdapter choices = ShadowAlertDialog.getLatestAlertDialog().getListView().getAdapter();
+            assertEquals(5, choices.getCount());
+            assertEquals("Manual save", choices.getItem(0));
+            assertEquals("Saved notes", choices.getItem(1));
+            assertEquals("Legacy save", choices.getItem(2));
+            assertEquals("Recent visit", choices.getItem(3));
+            assertEquals("History visit", choices.getItem(4));
         }
     }
 

@@ -203,7 +203,9 @@ final class LocalLibrary extends SQLiteOpenHelper {
     Cursor linksForDay(String day) {
         return getReadableDatabase().rawQuery(
                 "SELECT url, title, passage FROM links WHERE saved_day = ? "
-                        + "ORDER BY passage IS NULL, passage_saved_at DESC, saved_at DESC, url",
+                        + "ORDER BY passage IS NULL, passage_saved_at DESC, "
+                        + "CASE capture_source WHEN 'manual' THEN 0 WHEN 'live' THEN 1 ELSE 2 END, "
+                        + "saved_at DESC, url",
                 new String[]{day});
     }
 

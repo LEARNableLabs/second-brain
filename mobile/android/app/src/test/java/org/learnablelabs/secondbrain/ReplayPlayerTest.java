@@ -1,12 +1,17 @@
 package org.learnablelabs.secondbrain;
 
+import android.app.AlertDialog;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
+import android.os.Looper;
+import android.view.View;
 import android.widget.MediaController;
 import android.widget.VideoView;
 import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -15,11 +20,13 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.shadows.ShadowVideoView;
 import org.robolectric.util.ReflectionHelpers;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 @RunWith(RobolectricTestRunner.class)
@@ -46,6 +53,55 @@ public class ReplayPlayerTest {
             assertEquals(237_000, player.getCurrentPosition());
             assertFalse(player.isPlaying());
         }
+    }
+
+    @Test
+    @Config(sdk = {26, 35, 36})
+    public void choosingAChapterPausesNarrationAndRestoresThePreviousPlaybackState() throws Exception {
+        try (ActivityController<ReplayPlayerActivity> screen = openImportedPlayer().setup()) {
+            finishPreparation(screen);
+            VideoView player = video(screen);
+            player.seekTo(10_000);
+
+            AlertDialog picker = openChapters(screen);
+            assertFalse(player.isPlaying());
+            picker.getButton(DialogInterface.BUTTON_NEGATIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(player.isPlaying());
+            assertEquals(10_000, player.getCurrentPosition());
+
+            picker = openChapters(screen);
+            assertFalse(player.isPlaying());
+            Shadows.shadowOf(picker).clickOnItem(3);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(97_625, player.getCurrentPosition());
+            assertTrue(player.isPlaying());
+
+            player.pause();
+            picker = openChapters(screen);
+            Shadows.shadowOf(picker).clickOnItem(0);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(0, player.getCurrentPosition());
+            assertFalse(player.isPlaying());
+
+            player.start();
+            picker = openChapters(screen);
+            screen.pause().stop().restart().resume().visible();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertFalse(picker.isShowing());
+            assertFalse(player.isPlaying());
+        }
+    }
+
+    private static AlertDialog openChapters(ActivityController<ReplayPlayerActivity> screen) {
+        ArrayList<View> matches = new ArrayList<>();
+        screen.get().getWindow().getDecorView().findViewsWithText(matches, "Chapters", View.FIND_VIEWS_WITH_TEXT);
+        assertEquals(1, matches.size());
+        assertTrue(matches.get(0).performClick());
+        AlertDialog picker = ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(picker);
+        assertTrue(picker.isShowing());
+        return picker;
     }
 
     @Test public void keepsAnImportedReplaysPositionIfRecreatedBeforeTheDecoderIsReady() throws Exception {

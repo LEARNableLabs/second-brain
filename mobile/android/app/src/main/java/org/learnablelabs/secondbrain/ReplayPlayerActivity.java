@@ -26,6 +26,7 @@ public final class ReplayPlayerActivity extends Activity {
     static final String PLAY_SAMPLE = "playSample";
     private VideoView player;
     private MediaController controls;
+    private AlertDialog chapterPicker;
     private boolean resumed;
     private boolean suspended;
     private boolean restorePosition;
@@ -156,9 +157,19 @@ public final class ReplayPlayerActivity extends Activity {
             int seconds = chapter.position / 1000;
             entries[index] = String.format(Locale.getDefault(), "%d:%02d · %s", seconds / 60, seconds % 60, chapter.title);
         }
-        new AlertDialog.Builder(this).setTitle("Chapters")
+        boolean wasPlaying = player.isPlaying();
+        if (wasPlaying) player.pause();
+        controls.hide();
+        AlertDialog picker = new AlertDialog.Builder(this).setTitle("Chapters")
                 .setItems(entries, (dialog, index) -> player.seekTo(chapters.get(index).position))
-                .setNegativeButton("Cancel", null).show();
+                .setNegativeButton("Cancel", null).create();
+        picker.setOnDismissListener(dialog -> {
+            if (chapterPicker != picker) return;
+            chapterPicker = null;
+            if (wasPlaying && resumed && !isFinishing()) player.start();
+        });
+        chapterPicker = picker;
+        picker.show();
     }
 
     @Override protected void onStart() {
@@ -178,6 +189,11 @@ public final class ReplayPlayerActivity extends Activity {
     @Override protected void onPause() {
         resumed = false;
         startWhenReady = false;
+        if (chapterPicker != null) {
+            AlertDialog picker = chapterPicker;
+            chapterPicker = null;
+            picker.dismiss();
+        }
         rememberPosition();
         if (player != null) {
             player.pause();

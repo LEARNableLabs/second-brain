@@ -104,10 +104,12 @@ export async function handleReminderClick(id: string) {
   const date = z.iso.date().safeParse(id.slice(notificationPrefix.length));
   if (!date.success) return;
   await clearNotification(date.data);
-  if (!await replayRemindersEnabled() || await getDayRemoval(date.data)) return;
-  const url = new URL(browser.runtime.getURL('replay.html'));
-  url.searchParams.set('date', date.data);
-  await browser.tabs.create({ url: url.href });
+  await withCaptureLock(async () => {
+    if (!await replayRemindersEnabled() || await getDayRemoval(date.data)) return;
+    const url = new URL(browser.runtime.getURL('replay.html'));
+    url.searchParams.set('date', date.data);
+    await browser.tabs.create({ url: url.href });
+  });
 }
 
 export async function clearRemovedReplayReminder(changes: Record<string, unknown>) {

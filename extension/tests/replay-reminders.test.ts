@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { recordDayRemoval } from '../components/capture-store';
 import {
   clearRemovedReplayReminder, enableReplayReminders, handleReminderClick, remindWhenReplayIsReady, removeReplayReminderPermission,
 } from '../components/replay-reminders';
@@ -68,6 +69,32 @@ it('clears the reminder when the day is removed or the user opts out', async () 
   await removeReplayReminderPermission();
   expect(chrome.permissions.remove).toHaveBeenCalledWith({ permissions: ['notifications'] });
   expect(state.replayReminders).toBe(false);
+});
+
+it('does not open a reminder while its replay removal is committing', async () => {
+  granted = true;
+  await enableReplayReminders();
+  await remindWhenReplayIsReady(morning);
+  let signalWrite!: () => void;
+  let finishWrite!: () => void;
+  const writeStarted = new Promise<void>(resolve => { signalWrite = resolve; });
+  const canFinish = new Promise<void>(resolve => { finishWrite = resolve; });
+  vi.mocked(chrome.storage.local.set).mockImplementationOnce(async entries => {
+    signalWrite();
+    await canFinish;
+    Object.assign(state, entries);
+  });
+
+  const removal = recordDayRemoval(day);
+  await writeStarted;
+  const click = handleReminderClick(id);
+  // Give the click a turn while the removal still holds the storage lock.
+  await Promise.race([click, new Promise(resolve => setTimeout(resolve, 0))]);
+  finishWrite();
+  await Promise.all([removal, click]);
+
+  expect(state['removedDay:' + day]).toBe('pending');
+  expect(chrome.tabs.create).not.toHaveBeenCalled();
 });
 
 it('waits for a replay and retries a failed notification creation', async () => {

@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.media.MediaPlayer;
 import android.os.Looper;
 import android.view.View;
 import android.widget.MediaController;
@@ -59,12 +60,13 @@ public class ReplayPlayerTest {
     @Config(sdk = {26, 35, 36})
     public void findsAndSeeksToTheBundledSampleChapters() {
         try (ActivityController<ReplayPlayerActivity> screen = openPlayer().setup()) {
-            finishPreparation(screen);
+            SeekRecordingPlayer decoder = finishPreparation(screen);
             AlertDialog picker = openChapters(screen);
             assertEquals("1:37 · A fifteen-degree gap", picker.getListView().getAdapter().getItem(3));
             Shadows.shadowOf(picker).clickOnItem(3);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(97_625, video(screen).getCurrentPosition());
+            assertEquals(97_625L, decoder.position);
+            assertEquals(MediaPlayer.SEEK_CLOSEST, decoder.mode);
         }
     }
 
@@ -72,7 +74,7 @@ public class ReplayPlayerTest {
     @Config(sdk = {26, 35, 36})
     public void choosingAChapterPausesNarrationAndRestoresThePreviousPlaybackState() throws Exception {
         try (ActivityController<ReplayPlayerActivity> screen = openImportedPlayer().setup()) {
-            finishPreparation(screen);
+            SeekRecordingPlayer decoder = finishPreparation(screen);
             VideoView player = video(screen);
             player.seekTo(10_000);
 
@@ -82,19 +84,21 @@ public class ReplayPlayerTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertTrue(player.isPlaying());
             assertEquals(10_000, player.getCurrentPosition());
+            assertEquals(-1L, decoder.position);
 
             picker = openChapters(screen);
             assertFalse(player.isPlaying());
             Shadows.shadowOf(picker).clickOnItem(3);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(97_625, player.getCurrentPosition());
+            assertEquals(97_625L, decoder.position);
+            assertEquals(MediaPlayer.SEEK_CLOSEST, decoder.mode);
             assertTrue(player.isPlaying());
 
             player.pause();
             picker = openChapters(screen);
             Shadows.shadowOf(picker).clickOnItem(0);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
-            assertEquals(0, player.getCurrentPosition());
+            assertEquals(0L, decoder.position);
             assertFalse(player.isPlaying());
 
             player.start();
@@ -103,6 +107,8 @@ public class ReplayPlayerTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertFalse(picker.isShowing());
             assertFalse(player.isPlaying());
+            View chaptersButton = ReflectionHelpers.getField(screen.get(), "chaptersButton");
+            assertEquals(View.GONE, chaptersButton.getVisibility());
         }
     }
 
@@ -195,13 +201,25 @@ public class ReplayPlayerTest {
         return ReflectionHelpers.getField(screen.get(), "player");
     }
 
-    private static void finishPreparation(ActivityController<ReplayPlayerActivity> screen) {
+    private static SeekRecordingPlayer finishPreparation(ActivityController<ReplayPlayerActivity> screen) {
         VideoView player = video(screen);
         MediaController controls = ReflectionHelpers.getField(screen.get(), "controls");
         // The shadow skips VideoView's attachment of the controller to the prepared player.
         controls.setMediaPlayer(player);
         ShadowVideoView shadow = Shadows.shadowOf(player);
         shadow.setDuration(300_000);
-        shadow.getOnPreparedListener().onPrepared(null);
+        SeekRecordingPlayer decoder = new SeekRecordingPlayer();
+        shadow.getOnPreparedListener().onPrepared(decoder);
+        return decoder;
+    }
+
+    private static final class SeekRecordingPlayer extends MediaPlayer {
+        long position = -1;
+        int mode = -1;
+
+        @Override public void seekTo(long position, int mode) {
+            this.position = position;
+            this.mode = mode;
+        }
     }
 }

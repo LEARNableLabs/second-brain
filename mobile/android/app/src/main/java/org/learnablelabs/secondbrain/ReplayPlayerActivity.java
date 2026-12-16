@@ -3,6 +3,7 @@ package org.learnablelabs.secondbrain;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.AssetFileDescriptor;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
@@ -26,6 +27,7 @@ import java.util.Locale;
 public final class ReplayPlayerActivity extends Activity {
     static final String PLAY_SAMPLE = "playSample";
     private VideoView player;
+    private Button chaptersButton;
     private MediaController controls;
     private AlertDialog chapterPicker;
     private boolean resumed;
@@ -71,7 +73,7 @@ public final class ReplayPlayerActivity extends Activity {
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
         layout.addView(surface, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        Button chaptersButton = new Button(this);
+        chaptersButton = new Button(this);
         chaptersButton.setText("Chapters");
         chaptersButton.setAllCaps(false);
         chaptersButton.setVisibility(View.GONE);
@@ -104,7 +106,7 @@ public final class ReplayPlayerActivity extends Activity {
             }
             if (playable.size() > 1) {
                 chaptersButton.setVisibility(View.VISIBLE);
-                chaptersButton.setOnClickListener(view -> showChapters(playable));
+                chaptersButton.setOnClickListener(view -> showChapters(playable, video));
             }
             preparePlayback();
         });
@@ -154,7 +156,7 @@ public final class ReplayPlayerActivity extends Activity {
         }
     }
 
-    private void showChapters(List<ReplayChapter> chapters) {
+    private void showChapters(List<ReplayChapter> chapters, MediaPlayer video) {
         String[] entries = new String[chapters.size()];
         for (int index = 0; index < chapters.size(); index++) {
             ReplayChapter chapter = chapters.get(index);
@@ -165,7 +167,7 @@ public final class ReplayPlayerActivity extends Activity {
         if (wasPlaying) player.pause();
         controls.hide();
         AlertDialog picker = new AlertDialog.Builder(this).setTitle("Chapters")
-                .setItems(entries, (dialog, index) -> player.seekTo(chapters.get(index).position))
+                .setItems(entries, (dialog, index) -> video.seekTo(chapters.get(index).position, MediaPlayer.SEEK_CLOSEST))
                 .setNegativeButton("Cancel", null).create();
         picker.setOnDismissListener(dialog -> {
             if (chapterPicker != picker) return;
@@ -208,6 +210,8 @@ public final class ReplayPlayerActivity extends Activity {
 
     @Override protected void onStop() {
         if (player != null) {
+            chaptersButton.setVisibility(View.GONE);
+            chaptersButton.setOnClickListener(null);
             restorePosition = true;
             suspended = true;
             player.suspend();

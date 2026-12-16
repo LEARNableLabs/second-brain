@@ -427,6 +427,9 @@ jobs:
           app = Path(sys.argv[1])
           share = app / 'PlugIns' / 'SecondBrainShare.appex'
           policy = plistlib.loads(Path('PrivacyInfo.xcprivacy').read_bytes())
+          assert any(entry['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryFileTimestamp'
+                     and 'C617.1' in entry['NSPrivacyAccessedAPITypeReasons']
+                     for entry in policy['NSPrivacyAccessedAPITypes'])
           versions = []
           for bundle, bundle_id in ((app, 'org.learnablelabs.secondbrain'),
                                     (share, 'org.learnablelabs.secondbrain.share')):

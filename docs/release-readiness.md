@@ -39,6 +39,8 @@ The same offline Android 8 installation reopened the revised cycling MP4 after r
 
 The hosted iPhone and iPad simulator suite now opens both same-title rows and checks that each reaches its own recall question with the answer hidden. Its debug-only fixture imports two versions with different questions. A portable run exercised the fixture setup and relaunch and also checked the existing single-lesson and guided-review fixtures. The Swift sources parsed locally. The Apple UI test awaits a hosted simulator run.
 
+The iOS privacy manifest now declares Apple's `C617.1` reason for reading file metadata in the app and App Group containers. The timestamp reads support replay ordering, playback bookmarks, and cleanup of temporary share files. The hosted archive check requires this entry and compares the embedded manifests of the app and share extension with the source file. Local checks verified the declaration, entitlement configuration, and workflow syntax. A signed Apple archive still needs verification. [Apple's file timestamp API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

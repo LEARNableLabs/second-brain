@@ -488,12 +488,15 @@ public class ReplayScreenTest {
         Context context = RuntimeEnvironment.getApplication();
         ReplayFile example = sample();
         JSONObject guided = new JSONObject(example.json.toString());
-        guided.put("focusUrl", "https://science.nasa.gov/mission/europa-clipper/");
+        String source = "https://science.nasa.gov/mission/europa-clipper/";
+        String excerpt = "Europa can have an ocean below its ice.";
+        guided.put("focusUrl", source);
         guided.remove("lesson");
         ReplayFile replay = new ReplayFile(guided);
         String id;
         try (LocalLibrary library = new LocalLibrary(context)) {
             id = library.saveReplay(replay);
+            library.writeReplayPassage(replay.date, source, "Europa Clipper", excerpt, null);
         }
         File movie = ReplayVideo.file(context, id);
         Files.createDirectories(movie.getParentFile().toPath());
@@ -515,7 +518,14 @@ public class ReplayScreenTest {
             }
             label(screen, prompt);
             assertNull(find(screen.get().findViewById(android.R.id.content), "Reveal answer"));
+            TextView savedPassage = label(screen, excerpt);
+            assertEquals(View.GONE, savedPassage.getVisibility());
             ((EditText) ReflectionHelpers.getField(screen.get(), "recallResponse")).setText(response);
+            click(screen, "Show saved passage");
+            assertEquals(View.VISIBLE, savedPassage.getVisibility());
+            label(screen, response);
+            click(screen, "Hide saved passage");
+            assertEquals(View.GONE, savedPassage.getVisibility());
             screen.recreate();
             label(screen, response);
             click(screen, "Save answer to reflection");

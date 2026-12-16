@@ -390,6 +390,7 @@ def verify_guided_video_recall(fixture):
     title = source['title'].strip() or source['domain'] or source['url']
     question = f'What did you learn from “{title}”?'
     answer = 'Check the source'
+    passage = 'Compare the reading with the saved source.'
     name = 'second-brain-guided-recap'
 
     destination = stage_import_file(fixture, f'{name}.mp4')
@@ -402,16 +403,26 @@ def verify_guided_video_recall(fixture):
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)
+    tap_text('Add saved passage', scroll=True)
+    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Saved passage'), 'the passage editor')
+    tap(field)
+    adb('shell', 'input', 'text', passage.replace(' ', '%s'), timeout=60)
+    tap_text('Save passage')
     tap_text('Watch replay video')
     wait_for(lambda: focused(PLAYER), 'the guided video activity')
     tap_text('Chapters')
     tap_text(re.compile(r'\d+:\d{2} · Check your reasoning'))
     tap(find_text('Start recall'), timeout=60)
     find_text(question)
-    assert find_node(wait_for(screen, 'the guided recall screen'), 'text', 'Reveal answer') is None
+    recall = wait_for(screen, 'the guided recall screen')
+    assert find_node(recall, 'text', 'Reveal answer') is None
+    assert find_node(recall, 'text', passage) is None
     print('PASS the imported guided video opened offline recall for its selected source', flush=True)
 
     enter_recall_text('Your answer (optional)', answer)
+    tap_text('Show saved passage', scroll=True)
+    find_text(passage)
+    find_text(answer)
     tap_text('Save answer to reflection', scroll=True)
     find_text('Answer saved to your reflection.')
     adb('shell', 'am', 'force-stop', PACKAGE)

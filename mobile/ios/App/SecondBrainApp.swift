@@ -51,8 +51,15 @@ private enum SimulatorLibrary {
                     }
                     let fixture = directory.appendingPathComponent("additional-ui-test.json")
                     defer { try? files.removeItem(at: fixture) }
-                    try JSONSerialization.data(withJSONObject: replay).write(to: fixture, options: .atomic)
+                    let data = try JSONSerialization.data(withJSONObject: replay)
+                    try data.write(to: fixture, options: .atomic)
                     try library.importReplay(fixture)
+                    if guided {
+                        let review = try Replay.decode(data)
+                        guard let source = review.reviewSource else { throw LibraryError.invalidReplay }
+                        _ = try library.writeReplayPassage(for: source, day: review.date,
+                            text: "A heat island can be warmer than nearby areas.", replacing: nil)
+                    }
                 }
             }
             return library
@@ -754,6 +761,7 @@ private struct ReplayView: View {
     @State private var savedPassage: SavedPassage?
     @State private var loadedSavedPassage = false
     @State private var recalling = false
+    @State private var recallPassage: SavedPassage?
     @State private var recallResponse = ""
     @State private var savedRecallDraft: String?
     @State private var recallStatus = ""
@@ -941,6 +949,11 @@ private struct ReplayView: View {
                                 Text(verbatim: lesson.answer)
                                     .accessibilityIdentifier("replay-answer")
                             }
+                        } else if let recallPassage {
+                            DisclosureGroup("Show saved passage") {
+                                Text(verbatim: recallPassage.text)
+                                    .accessibilityIdentifier("recall-saved-passage")
+                            }
                         }
                         if saved != nil {
                             Text("Your draft stays on this phone.").foregroundStyle(.secondary)
@@ -962,6 +975,19 @@ private struct ReplayView: View {
                         Button(replay.lesson == nil ? "Back to replay" : "Back to lesson") { recalling = false }
                             .disabled(savingRecall)
                     }
+                }
+            }
+            .task {
+                guard saved != nil, replay.lesson == nil, let source = replay.reviewSource,
+                      webLink(source.url) != nil else { return }
+                let day = replay.date
+                do {
+                    let passage = try await Task.detached(priority: .userInitiated) {
+                        try appLibrary().replayPassage(for: source, day: day)
+                    }.value
+                    if !Task.isCancelled { recallPassage = passage }
+                } catch {
+                    if !Task.isCancelled && recallStatus.isEmpty { recallStatus = "Could not open the saved passage." }
                 }
             }
         }
@@ -986,6 +1012,7 @@ private struct ReplayView: View {
 
     private func beginRecall() {
         recallStatus = ""
+        recallPassage = nil
         if let saved, savedRecallDraft == nil, recallResponse.isEmpty {
             do {
                 let draft = try appLibrary().recallDraft(for: saved)

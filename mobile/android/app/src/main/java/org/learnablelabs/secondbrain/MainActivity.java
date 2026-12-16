@@ -1071,16 +1071,17 @@ public final class MainActivity extends Activity {
             recallResponse = response;
             body.addView(response);
             if (!sample) text("Your draft stays on this phone.");
-            if (lesson != null) {
-                Button reveal = button(answerRevealed ? "Hide answer" : "Reveal answer", () -> {});
-                TextView answer = text(lesson.optString("answer"));
-                answer.setVisibility(answerRevealed ? View.VISIBLE : View.GONE);
-                answer.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                reveal.setOnClickListener(view -> {
-                    answerRevealed = !answerRevealed;
-                    answer.setVisibility(answerRevealed ? View.VISIBLE : View.GONE);
-                    reveal.setText(answerRevealed ? "Hide answer" : "Reveal answer");
-                });
+            if (lesson != null) showRecallEvidence(lesson.optString("answer"), false);
+            else if (!sample) {
+                String source = ReplayFile.webUrl(replay.reviewSource.optString("url"));
+                if (source != null) {
+                    try (LocalLibrary library = new LocalLibrary(this)) {
+                        String passage = library.passageForLink(replay.date, source);
+                        if (passage != null) showRecallEvidence(passage, true);
+                    } catch (RuntimeException error) {
+                        text("Could not open the saved passage.");
+                    }
+                }
             }
             if (!sample) {
                 TextView status = text("");
@@ -1139,6 +1140,22 @@ public final class MainActivity extends Activity {
         button("Remove replay", () -> confirmDeletion("Remove this replay?", () -> {
             try (LocalLibrary library = new LocalLibrary(this)) { library.removeReplay(id); }
         }));
+    }
+
+    private void showRecallEvidence(String content, boolean passage) {
+        String showLabel = passage ? "Show saved passage" : "Reveal answer";
+        String hideLabel = passage ? "Hide saved passage" : "Hide answer";
+        boolean initiallyVisible = !passage && answerRevealed;
+        Button reveal = button(initiallyVisible ? hideLabel : showLabel, () -> {});
+        TextView evidence = text(content);
+        evidence.setVisibility(initiallyVisible ? View.VISIBLE : View.GONE);
+        evidence.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        reveal.setOnClickListener(view -> {
+            boolean visible = evidence.getVisibility() != View.VISIBLE;
+            if (!passage) answerRevealed = visible;
+            evidence.setVisibility(visible ? View.VISIBLE : View.GONE);
+            reveal.setText(visible ? hideLabel : showLabel);
+        });
     }
 
     private void confirmDeletion(String message, Runnable delete) {

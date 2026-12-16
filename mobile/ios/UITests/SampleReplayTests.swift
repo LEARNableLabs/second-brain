@@ -94,6 +94,15 @@ final class SampleReplayTests: XCTestCase {
         scrollTo(response, in: app)
         response.tap()
         response.typeText(note)
+        let disclosure = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Show saved passage")).firstMatch
+        let passage = app.staticTexts["recall-saved-passage"]
+        scrollTo(disclosure, in: app)
+        XCTAssertFalse(passage.exists)
+        disclosure.tap()
+        scrollTo(passage, in: app)
+        XCTAssertEqual(passage.label, "A heat island can be warmer than nearby areas.")
+        XCTAssertEqual(response.value as? String, note)
         let save = app.buttons["Save answer to reflection"]
         scrollTo(save, in: app)
         save.tap()

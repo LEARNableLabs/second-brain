@@ -9,6 +9,7 @@ import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from tempfile import TemporaryDirectory
@@ -24,6 +25,7 @@ CAPTION_TEXT_HEIGHT = CAPTION_HEIGHT - 22
 CAPTION_MAX_SIZE = 32
 CAPTION_MIN_SIZE = 26
 LINE_SPACING = 5
+CLAUSE_BREAK = re.compile(r"(?<=[.!?,;:…]) ")
 WHITE, MUTED = "#fff4e8", "#cbbcd7"
 WARM, COOL = "#ffc488", "#8edcd1"
 SANS = "DejaVuSans.ttf"
@@ -176,15 +178,18 @@ def wrap(draw, words, face, width, break_words=False):
 
 
 def mobile_caption_parts(text, draw, face):
+    def fits(caption):
+        lines = wrap(draw, caption, face, CAPTION_WIDTH)
+        left, _, right, bottom = draw.multiline_textbbox((0, 0), lines, font=face, spacing=LINE_SPACING)
+        return right - left <= CAPTION_WIDTH and bottom <= CAPTION_TEXT_HEIGHT
+
     remaining = " ".join(text.split())
     parts = []
     while remaining:
         low, high = 1, len(remaining)
         while low < high:
             middle = (low + high + 1) // 2
-            lines = wrap(draw, remaining[:middle], face, CAPTION_WIDTH)
-            left, _, right, bottom = draw.multiline_textbbox((0, 0), lines, font=face, spacing=LINE_SPACING)
-            if right - left <= CAPTION_WIDTH and bottom <= CAPTION_TEXT_HEIGHT:
+            if fits(remaining[:middle]):
                 low = middle
             else:
                 high = middle - 1
@@ -193,6 +198,17 @@ def mobile_caption_parts(text, draw, face):
             last_space = remaining.rfind(" ", 0, end)
             if last_space > 0:
                 end = last_space
+        if end < len(remaining) and remaining[end] == " ":
+            tail = remaining[end:].split(maxsplit=2)
+            if len(tail) < 3:
+                # Move a short tail to a clause break, or give it enough words to be read in context.
+                balanced = len(remaining[:end].rsplit(" ", 5 - len(tail))[0])
+                if balanced >= end // 2 and balanced > 0:
+                    clauses = list(CLAUSE_BREAK.finditer(remaining, end // 2, balanced + 1))
+                    for boundary in [*(match.start() for match in reversed(clauses)), balanced]:
+                        if fits(remaining[boundary + 1:]):
+                            end = boundary
+                            break
         parts.append(remaining[:end].rstrip())
         remaining = remaining[end:].lstrip()
     return parts

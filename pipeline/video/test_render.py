@@ -111,6 +111,24 @@ class ReplayVideoTest(unittest.TestCase):
                                          render.CAPTION_WIDTH, render.CAPTION_TEXT_HEIGHT)
             self.assertEqual(visible, part)
 
+    def test_phone_captions_keep_a_short_tail_with_its_phrase(self):
+        draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+        face = ImageFont.truetype(render.SANS, render.CAPTION_MIN_SIZE)
+        with_clause = ("To find the difference in air temperature, you’d need comparable air measurements at both locations, "
+                       "taken at the same time and height.")
+        without_clause = ("To find the difference in air temperature you need comparable air measurements at both locations "
+                          "taken at the same time and height.")
+        for text, ending in [(with_clause, "taken at the same time and height."),
+                             (without_clause, "the same time and height.")]:
+            with self.subTest(text=text):
+                parts = render.mobile_caption_parts(text, draw, face)
+                self.assertEqual(" ".join(parts), text)
+                self.assertEqual(parts[-1], ending)
+                for part in parts:
+                    _, visible = render.fit_text(draw, part, render.SANS, render.CAPTION_MAX_SIZE,
+                                                 render.CAPTION_MIN_SIZE, render.CAPTION_WIDTH, render.CAPTION_TEXT_HEIGHT)
+                    self.assertEqual(" ".join(visible.split()), part)
+
     def test_worked_steps_animate_only_when_the_next_narration_cue_begins(self):
         example = {
             "label": "WORKED EXAMPLE", "title": "See the idea in action", "diagram": "worked_steps",

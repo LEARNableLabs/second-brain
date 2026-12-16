@@ -134,33 +134,47 @@ final class SampleReplayTests: XCTestCase {
         let lessonTitle = app.staticTexts["What a heat map can’t tell you"]
         XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
         lessonTitle.tap()
-        let visit = app.staticTexts["Europa Clipper"]
-        scrollTo(visit, in: app)
-        visit.tap()
-        let visitNavigation = app.navigationBars["Source review"]
-        XCTAssertTrue(visitNavigation.waitForExistence(timeout: 5))
-        XCTAssertTrue(visit.exists)
-        XCTAssertTrue(app.staticTexts["In one sentence, say what you wanted to learn from this source."].exists)
-        let takeaway = app.textViews["Your takeaway"]
+        func saveTakeaway(from source: String, answer: String) {
+            let visit = app.staticTexts[source]
+            scrollTo(visit, in: app)
+            visit.tap()
+            let visitNavigation = app.navigationBars["Source review"]
+            XCTAssertTrue(visitNavigation.waitForExistence(timeout: 5))
+            XCTAssertTrue(visit.exists)
+            let takeaway = app.textViews["Your takeaway"]
+            scrollTo(takeaway, in: app)
+            takeaway.tap()
+            takeaway.typeText(answer)
+            let save = app.buttons["Save takeaway to reflection"]
+            scrollTo(save, in: app)
+            save.tap()
+            XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
+            visitNavigation.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
+        }
+
         let note = "A moon can have an ocean beneath its ice."
-        scrollTo(takeaway, in: app)
-        takeaway.tap()
-        takeaway.typeText(note)
-        let save = app.buttons["Save takeaway to reflection"]
-        scrollTo(save, in: app)
-        save.tap()
-        XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
-        visitNavigation.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
-        scrollTo(app.buttons["Start recall"], in: app)
+        let streamNote = "A stream can transform data in chunks."
+        let followUp = "Check how instruments look beneath the ice."
+        saveTakeaway(from: "Europa Clipper", answer: note)
+        saveTakeaway(from: "Streams API concepts", answer: streamNote)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
+        lessonTitle.tap()
+        saveTakeaway(from: "Europa Clipper", answer: followUp)
+        scrollTo(app.buttons["Start recall"], in: app, towardStart: true)
         XCTAssertTrue(app.buttons["Start recall"].exists)
         let reflection = app.buttons["Your reflection"]
         scrollTo(reflection, in: app)
         reflection.tap()
-        XCTAssertTrue(app.staticTexts["What did you learn from “Europa Clipper”?"].waitForExistence(timeout: 5))
+        let firstQuestion = "What did you learn from “Europa Clipper”?"
+        XCTAssertTrue(app.staticTexts[firstQuestion].waitForExistence(timeout: 5))
         let editor = app.textViews["Your reflection"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        XCTAssertEqual(editor.value as? String, note)
+        XCTAssertEqual(editor.value as? String, [
+            note, "What did you learn from “Streams API concepts”?", streamNote, firstQuestion, followUp,
+        ].joined(separator: "\n\n"))
     }
 
     @MainActor private func attachListingScreenshot(_ name: String) {
@@ -177,10 +191,10 @@ final class SampleReplayTests: XCTestCase {
         add(attachment)
     }
 
-    @MainActor private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+    @MainActor private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
         for _ in 0..<6 {
             if element.isHittable { return }
-            app.swipeUp()
+            if towardStart { app.swipeDown() } else { app.swipeUp() }
         }
         XCTAssertTrue(element.isHittable, "Could not reach the replay control.")
     }

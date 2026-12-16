@@ -1050,8 +1050,9 @@ private struct ReplayView: View {
 private func appendReflectionAnswer(day: String, prompt: String, response: String) throws -> String {
     let library = try appLibrary()
     let previous = try library.reflection(for: day)
-    let addition = if let previous, previous.prompt != prompt { prompt + "\n\n" + response } else { response }
-    if let previous, previous.text == addition || previous.text.hasSuffix("\n\n" + addition) {
+    let addition = prompt + "\n\n" + response
+    if let previous, (previous.prompt == prompt && previous.text == response)
+        || previous.text == addition || previous.text.hasSuffix("\n\n" + addition) {
         return "This answer is already in your reflection."
     }
     let combined = previous.map { $0.text + "\n\n" + addition } ?? response

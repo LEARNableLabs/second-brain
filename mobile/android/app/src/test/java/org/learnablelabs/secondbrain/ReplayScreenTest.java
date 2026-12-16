@@ -318,6 +318,44 @@ public class ReplayScreenTest {
         }
     }
 
+    @Test
+    @Config(sdk = {26, 35, 36})
+    public void returningToTheFirstVisitKeepsItsQuestionWithTheNewTakeaway() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ReplayFile replay = sample();
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            library.saveReplay(replay);
+        }
+        String title = replay.date + " · " + replay.lesson.getString("topic");
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, title);
+            click(screen, "Europa Clipper");
+            ((EditText) ReflectionHelpers.getField(screen.get(), "visitResponse")).setText("Look for evidence of an ocean.");
+            click(screen, "Save takeaway to reflection");
+            click(screen, "Back to replay");
+            click(screen, "Streams API concepts");
+            ((EditText) ReflectionHelpers.getField(screen.get(), "visitResponse")).setText("A stream can transform data in chunks.");
+            click(screen, "Save takeaway to reflection");
+            click(screen, "Back to replay");
+        }
+        try (ActivityController<MainActivity> reopened = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(reopened, title);
+            click(reopened, "Europa Clipper");
+            ((EditText) ReflectionHelpers.getField(reopened.get(), "visitResponse")).setText("Check how the instruments infer what is beneath the ice.");
+            click(reopened, "Save takeaway to reflection");
+            label(reopened, "Answer saved to your reflection.");
+            click(reopened, "Save takeaway to reflection");
+            label(reopened, "This answer is already in your reflection.");
+        }
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            LocalLibrary.Reflection saved = library.reflection(replay.date);
+            assertEquals("What did you learn from “Europa Clipper”?", saved.prompt);
+            assertEquals("Look for evidence of an ocean.\n\n"
+                    + "What did you learn from “Streams API concepts”?\n\nA stream can transform data in chunks.\n\n"
+                    + "What did you learn from “Europa Clipper”?\n\nCheck how the instruments infer what is beneath the ice.", saved.text);
+        }
+    }
+
     @Test public void removingOnlyTheVideoKeepsTheOpenLessonAndRemovingTheReplayRevealsThePreviousImport() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         String yesterday = LocalDate.now().minusDays(1).toString();

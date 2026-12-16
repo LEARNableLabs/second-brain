@@ -1262,9 +1262,9 @@ public final class MainActivity extends Activity {
     private String saveRecallResponse(String day, String prompt, String response) {
         try (LocalLibrary library = new LocalLibrary(this)) {
             LocalLibrary.Reflection saved = library.reflection(day);
-            String addition = saved != null && !saved.prompt.equals(prompt)
-                    ? prompt + "\n\n" + response : response;
-            if (saved != null && (saved.text.equals(addition) || saved.text.endsWith("\n\n" + addition))) {
+            String addition = prompt + "\n\n" + response;
+            if (saved != null && ((saved.prompt.equals(prompt) && saved.text.equals(response))
+                    || saved.text.equals(addition) || saved.text.endsWith("\n\n" + addition))) {
                 return "This answer is already in your reflection.";
             }
             String combined = saved == null ? response : saved.text + "\n\n" + addition;

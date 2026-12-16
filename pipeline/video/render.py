@@ -511,12 +511,13 @@ def write_mp4_chapters(file, scenes, marks, fps):
 
 def encode_mp4(ffmpeg, frames, audio_path, destination, fps, chapters=None):
     chapter_input = ["-f", "ffmetadata", "-i", str(chapters), "-map_chapters", "2"] if chapters else []
+    chapter_keyframes = ["-force_key_frames", "chapters"] if chapters else []
     subprocess.run([
         ffmpeg, "-nostdin", "-n", "-hide_banner", "-loglevel", "error",
         "-framerate", str(fps), "-i", str(frames / "%05d.png"), "-i", str(audio_path), *chapter_input,
         "-map", "0:v:0", "-map", "1:a:0",
         "-c:v", "libx264", "-profile:v", "main", "-pix_fmt", "yuv420p", "-preset", "fast",
-        "-crf", "20", "-maxrate", "520k", "-bufsize", "1040k",
+        "-crf", "20", "-maxrate", "520k", "-bufsize", "1040k", *chapter_keyframes,
         "-c:a", "aac", "-b:a", "64k", "-ac", "1", "-ar", "48000",
         "-movflags", "+faststart", str(destination),
     ], check=True)

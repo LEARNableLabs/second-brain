@@ -5,6 +5,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+import wave
 from unittest.mock import patch
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
@@ -229,6 +230,36 @@ class ReplayVideoTest(unittest.TestCase):
             result = check(["mp4"])
         self.assertEqual(result, {"mp4": "Install FFmpeg to export a phone replay."})
         webm.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg and FFprobe required")
+    def test_mp4_chapter_has_a_keyframe_even_when_the_image_does_not_change(self):
+        fps = 8
+        cut = 11 / fps
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            image = path / "still.png"
+            Image.new("RGB", (32, 32), "#292436").save(image)
+            for frame in range(3 * fps):
+                (path / f"{frame:05}.png").hardlink_to(image)
+            audio = path / "audio.wav"
+            with wave.open(str(audio), "wb") as silence:
+                silence.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+                silence.writeframes(bytes(3 * 8000 * 2))
+            chapters = path / "chapters.txt"
+            render.write_mp4_chapters(chapters, [{"title": "Read"}, {"title": "Recall"}],
+                                      [(0, 0, cut, [], 0), (cut, cut, 3, [], 0)], fps)
+            output = path / "replay.mp4"
+            render.encode_mp4(shutil.which("ffmpeg"), path, audio, output, fps, chapters)
+            result = subprocess.run([
+                "ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
+                "-show_entries", "frame=best_effort_timestamp_time:chapter=start_time",
+                "-show_chapters", "-of", "json", str(output),
+            ], check=True, capture_output=True, text=True)
+            media = json.loads(result.stdout)
+            starts = [float(chapter["start_time"]) for chapter in media["chapters"]]
+            keyframes = {float(frame["best_effort_timestamp_time"]) for frame in media["frames"]}
+            self.assertEqual(starts, [0, cut])
+            self.assertTrue(set(starts) <= keyframes, (starts, keyframes))
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg and FFprobe required")
     def test_mp4_encoder_produces_seekable_h264_and_narration_tracks(self):

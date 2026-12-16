@@ -129,6 +129,36 @@ describe('Daily Replay', () => {
     if (!supported) expect(replay.bundle?.focusUrl).toBe(capture.url);
   });
 
+  it('uses the saved browser edit made while the companion replay is opening', async () => {
+    const old = 'Take two readings at the same height.';
+    const edited = 'Wait for both thermometers to settle.';
+    const companionLesson = { ...lesson, idea: `“${old}”`, answer: `“${old}”` };
+    let passage = { text: old, savedAt: 1 };
+    chrome.storage.local.get = vi.fn(async () => ({
+      captureLayout: 1,
+      [`captures:${date}`]: [{ ...capture, source: 'manual', timestamp: 1, passage }],
+    })) as any;
+    let finishReplay!: (reply: unknown) => void;
+    const response = new Promise(resolve => { finishReplay = resolve; });
+    const native = vi.fn(() => response);
+    chrome.runtime.sendNativeMessage = native as any;
+
+    const opening = loadDailyReplay(date);
+    await vi.waitFor(() => expect(native).toHaveBeenCalledOnce());
+    passage = { text: edited, savedAt: 2 };
+    finishReplay({
+      replay: { format: 'second-brain-replay', version: 1, date, captures: [capture], lesson: companionLesson },
+      passage: { url: capture.url, text: old, savedAt: 1 }, video: true, videoOnDemand: true, phoneVideo: true,
+    });
+
+    const replay = await opening;
+    expect(replay.passages).toEqual([{ url: capture.url, ...passage, pendingSync: true }]);
+    expect(replay.bundle?.focusUrl).toBe(capture.url);
+    expect(replay.bundle?.lesson).toBeUndefined();
+    expect(replay.video).toBeUndefined();
+    expect(replay.lessonAwaitingPassageSync).toBe(capture.url);
+  });
+
   it('updates the browser passage only after an explicit choice is confirmed', async () => {
     const browserPassage = { url: capture.url, text: 'Browser copy', savedAt: 2, pendingSync: true };
     const desktopPassage = { url: capture.url, text: 'Desktop copy', savedAt: 3 };

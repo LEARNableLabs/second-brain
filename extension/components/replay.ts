@@ -17,15 +17,14 @@ export async function loadDailyReplay(date: string): Promise<{
 }> {
   const currentRemoval = await getDayRemoval(date);
   if (currentRemoval) return { browserOnly: true, removal: currentRemoval };
-  const [remote, local] = await Promise.allSettled([
-    browser.runtime.sendNativeMessage(NATIVE_HOST, { action: 'getReplay', date, videoOnDemand: true, includeCaptureTimestamps: true }),
-    getStoredDay(date),
-  ]);
+  const reply = await browser.runtime.sendNativeMessage(NATIVE_HOST, {
+    action: 'getReplay', date, videoOnDemand: true, includeCaptureTimestamps: true,
+  }).catch(() => null) as { replay?: unknown; captureTimestamps?: unknown; passage?: unknown; removal?: unknown;
+    video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; sourceLessons?: unknown } | null;
+  // A passage can be edited in the browser while the companion is opening the day.
+  const local = await getStoredDay(date).catch(() => undefined);
   const simultaneousRemoval = await getDayRemoval(date);
   if (simultaneousRemoval) return { browserOnly: true, removal: simultaneousRemoval };
-  const reply = remote.status === 'fulfilled'
-    ? remote.value as { replay?: unknown; captureTimestamps?: unknown; passage?: unknown; removal?: unknown;
-      video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; sourceLessons?: unknown } | null : null;
   if (reply?.removal === 'pending' || reply?.removal === 'removed') {
     await recordDayRemoval(date, reply.removal);
     return { browserOnly: false, removal: reply.removal };
@@ -33,7 +32,7 @@ export async function loadDailyReplay(date: string): Promise<{
   const parsed = ReplayBundleSchema.safeParse(reply?.replay);
   const fromCompanion = parsed.success && parsed.data.date === date ? parsed.data : undefined;
   const browserOnly = !fromCompanion && reply?.replay !== null;
-  if (!fromCompanion && local.status === 'rejected') throw new Error('Could not read local captures');
+  if (!fromCompanion && !local) throw new Error('Could not read local captures');
 
   const captures = new Map<string, { capture: ReplayCapture; timestamp?: number }>();
   const companionCaptures = fromCompanion?.captures ?? [];
@@ -43,7 +42,7 @@ export async function loadDailyReplay(date: string): Promise<{
   for (const [index, capture] of companionCaptures.entries()) {
     captures.set(capture.url, { capture, timestamp: timestamps[index] });
   }
-  const localCaptures = local.status === 'fulfilled' ? local.value : [];
+  const localCaptures = local ?? [];
   for (const capture of localCaptures) {
     const prior = captures.get(capture.url);
     const preferred = !prior || (prior.capture.source !== 'manual' && capture.source === 'manual') ? capture : prior.capture;

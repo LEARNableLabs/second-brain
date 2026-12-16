@@ -43,6 +43,10 @@ The iOS privacy manifest now declares Apple's `C617.1` reason for reading file m
 
 A clean export of `e4b79e0` passed all 371 JavaScript tests, 13 video-renderer tests, and 67 Android tests. Builds, TypeScript, and the extension packaging guard passed. Android lint reported five warnings and zero errors. The Chromium ZIP and Linux companion matched the existing release payloads, including companion file modes. Both Android builds matched the existing app payloads. The rebuilt five-minute demo embedded the same lesson and nine fictional visits as the distribution copy, and portable Swift preserved its metadata, transcript, and movie bytes through re-export. Chrome Stable and Edge Stable each passed all 33 packaged smoke checks and the same-ID upgrade. The Linux installer and the shared Chrome for Testing and Edge library workflow also passed.
 
+The current unsigned Android bundle produced APK sets for Android 16 ARM64 and x86-64 using a disposable verification key. Each APK passed signature and alignment verification. Both base APKs declare minimum API 26 and target API 36, omit the Internet permission, and embed the exact bundled offline movie.
+
+The Google AOSP Automated Test Device image for Android 16 passed its repository checksum and booted under software emulation on a warm retry. Its package, window, and input services responded briefly. During APK installation, Android's `StorageManagerService.allocateBytes` raised a null-reference exception inside `PackageInstallerSession`, before app launch. The cold run had reached first-boot package optimization before its timeout. The hosted accelerated Android 16 smoke test remains open. [Android Automated Test Device documentation](https://developer.android.com/studio/test/managed-devices#use-automated-test-devices)
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

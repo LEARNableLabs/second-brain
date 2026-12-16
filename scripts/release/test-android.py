@@ -5,6 +5,7 @@ from datetime import date, timedelta
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import tempfile
@@ -209,6 +210,21 @@ def private_movies(directory):
             if re.fullmatch(r'[a-f0-9]{64}\.mp4', name)}
 
 
+def verify_replay_export(original, day):
+    tap_text('Export lesson and video', scroll=True)
+    save = re.compile('Save', re.IGNORECASE)
+    tap(wait_for(lambda: find_node(screen(), 'text', save, PICKER_PACKAGE), 'save phone replay in Downloads'))
+    exported = f'/sdcard/Download/{day}.second-brain.mp4'
+
+    def exported_data():
+        movie = adb('exec-out', 'cat', exported, check=False, binary=True)
+        return movie if movie.endswith(b'SBMP4V01') else None
+
+    movie = wait_for(exported_data, 'exported phone replay')
+    assert phone_replay_contents(movie) == phone_replay_contents(original)
+    adb('shell', 'rm', exported)
+
+
 def import_phone_replay(fixture):
     original = fixture.read_bytes()
     video, sample = phone_replay_contents(original)
@@ -259,16 +275,7 @@ def import_phone_replay(fixture):
     tap_text(re.compile('OK', re.IGNORECASE))
     adb('shell', 'rm', staged)
 
-    tap_text('Export lesson and video', scroll=True)
-    save = re.compile('Save', re.IGNORECASE)
-    tap(wait_for(lambda: find_node(screen(), 'text', save, PICKER_PACKAGE), 'save phone replay in Downloads'))
-    exported = f"/sdcard/Download/{sample['date']}.second-brain.mp4"
-    def exported_data():
-        movie = adb('exec-out', 'cat', exported, check=False, binary=True)
-        return movie if movie.endswith(b'SBMP4V01') else None
-    movie = wait_for(exported_data, 'exported phone replay')
-    assert phone_replay_contents(movie) == phone_replay_contents(original)
-    adb('shell', 'rm', exported)
+    verify_replay_export(original, sample['date'])
 
     # Confirm the imported movie plays from the private library after a restart.
     adb('shell', 'rm', destination)
@@ -326,6 +333,47 @@ def import_phone_replay(fixture):
     tap_text('Your reflection', scroll=True)
     find_text(response)
     print('PASS imported a desktop phone replay, reopened its video offline through rotation, and kept the recall response after restart', flush=True)
+
+
+def run_release(apks, bundletool, replay):
+    adb_path = Path(shutil.which('adb')).resolve()
+    subprocess.run(['java', '-jar', str(bundletool), 'install-apks', f'--apks={apks}', f'--adb={adb_path}'],
+                   check=True, timeout=120)
+    run_as = subprocess.run(['adb', 'shell', 'run-as', PACKAGE, 'id'], capture_output=True, text=True, timeout=30)
+    assert run_as.returncode != 0 and 'not debuggable' in run_as.stdout + run_as.stderr, run_as
+    wait_for(lambda: 'Active default network: none' in adb('shell', 'dumpsys', 'connectivity'),
+             'the offline Android emulator')
+    print('PASS installed a non-debuggable APK set on an offline emulator', flush=True)
+
+    original = replay.read_bytes()
+    _, sample = phone_replay_contents(original)
+    lesson = sample['lesson']
+    entry = f"{sample['date']} · {lesson['topic']}"
+    name = 'second-brain-release-recap'
+    destination = stage_import_file(replay, f'{name}.mp4')
+    start_activity()
+    tap_text('Import replay')
+    select_import_file(name)
+    find_text(entry)
+    adb('shell', 'rm', destination)
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
+    tap_text(entry, scroll=True)
+    tap_text('Watch replay video')
+    wait_for(lambda: focused(PLAYER), 'the release video activity')
+    tap_text('Chapters')  # Visible only after Android has prepared the video.
+    tap_text(re.compile(r'\d+:\d{2} · Check your understanding'))
+    find_text('Chapters')
+    tap_text('Start recall')
+    find_text(lesson['question'])
+    reveal = scroll_to_text('Reveal answer')
+    assert find_node(wait_for(screen, 'the release recall screen'), 'text', lesson['answer']) is None
+    tap(reveal)
+    scroll_to_text(lesson['answer'])
+    tap_text('Back to lesson', scroll=True)
+    verify_replay_export(original, sample['date'])
+    print('PASS reopened the offline replay from the release APK, revealed the answer on request, '
+          'and exported the original lesson and video', flush=True)
 
 
 def review_imported_source_offline():
@@ -684,13 +732,18 @@ def run(apk, phone_replay, listing_screenshots=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('apk', type=Path)
+    parser.add_argument('package', type=Path, help='APK or bundletool .apks file')
     parser.add_argument('--phone-replay', type=Path)
+    parser.add_argument('--bundletool', type=Path, help='Install a non-debuggable .apks set on an offline emulator')
     parser.add_argument('--upgrade-from', type=Path, help='Exercise an in-place update from an earlier compatible debug APK instead of a fresh install')
     parser.add_argument('--diagnostics', type=Path, required=True)
     parser.add_argument('--listing-screenshots', type=Path, help='Save portrait screenshots of the bundled lesson and recall prompt')
     parser.add_argument('--minimum-sdk', action='store_true', help='Check the offline sample, sharing, and backup restore on Android API 26')
     options = parser.parse_args()
+    if options.bundletool and (
+        not options.phone_replay or options.upgrade_from or options.minimum_sdk or options.listing_screenshots
+    ):
+        parser.error('--bundletool requires --phone-replay and runs the release bundle checks only')
     if options.upgrade_from and not options.phone_replay:
         parser.error('--upgrade-from requires --phone-replay')
     if options.upgrade_from and options.listing_screenshots:
@@ -701,13 +754,15 @@ if __name__ == '__main__':
     if emulator != '1' or adb('shell', 'pm', 'path', PACKAGE, check=False).startswith('package:'):
         parser.error('Use an Android emulator without an existing Second Brain installation')
     try:
-        if options.upgrade_from:
-            run_upgrade(options.upgrade_from, options.apk, options.phone_replay)
+        if options.bundletool:
+            run_release(options.package, options.bundletool, options.phone_replay)
+        elif options.upgrade_from:
+            run_upgrade(options.upgrade_from, options.package, options.phone_replay)
         elif options.minimum_sdk:
-            run_minimum(options.apk)
+            run_minimum(options.package)
         else:
-            run(options.apk, options.phone_replay, options.listing_screenshots)
-    except (RuntimeError, AssertionError, subprocess.TimeoutExpired, ElementTree.ParseError):
+            run(options.package, options.phone_replay, options.listing_screenshots)
+    except (RuntimeError, AssertionError, subprocess.SubprocessError, ElementTree.ParseError):
         options.diagnostics.mkdir(parents=True, exist_ok=True)
         for filename, args in (
             ('screen.png', ('exec-out', 'screencap', '-p')),

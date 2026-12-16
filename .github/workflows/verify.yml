@@ -176,16 +176,26 @@ jobs:
           name: second-brain-android-debug-apk
           path: ${{ runner.temp }}/second-brain-android
       - uses: actions/download-artifact@v4
-        if: matrix.api == 36
+        with:
+          name: second-brain-android-unsigned-release-bundle
+          path: ${{ runner.temp }}/second-brain-android
+      - uses: actions/download-artifact@v4
         with:
           name: second-brain-phone-test-replay
           path: ${{ runner.temp }}/second-brain-phone-test
+      - name: Download and verify bundletool
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output bundletool.jar
+          printf '%s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum --check
       - name: Enable Android emulator acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Exercise the packaged APK
+      - name: Exercise the debug APK and the release bundle
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           ANDROID_TEST_API: ${{ matrix.api }}
@@ -205,7 +215,12 @@ jobs:
             --phone-replay "$RUNNER_TEMP/second-brain-phone-test/second-brain-five-minute-recap.mp4"
             --diagnostics "$RUNNER_TEMP/second-brain-android-smoke"
             --listing-screenshots "$RUNNER_TEMP/second-brain-android-listing";
-            fi
+            fi &&
+            adb uninstall org.learnablelabs.secondbrain &&
+            bash scripts/release/test-android-bundle.sh "$RUNNER_TEMP/bundletool.jar"
+            "$RUNNER_TEMP/second-brain-android/app-release.aab"
+            "$RUNNER_TEMP/second-brain-phone-test/second-brain-five-minute-recap.mp4"
+            "$RUNNER_TEMP/second-brain-android-smoke/release"
       - uses: actions/upload-artifact@v4
         if: matrix.api == 36
         with:

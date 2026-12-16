@@ -30,15 +30,17 @@ async function launch(browser, executable, configFolder) {
   const unpacked = path.join(temporary, browser);
   cpSync(extensionDirectory, unpacked, { recursive: true });
   const profile = path.join(config, configFolder);
-  const process = spawn(executable, ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
+  const browserProcess = spawn(executable, ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
-    `--user-data-dir=${profile}`, 'about:blank'], { env, stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'] });
+    `--user-data-dir=${profile}`, 'about:blank'], { env, stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  // Native messaging children can keep writing to stderr after their browser exits.
+  browserProcess.stderr.pipe(process.stderr, { end: false });
   const closed = new Promise(resolve => {
-    process.once('close', resolve);
-    process.once('error', resolve);
+    browserProcess.once('close', resolve);
+    browserProcess.once('error', resolve);
   });
-  const cdp = connect(process);
-  opened.push({ cdp, process, closed });
+  const cdp = connect(browserProcess);
+  opened.push({ cdp, browserProcess, closed });
   const { id } = await cdp('Extensions.loadUnpacked', { path: unpacked });
   const origin = `chrome-extension://${id}`;
   const manifest = path.join(profile, 'NativeMessagingHosts', `${host}.json`);
@@ -65,13 +67,17 @@ async function launch(browser, executable, configFolder) {
   return { id, manifest, page, native, write, read, sync };
 }
 
-async function closeBrowser({ cdp, process, closed }) {
-  if (process.exitCode === null && process.signalCode === null) {
+async function closeBrowser({ cdp, browserProcess, closed }) {
+  if (browserProcess.exitCode === null && browserProcess.signalCode === null) {
     void cdp('Browser.close').catch(() => {});
     await Promise.race([closed, delay(2500, undefined, { ref: false })]);
-    if (process.exitCode === null && process.signalCode === null) process.kill('SIGKILL');
+    if (browserProcess.exitCode === null && browserProcess.signalCode === null) browserProcess.kill('SIGKILL');
   }
-  await closed;
+  const closedPipes = await Promise.race([closed.then(() => true), delay(10_000, false, { ref: false })]);
+  if (!closedPipes) {
+    for (const stream of browserProcess.stdio) stream?.destroy();
+  }
+  return closedPipes;
 }
 
 try {
@@ -159,6 +165,11 @@ try {
     'the same suggestion after both browsers synced');
   console.log('PASS the merged timeline stayed chronological and kept the later manual save as the suggestion after sync');
 } finally {
-  await Promise.all(opened.map(closeBrowser));
-  rmSync(temporary, { recursive: true, force: true });
+  const closed = await Promise.all(opened.map(closeBrowser));
+  if (closed.every(Boolean)) {
+    rmSync(temporary, { recursive: true, force: true });
+  } else {
+    process.exitCode = 1;
+    console.error(`Browser subprocesses did not release their pipes. Kept the test profile at ${temporary}`);
+  }
 }

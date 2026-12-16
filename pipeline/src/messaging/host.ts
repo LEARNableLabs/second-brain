@@ -28,7 +28,7 @@ import { readDayRemoval } from '../db/removed-days.js';
 import { hasReplayVideo, ReplayChanged, sendReplayVideo } from './replay-video.js';
 import { buildReplayStoryboard } from '../replay/storyboard.js';
 import { ensureReplayMedia } from '../replay/video.js';
-import { getSourceReview, prepareSourceLesson, resolveSourcePassage } from '../replay/source-lesson.js';
+import { getCachedSourceLesson, getSourceReview, prepareSourceLesson, resolveSourcePassage } from '../replay/source-lesson.js';
 import { reviewExplicitProcedure } from '../ai/generated-lesson.js';
 import { checkLocalCuration, isLocalProvider, listLocalTextModels, LocalCurationUnavailable } from '../ai/provider.js';
 import { getLocalModelPreference, localCurationConfig, localOllamaTarget, setLocalModelPreference } from '../config/local-model.js';
@@ -84,7 +84,10 @@ async function getSourceLesson(date: unknown, sourceUrl: unknown, prepare: unkno
   if (typeof date !== 'string' || typeof sourceUrl !== 'string') return { error: 'Invalid source review' };
   const day = parseDate(date);
   let saved = getSourceReview(day, sourceUrl);
-  if (!saved) return { canPrepare: false };
+  if (!saved) {
+    const cached = getCachedSourceLesson(day, sourceUrl);
+    return { canPrepare: Boolean(cached), ...(cached ? { lesson: cached.lesson } : {}) };
+  }
   const llm = await localCurationConfig((await loadConfig()).llm);
   const localModel = llm && isLocalProvider(llm) ? llm : undefined;
   const canPrepare = Boolean(localModel || reviewExplicitProcedure(saved.passage.text));
@@ -226,7 +229,7 @@ export async function runHost(): Promise<void> {
         if (expected || replaySource(bundle)?.url !== msg.sourceUrl) bundle = focusReplay(bundle, msg.sourceUrl);
       }
       const sourceReview = msg.sourceLesson === true && typeof msg.sourceUrl === 'string'
-        ? getSourceReview(date, msg.sourceUrl) : undefined;
+        ? getSourceReview(date, msg.sourceUrl) ?? getCachedSourceLesson(date, msg.sourceUrl) : undefined;
       if (msg.sourceLesson === true) {
         if (!sourceReview?.lesson) throw new ReplayChanged();
         bundle = { ...bundle, lesson: sourceReview.lesson, focusUrl: undefined };
@@ -237,7 +240,10 @@ export async function runHost(): Promise<void> {
         ? replay.passages.find(item => item.url === replaySource(bundle)?.url) : undefined;
       if (expected?.passage !== undefined && expected.passage !== passage?.text) throw new ReplayChanged();
       const storyboard = buildReplayStoryboard(bundle, passage);
-      const isCurrent = sourceReview?.isLessonCurrent ?? replay.isCurrent;
+      const isLessonCurrent = sourceReview?.isLessonCurrent;
+      const isCurrent = isLessonCurrent
+        ? (db: Parameters<typeof isLessonCurrent>[0]) => replay.isCurrent?.(db) !== false && isLessonCurrent(db)
+        : replay.isCurrent;
       if ((msg.render === true || format === 'mp4') && !await hasReplayVideo(bundle, outputDir, format, storyboard)) {
         const ready = await ensureReplayMedia(path.join(outputDir, 'recaps'), date, storyboard, format,
           format === 'mp4' ? bundle : undefined, isCurrent);

@@ -230,7 +230,7 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
     recallReflection.disabled = true;
   }
   text('mode', sampleMode ? 'Sample day · Fictional activity'
-    : sourceLessonActive ? 'Saved-passage deep dive' : lesson ? 'Deep dive' : 'Source review');
+    : sourceLessonActive && passage ? 'Saved-passage deep dive' : lesson ? 'Deep dive' : 'Source review');
   text('topic', lesson?.topic ?? 'Revisit one thing');
   text('why', lesson?.why ?? (passage
     ? 'Read your saved passage and look for one idea you can put into practice.'
@@ -363,7 +363,8 @@ async function openSource(prepare: boolean) {
   if (sourceLessonActive) return;
   if (prepare) {
     setActionsPending(true, prepareSource);
-    setSourceLessonStatus('Opening a lesson from your saved passage. Local generation may take a few minutes.');
+    setSourceLessonStatus(current ? 'Opening a lesson from your saved passage. Local generation may take a few minutes.'
+      : 'Opening a lesson from the page text stored on this computer.');
   }
   try {
     const review = await loadSourceReview(active.date, source.url, prepare);
@@ -389,8 +390,10 @@ async function openSource(prepare: boolean) {
       day.passages = [freshPassage, ...passages.filter(passage => passage.url !== source.url)];
     }
     const lesson = prepare || !active.lesson ? review.lesson : undefined;
-    prepareSource.hidden = Boolean(lesson) || (!review.canPrepare && !review.lesson);
-    prepareSource.textContent = review.lesson ? 'Open saved-passage lesson' : 'Prepare a deep dive';
+    const sameCachedLesson = review.lesson && !review.passage && JSON.stringify(review.lesson) === JSON.stringify(active.lesson);
+    prepareSource.hidden = Boolean(lesson) || sameCachedLesson || (!review.canPrepare && !review.lesson);
+    prepareSource.textContent = review.lesson ? review.passage ? 'Open saved-passage lesson' : 'Open cached-page lesson'
+      : 'Prepare a deep dive';
     if (lesson) {
       setActionsPending(false, prepareSource);
       sourceLessonActive = true;

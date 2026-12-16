@@ -9,6 +9,7 @@ import { replayVideoDigest } from '../../src/replay/video.js';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { getDatabase, closeDatabase } from '../../src/db/connection.js';
+import { saveContent } from '../../src/db/content-operations.js';
 import { getCaptureStats } from '../../src/db/operations.js';
 import { localDate } from '../../src/config/date.js';
 
@@ -121,6 +122,46 @@ describe('native host executable', () => {
     send({ action: 'removeDay', date });
     expect(send({ action: 'getReplayVideo', date })).toHaveProperty('error');
     expect(send({ action: 'getReplayVideo', date: '../../config' })).toHaveProperty('error');
+  }, 45_000);
+  it('opens a cached source lesson and rejects its old video after a passage is saved', async () => {
+    const date = '2026-11-18';
+    const outputDir = process.env.SECOND_BRAIN_DATA_DIR!;
+    writeFileSync(path.join(outputDir, 'config.json'), JSON.stringify({ outputDir }));
+    const capture = { url: 'https://example.org/route', title: 'Route guide', domain: 'example.org', source: 'live' as const };
+    send({ action: 'syncCaptures', exportedAt: 2, captures: { [date]: [{ ...capture, timestamp: 1 }] } });
+    const procedure = 'To compare route lengths, use the same map scale for both routes.';
+    const database = getDatabase();
+    try {
+      saveContent(database, capture.url, date, { title: capture.title, body: `${procedure}\nUnrelated background.`,
+        contentType: 'article', wordCount: 16, extractedAt: 2 });
+    } finally { closeDatabase(database); }
+    expect(send({ action: 'getSourceReview', date, sourceUrl: 'https://example.org/uncaptured' })).toEqual({ canPrepare: false });
+    const source = send({ action: 'getSourceReview', date, sourceUrl: capture.url });
+    expect(source).toMatchObject({ lesson: { sourceUrl: capture.url, answer: `“${procedure}”` } });
+    expect(source).not.toHaveProperty('passage');
+    expect(JSON.stringify(source)).not.toContain('Unrelated background.');
+
+    const replay: ReplayBundle = { format: 'second-brain-replay', version: 1, date, captures: [capture], lesson: source.lesson };
+    const digest = await replayVideoDigest(JSON.stringify(buildReplayStoryboard(replay)), 'webm');
+    const directory = path.join(outputDir, 'recaps', date + '-video', digest);
+    mkdirSync(directory, { recursive: true });
+    const video = Buffer.from('1a45dfa370726576696577', 'hex');
+    writeFileSync(path.join(directory, 'replay.webm'), video);
+    writeFileSync(path.join(directory, 'replay.vtt'), 'WEBVTT\n\n');
+    const requestVideo = { action: 'getReplayVideo', date, sourceUrl: capture.url, sourceLesson: true,
+      expectedView: { sourceUrl: capture.url, lesson: source.lesson } };
+    expect(runFrames(request(requestVideo))).toEqual([
+      { kind: 'start', bytes: video.length, captions: 'WEBVTT\n\n' },
+      { kind: 'chunk', data: video.toString('base64') },
+      { kind: 'end' },
+    ]);
+
+    send({ action: 'syncCaptures', exportedAt: 3, captures: { [date]: [{ ...capture, source: 'manual', timestamp: 1,
+      passage: { text: 'Revisit this route later.', savedAt: 3 } }] } });
+    expect(send(requestVideo)).toMatchObject({ code: 'replay-changed' });
+    expect(send({ action: 'getSourceReview', date, sourceUrl: capture.url })).toMatchObject({
+      canPrepare: false, passage: { text: 'Revisit this route later.' },
+    });
   }, 45_000);
   it('responds to truncated input instead of silently exiting', () => {
     expect(run(Buffer.from([20, 0, 0, 0, 123]))).toHaveProperty('error');

@@ -55,6 +55,34 @@ export function getSourceReview(date: string, url: string) {
   }
 }
 
+function readCachedEvidence(db: Database.Database, date: string, url: string): string | undefined {
+  const row = db.prepare(`
+    SELECT content.body FROM content
+    JOIN captures USING (date, url)
+    LEFT JOIN saved_passages p USING (date, url)
+    WHERE content.date = ? AND content.url = ? AND content.error IS NULL
+      AND p.url IS NULL AND length(trim(content.body)) > 0
+      AND (content.content_type IN ('article', 'paper') OR content.word_count >= 40)
+  `).get(date, url) as { body: string } | undefined;
+  return row?.body;
+}
+
+export function getCachedSourceLesson(date: string, url: string) {
+  const db = getDatabase();
+  try {
+    migrate(db);
+    const text = readCachedEvidence(db, date, url);
+    const procedure = text && reviewExplicitProcedure(text);
+    if (!procedure) return;
+    return {
+      lesson: ReplayLessonSchema.parse({ ...procedure.lesson, sourceUrl: url }),
+      isLessonCurrent: (connection: Database.Database) => readCachedEvidence(connection, date, url) === text,
+    };
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 export function resolveSourcePassage(date: string, url: string, browser: z.infer<typeof SavedPassageSchema>,
   desktop: z.infer<typeof SavedPassageSchema>, choice: 'browser' | 'desktop') {
   const db = getDatabase();

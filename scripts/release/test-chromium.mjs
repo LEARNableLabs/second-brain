@@ -1356,6 +1356,38 @@ try {
     && document.querySelector('#passage-text').textContent.includes(${JSON.stringify(newExplanation)})`),
   'the current passage replaces a lesson with an outdated explanation');
   console.log('PASS a changed explanation falls back to the current passage in the packaged browser');
+
+  const cachedDate = '2025-10-15';
+  const savedVisit = { url: 'https://example.org/planters', title: 'Planter notes', domain: 'example.org',
+    source: 'manual', timestamp: 1, passage: { text: 'To compare drainage, use planters of the same size.', savedAt: 1 } };
+  const cachedVisit = { url: 'https://example.org/route-guide', title: 'Route guide', domain: 'example.org', source: 'live', timestamp: 2 };
+  const cachedRule = 'To compare route lengths, use the same map scale for both routes.';
+  const unquotedBackground = 'The map stand opens at noon.';
+  const cachedCaptureBatch = { action: 'syncCaptures', exportedAt: 2, captures: { [cachedDate]: [savedVisit, cachedVisit] } };
+  await evaluate(replay, `chrome.runtime.sendNativeMessage('com.second_brain.export_host', ${JSON.stringify(cachedCaptureBatch)})`);
+  const fixtureDatabase = new DatabaseSync(database);
+  try {
+    fixtureDatabase.prepare(`INSERT INTO content (url, date, body, content_type, word_count, extracted_at)
+      VALUES (?, ?, ?, 'article', 20, 2)`).run(cachedVisit.url, cachedDate, cachedRule + '\n' + unquotedBackground);
+  } finally { fixtureDatabase.close(); }
+  await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(cachedDate)};
+    document.querySelector('#day-form').requestSubmit()`);
+  await until(() => evaluate(replay, "document.querySelector('#topic').textContent === 'Compare drainage'"), 'saved passage remains the suggested lesson');
+  await evaluate(replay, `document.querySelector('#sources-button').click();
+    document.querySelector('[aria-label="Review Route guide"]').click();`);
+  await until(() => evaluate(replay, `document.querySelector('#topic').textContent === 'Compare route lengths'
+    && document.querySelector('#idea').textContent.includes(${JSON.stringify(cachedRule)})
+    && document.querySelector('#saved-passage').hidden`), 'alternate cached source opens its own quoted lesson');
+  await evaluate(replay, `document.querySelector('#watch-video').focus(); document.querySelector('#watch-video').click()`);
+  await until(() => evaluate(replay, `(() => {
+    const player = document.querySelector('#video-player');
+    const status = document.querySelector('#video-status').textContent;
+    if (/could not|reopen/i.test(status)) throw new Error(status);
+    return player.readyState >= 2 && Math.abs(player.duration - 300) < 1;
+  })()`), 'playable cached source lesson video', 180_000);
+  assert.equal(await evaluate(replay, `document.querySelector('#transcript-text').textContent.includes(${JSON.stringify(cachedRule)})
+    && !document.querySelector('#transcript-text').textContent.includes(${JSON.stringify(unquotedBackground)})`), true);
+  console.log('PASS chose a cached visit and watched its own locally generated five-minute lesson');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     void cdp?.('Browser.close').catch(() => {});

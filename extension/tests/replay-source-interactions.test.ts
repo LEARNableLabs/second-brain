@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 it('lets a reader open a separate lesson from a saved passage on the suggested source and return to the daily lesson', async () => {
   const date = '2026-11-18';
   const sourceUrl = 'https://example.org/shade';
+  const cachedUrl = 'https://example.org/routes';
   const summary = {
     topic: 'Why shade matters', sourceUrl, why: 'You explored places to walk.',
     idea: 'Compare two routes.', exercise: 'Pick a route.', question: 'What changes your route?', answer: 'Look for shade.',
@@ -13,9 +14,11 @@ it('lets a reader open a separate lesson from a saved passage on the suggested s
   };
   const passage = { url: sourceUrl, text: 'Place both sensors at the same height.', savedAt: 1 };
   const evidence = { start: 19, end: passage.text.length };
+  const cachedLesson = { ...summary, sourceUrl: cachedUrl, topic: 'Compare route lengths using one scale' };
   const bundle = {
     format: 'second-brain-replay', version: 1, date, lesson: summary,
-    captures: [{ url: sourceUrl, title: 'Shade notes', domain: 'example.org', source: 'manual' }],
+    captures: [{ url: sourceUrl, title: 'Shade notes', domain: 'example.org', source: 'manual' },
+      { url: cachedUrl, title: 'Route guide', domain: 'example.org', source: 'live' }],
   };
   let generated = false;
   let preparation: Promise<void> | undefined;
@@ -26,6 +29,7 @@ it('lets a reader open a separate lesson from a saved passage on the suggested s
     if (message.action === 'getReplay') {
       return { replay: bundle, passage, video: true, videoOnDemand: true, sourceLessons: true };
     }
+    if (message.sourceUrl === cachedUrl) return { canPrepare: true, lesson: cachedLesson };
     expect(message).toMatchObject({ action: 'getSourceReview', sourceUrl });
     if (message.prepare) {
       await preparation;
@@ -82,4 +86,12 @@ it('lets a reader open a separate lesson from a saved passage on the suggested s
   finishPreparation();
   await vi.waitFor(() => expect(topic.textContent).toBe(lesson.topic));
   expect(document.activeElement).toBe(reflection);
+
+  const picker = document.querySelector<HTMLSelectElement>('#focus-source')!;
+  picker.value = cachedUrl;
+  picker.dispatchEvent(new Event('change'));
+  await vi.waitFor(() => expect(topic.textContent).toBe(cachedLesson.topic));
+  expect(document.getElementById('mode')?.textContent).toBe('Deep dive');
+  expect(document.getElementById('saved-passage')?.hidden).toBe(true);
+  expect(document.getElementById('watch-video')?.textContent).toBe('Make video for this source');
 });

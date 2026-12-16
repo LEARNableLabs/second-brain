@@ -87,6 +87,62 @@ public class ReplayScreenTest {
         }
     }
 
+    @Test
+    @Config(sdk = {26, 35, 36})
+    public void addingAPassageWhileSharingSurvivesRotationAndDoesNotReplaceAnExistingPassage() {
+        Context context = RuntimeEnvironment.getApplication();
+        String address = "https://example.org/shade";
+        String note = "Compare both measurements at the same height.";
+        Intent shared = new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, address).putExtra(Intent.EXTRA_SUBJECT, "Field notes");
+        try (ActivityController<ShareActivity> screen = Robolectric.buildActivity(ShareActivity.class, shared).setup();
+             LocalLibrary library = new LocalLibrary(context)) {
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            EditText edit = dialog.findViewById(android.R.id.edit);
+            edit.setText(new String(new char[LocalLibrary.PASSAGE_LIMIT + 1]).replace('\0', 'x'));
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            assertNotNull(edit.getError());
+            try (Cursor before = library.links()) {
+                assertEquals(0, before.getCount());
+            }
+
+            edit.setText(note);
+            screen.recreate();
+            dialog = ShadowAlertDialog.getLatestAlertDialog();
+            edit = dialog.findViewById(android.R.id.edit);
+            assertEquals(note, edit.getText().toString());
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            try (Cursor saved = library.links()) {
+                assertTrue(saved.moveToFirst());
+                assertEquals(address, saved.getString(0));
+                assertEquals(note, library.passageForLink(saved.getString(2), address));
+            }
+        }
+
+        shared.putExtra(Intent.EXTRA_SUBJECT, "New title");
+        try (ActivityController<ShareActivity> screen = Robolectric.buildActivity(ShareActivity.class, shared).setup();
+             LocalLibrary library = new LocalLibrary(context)) {
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            EditText edit = dialog.findViewById(android.R.id.edit);
+            edit.setText("A different note");
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            assertNotNull(edit.getError());
+            try (Cursor saved = library.links()) {
+                assertTrue(saved.moveToFirst());
+                assertEquals("Field notes", saved.getString(1));
+                assertEquals(note, library.passageForLink(saved.getString(2), address));
+            }
+            edit.setText("");
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            try (Cursor saved = library.links()) {
+                assertTrue(saved.moveToFirst());
+                assertEquals(1, saved.getCount());
+                assertEquals("New title", saved.getString(1));
+                assertEquals(note, library.passageForLink(saved.getString(2), address));
+            }
+        }
+    }
+
     @Test public void aWrappedShareLinkKeepsParenthesesThatBelongToThePageAddress() {
         Context context = RuntimeEnvironment.getApplication();
         String address = "https://example.org/wiki/Shade_(temperature)";

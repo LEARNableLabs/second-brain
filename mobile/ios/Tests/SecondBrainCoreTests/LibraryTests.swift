@@ -380,6 +380,35 @@ final class LibraryTests: XCTestCase {
         XCTAssertEqual(captures.values.flatMap { $0 }.compactMap { $0["source"] as? String }, ["manual", "manual"])
     }
 
+    func testSharedLinkAndPassageAreStoredTogetherAndConflictsPreserveTheOriginal() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = try LocalLibrary(directory: directory)
+        let firstSave = Date(timeIntervalSince1970: 1_800_000_000)
+        let laterSave = firstSave.addingTimeInterval(1)
+        let passage = "Compare both measurements at the same height."
+        XCTAssertThrowsError(try library.saveLink(source, title: "Too long", savedAt: firstSave,
+                                                  passage: String(repeating: "x", count: 1501)))
+        XCTAssertTrue(try library.links().isEmpty)
+
+        try library.saveLink(source, title: "Field notes", savedAt: firstSave, passage: "  " + passage)
+        let original = try XCTUnwrap(library.links().first)
+        XCTAssertEqual(original.passage?.text, passage)
+        try library.saveLink(source, title: "", savedAt: laterSave, passage: passage)
+        XCTAssertThrowsError(try library.saveLink(source, title: "Changed", savedAt: laterSave, passage: "A different note")) {
+            XCTAssertEqual($0 as? LibraryError, .sharedPassageConflict)
+        }
+        XCTAssertEqual(try library.links().first?.title, "Field notes")
+        try library.saveLink(source, title: "New title", savedAt: laterSave)
+        let reopened = try LocalLibrary(directory: directory)
+        let saved = try XCTUnwrap(reopened.links().first)
+        XCTAssertEqual(try reopened.links().count, 1)
+        XCTAssertEqual(saved.title, "New title")
+        XCTAssertEqual(saved.passage, original.passage)
+        XCTAssertEqual(saved.savedAt, firstSave)
+        XCTAssertTrue(String(decoding: try reopened.exportLibraryBackup(), as: UTF8.self).contains(passage))
+    }
+
     func testSameLinkAppearsInBothDaysAndDeletingOneKeepsTheOther() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -35,6 +35,25 @@ final class ShareConfirmationLayoutTests: XCTestCase {
         XCTAssertLessThanOrEqual(saveFrame.maxY, cancelFrame.minY)
     }
 
+    @MainActor func testLinkShareOffersAnEmptyPassageFieldWithoutPushingSaveOutsideTheSheet() throws {
+        let share = ShareViewController()
+        share.loadViewIfNeeded()
+        share.view.frame = CGRect(x: 0, y: 0, width: 320, height: 420)
+        let longLink = try XCTUnwrap(URL(string: "https://example.org/" + String(repeating: "field-notes/", count: 45)))
+        share.showLink(longLink, title: "Field notes")
+        share.view.layoutIfNeeded()
+
+        let scroll = try XCTUnwrap(findView("share-message", in: share.view) as? UIScrollView)
+        let passage = try XCTUnwrap(findView("share-passage", in: scroll) as? UITextView)
+        let save = try XCTUnwrap(findView("share-save", in: share.view) as? UIButton)
+        XCTAssertFalse(passage.isHidden)
+        XCTAssertTrue(passage.text.isEmpty)
+        XCTAssertTrue(passage.isEditable)
+        XCTAssertTrue(save.isEnabled)
+        XCTAssertTrue(share.view.bounds.contains(share.view.convert(save.bounds, from: save)))
+        XCTAssertLessThanOrEqual(scroll.convert(passage.bounds, from: passage).maxY, scroll.contentSize.height)
+    }
+
     @MainActor private func findView(_ identifier: String, in root: UIView) -> UIView? {
         if root.accessibilityIdentifier == identifier { return root }
         for child in root.subviews {

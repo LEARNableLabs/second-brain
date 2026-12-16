@@ -5,6 +5,9 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
     private let heading = UILabel()
     private let detail = UILabel()
+    private let passageLabel = UILabel()
+    private let passage = UITextView()
+    private let errorMessage = UILabel()
     private let save = UIButton(type: .system)
     private let cancel = UIButton(type: .system)
     private var link: URL?
@@ -22,7 +25,20 @@ final class ShareViewController: UIViewController {
         detail.text = "Checking the shared item…"
         detail.font = .preferredFont(forTextStyle: .body, compatibleWith: traitCollection)
         detail.accessibilityIdentifier = "share-description"
-        for label in [heading, detail] {
+        passageLabel.text = "Paste a passage (optional)"
+        passageLabel.font = .preferredFont(forTextStyle: .subheadline)
+        passageLabel.isAccessibilityElement = false
+        passageLabel.isHidden = true
+        passage.accessibilityLabel = passageLabel.text
+        passage.accessibilityIdentifier = "share-passage"
+        passage.font = .preferredFont(forTextStyle: .body)
+        passage.adjustsFontForContentSizeCategory = true
+        passage.backgroundColor = .secondarySystemBackground
+        passage.layer.cornerRadius = 8
+        passage.isHidden = true
+        errorMessage.font = .preferredFont(forTextStyle: .footnote)
+        errorMessage.isHidden = true
+        for label in [heading, detail, passageLabel, errorMessage] {
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
         }
@@ -37,13 +53,14 @@ final class ShareViewController: UIViewController {
         cancel.accessibilityIdentifier = "share-cancel"
         cancel.addTarget(self, action: #selector(cancelShare), for: .touchUpInside)
 
-        let message = UIStackView(arrangedSubviews: [heading, detail])
+        let message = UIStackView(arrangedSubviews: [heading, detail, passageLabel, passage, errorMessage])
         message.axis = .vertical
         message.spacing = 12
         message.translatesAutoresizingMaskIntoConstraints = false
 
         let scroll = UIScrollView()
         scroll.accessibilityIdentifier = "share-message"
+        scroll.keyboardDismissMode = .interactive
         scroll.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(message)
         view.addSubview(scroll)
@@ -54,7 +71,13 @@ final class ShareViewController: UIViewController {
         actions.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(actions)
 
+        let keyboardBottom = actions.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
+        keyboardBottom.priority = .defaultHigh
+        let passageHeight = passage.heightAnchor.constraint(equalToConstant: 96)
+        passageHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
+            keyboardBottom,
+            passageHeight,
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             scroll.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
@@ -66,7 +89,7 @@ final class ShareViewController: UIViewController {
             message.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
             actions.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             actions.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),
-            actions.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
+            actions.bottomAnchor.constraint(lessThanOrEqualTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12),
             save.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
         ])
@@ -97,7 +120,7 @@ final class ShareViewController: UIViewController {
         for item in items {
             for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
                 if let raw = await read(provider, type: .url), let address = webLink(raw) {
-                    show(address, title: item.attributedTitle?.string ?? "")
+                    showLink(address, title: item.attributedTitle?.string ?? "")
                     return
                 }
             }
@@ -113,12 +136,12 @@ final class ShareViewController: UIViewController {
         }
         for item in items {
             if let text = item.attributedContentText?.string, let address = firstSharedLink(in: text) {
-                show(address, title: item.attributedTitle?.string ?? "")
+                showLink(address, title: item.attributedTitle?.string ?? "")
                 return
             }
             for provider in item.attachments ?? [] where provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
                 if let text = await read(provider, type: .plainText), let address = firstSharedLink(in: text) {
-                    show(address, title: item.attributedTitle?.string ?? "")
+                    showLink(address, title: item.attributedTitle?.string ?? "")
                     return
                 }
             }
@@ -135,11 +158,14 @@ final class ShareViewController: UIViewController {
         }
     }
 
-    private func show(_ address: URL, title: String) {
+    func showLink(_ address: URL, title: String) {
         link = address
         pageTitle = title
         detail.lineBreakMode = .byCharWrapping
         detail.text = address.absoluteString
+        passageLabel.isHidden = false
+        passage.isHidden = false
+        preferredContentSize.height = 420
         save.isEnabled = true
     }
 
@@ -180,6 +206,10 @@ final class ShareViewController: UIViewController {
 
     @objc private func saveShare() {
         let title = pageTitle
+        let draft = passage.text ?? ""
+        errorMessage.isHidden = true
+        passage.resignFirstResponder()
+        passage.isEditable = false
         save.isEnabled = false
         cancel.isEnabled = false
         Task {
@@ -198,15 +228,17 @@ final class ShareViewController: UIViewController {
                     }.value
                 } else if let link {
                     try await Task.detached(priority: .userInitiated) {
-                        try LocalLibrary.onDevice().saveLink(link.absoluteString, title: title)
+                        try LocalLibrary.onDevice().saveLink(link.absoluteString, title: title, passage: draft)
                     }.value
                 } else {
                     throw LibraryError.invalidReplay
                 }
                 extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
             } catch {
-                detail.lineBreakMode = .byWordWrapping
-                detail.text = error.localizedDescription
+                errorMessage.text = error.localizedDescription
+                errorMessage.isHidden = false
+                UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
+                passage.isEditable = true
                 save.isEnabled = true
                 cancel.isEnabled = true
             }

@@ -117,6 +117,16 @@ final class LocalLibrary extends SQLiteOpenHelper {
     }
 
     void saveLink(String url, String title) {
+        saveLink(url, title, null);
+    }
+
+    static final class SharedPassageConflict extends IllegalStateException {}
+
+    void saveLink(String url, String title, String draft) {
+        String passage = draft == null ? "" : draft.trim();
+        if (passage.length() > PASSAGE_LIMIT) {
+            throw new IllegalArgumentException("Enter a passage up to 1,500 characters.");
+        }
         Instant now = Instant.now();
         String day = now.atZone(ZoneId.systemDefault()).toLocalDate().toString();
         SQLiteDatabase database = getWritableDatabase();
@@ -125,10 +135,14 @@ final class LocalLibrary extends SQLiteOpenHelper {
             // Keep the first save time when a link is shared again on the same day.
             database.execSQL("INSERT OR IGNORE INTO links (url, title, saved_at, saved_day) VALUES (?, ?, ?, ?)",
                     new Object[]{url, title, now.toEpochMilli(), day});
-            if (!title.trim().isEmpty()) {
-                database.execSQL("UPDATE links SET title = ? WHERE saved_day = ? AND url = ?",
-                        new Object[]{title, day, url});
+            if (!passage.isEmpty()) {
+                String stored = passageForLink(day, url);
+                if (stored == null) writePassage(day, url, passage, null);
+                else if (!stored.equals(passage)) throw new SharedPassageConflict();
             }
+            database.execSQL("UPDATE links SET capture_source = 'manual', title = CASE WHEN ? THEN ? ELSE title END "
+                            + "WHERE saved_day = ? AND url = ?",
+                    new Object[]{title.trim().isEmpty() ? 0 : 1, title, day, url});
             database.setTransactionSuccessful();
         } finally {
             database.endTransaction();

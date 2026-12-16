@@ -6,10 +6,17 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 public final class ShareActivity extends Activity {
     private AlertDialog confirmation;
+    private EditText passage;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -33,18 +40,46 @@ public final class ShareActivity extends Activity {
         int end = Math.min(512, safeTitle.length());
         if (end < safeTitle.length() && Character.isHighSurrogate(safeTitle.charAt(end - 1))) end--;
         String label = safeTitle.substring(0, end);
+        passage = new EditText(this);
+        passage.setId(android.R.id.edit);
+        passage.setHint("Paste a passage (optional)");
+        passage.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        passage.setMinLines(2);
+        passage.setMaxLines(5);
+        if (state != null) passage.setText(state.getString("passageDraft", ""));
+
+        TextView address = new TextView(this);
+        address.setText(url);
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int padding = (int) (24 * getResources().getDisplayMetrics().density);
+        fields.setPadding(padding, padding / 2, padding, 0);
+        fields.addView(address);
+        fields.addView(passage);
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(fields);
+
         confirmation = new AlertDialog.Builder(this)
                 .setTitle("Save this link?")
-                .setMessage(url)
+                .setView(scroll)
                 .setNegativeButton("Cancel", (dialog, which) -> finish())
                 .setPositiveButton("Save", null)
                 .setOnCancelListener(dialog -> finish())
                 .show();
+        confirmation.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         confirmation.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
             try (LocalLibrary library = new LocalLibrary(this)) {
-                library.saveLink(url, label);
+                library.saveLink(url, label, passage.getText().toString());
+            } catch (LocalLibrary.SharedPassageConflict error) {
+                passage.setError("This link already has a saved passage. Clear this field to save the link, or edit the passage in Second Brain.");
+                return;
+            } catch (IllegalArgumentException error) {
+                passage.setError(error.getMessage());
+                return;
             } catch (RuntimeException error) {
-                confirmation.setMessage(url + "\n\nCould not save this link. Try again.");
+                passage.setError("Could not save this link. Try again.");
                 return;
             }
             Toast.makeText(getApplicationContext(), "Link saved", Toast.LENGTH_SHORT).show();
@@ -84,6 +119,11 @@ public final class ShareActivity extends Activity {
             if (url != null) return url;
         }
         return null;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        super.onSaveInstanceState(state);
+        if (passage != null) state.putString("passageDraft", passage.getText().toString());
     }
 
     @Override protected void onDestroy() {

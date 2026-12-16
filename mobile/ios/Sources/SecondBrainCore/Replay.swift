@@ -5,6 +5,8 @@ public enum LibraryError: LocalizedError {
     case invalidReflection, reflectionChanged, invalidPhoneReplay, replayVideoNotSaved, replayVideoMismatch
     case invalidLinkBackup, linkBackupTooLarge, invalidBackupRange, backupRangeTooLarge, invalidPassage, passageChanged
 
+    case sharedPassageConflict
+
     public var errorDescription: String? {
         switch self {
         case .unavailable: return "The app’s local library is unavailable."
@@ -19,6 +21,8 @@ public enum LibraryError: LocalizedError {
         case .replayVideoNotSaved: return "The lesson was saved. Reimport the MP4 to retry video attachment."
         case .replayVideoMismatch: return "This MP4 contains a different replay. Open Import replay to save it with its own lesson."
         case .invalidPassage: return "Enter a passage up to 1,500 characters."
+        case .sharedPassageConflict:
+            return "This link already has a saved passage. Clear this field to save the link, or edit the passage in Second Brain."
         case .passageChanged: return "The source or passage changed. Reopen the source."
         case .invalidLinkBackup: return "Choose a valid Second Brain library backup."
         case .linkBackupTooLarge: return "Library backups must be 16 MB or smaller."

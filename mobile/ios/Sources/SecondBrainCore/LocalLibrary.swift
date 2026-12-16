@@ -111,11 +111,14 @@ public struct LocalLibrary: Sendable {
         try files.createDirectory(at: reflectionsDirectory, withIntermediateDirectories: true)
     }
 
-    public func saveLink(_ address: String, title: String, savedAt: Date = Date()) throws {
+    public func saveLink(_ address: String, title: String, savedAt: Date = Date(), passage text: String? = nil) throws {
         guard let link = webLink(address) else { throw LibraryError.invalidLink }
         let title = String(title.trimmingCharacters(in: .whitespacesAndNewlines).prefix(512))
+        let cleaned = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard cleaned.utf16.count <= SavedPassage.characterLimit else { throw LibraryError.invalidPassage }
+        let passage = cleaned.isEmpty ? nil : SavedPassage(text: cleaned, savedAt: Int64(savedAt.timeIntervalSince1970 * 1000))
         _ = try writeLink(address: link.absoluteString, title: title, savedAt: savedAt,
-                          day: Self.dayKey(savedAt), updatingExisting: true)
+                          day: Self.dayKey(savedAt), updatingExisting: true, passage: passage, captureSource: .manual)
     }
 
     private func writeLink(address: String, title: String, savedAt: Date, day: String,
@@ -127,11 +130,14 @@ public struct LocalLibrary: Sendable {
         try coordinate(destination, options: .forReplacing) { file in
             let prior = try readIfPresent { try JSONDecoder().decode(SavedLink.self, from: Data(contentsOf: file)) }
             if prior != nil && !updatingExisting { return }
+            if let stored = prior?.passage, let passage, stored.text != passage.text {
+                throw LibraryError.sharedPassageConflict
+            }
             let saved = SavedLink(
                 id: id, url: address,
                 title: title.isEmpty ? prior?.title ?? "" : title,
                 savedAt: prior?.savedAt ?? savedAt, day: day, passage: prior?.passage ?? passage,
-                captureSource: prior?.captureSource ?? captureSource
+                captureSource: captureSource ?? prior?.captureSource
             )
             try protectedWrite(try JSONEncoder().encode(saved), to: file)
             inserted = prior == nil

@@ -4,7 +4,10 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaPlayer;
+import android.net.Uri;
 import android.os.Looper;
 import android.view.View;
 import android.widget.MediaController;
@@ -13,6 +16,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Map;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -21,7 +25,10 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
 import org.robolectric.shadows.ShadowAlertDialog;
+import org.robolectric.shadows.ShadowMediaExtractor;
 import org.robolectric.shadows.ShadowVideoView;
 import org.robolectric.util.ReflectionHelpers;
 
@@ -57,7 +64,7 @@ public class ReplayPlayerTest {
     }
 
     @Test
-    @Config(sdk = {26, 35, 36})
+    @Config(sdk = {26, 35, 36}, shadows = OffsetVideoExtractor.class)
     public void findsAndSeeksToTheBundledSampleChapters() {
         try (ActivityController<ReplayPlayerActivity> screen = openPlayer().setup()) {
             SeekRecordingPlayer decoder = finishPreparation(screen);
@@ -66,7 +73,7 @@ public class ReplayPlayerTest {
             Shadows.shadowOf(picker).clickOnItem(3);
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             assertEquals(97_625L, decoder.position);
-            assertEquals(MediaPlayer.SEEK_CLOSEST, decoder.mode);
+            assertEquals(MediaPlayer.SEEK_CLOSEST_SYNC, decoder.mode);
         }
     }
 
@@ -211,6 +218,38 @@ public class ReplayPlayerTest {
         SeekRecordingPlayer decoder = new SeekRecordingPlayer();
         shadow.getOnPreparedListener().onPrepared(decoder);
         return decoder;
+    }
+
+    @Implements(MediaExtractor.class)
+    public static final class OffsetVideoExtractor extends ShadowMediaExtractor {
+        private static final long FIRST_KEYFRAME_US = 250_000;
+        private static final long WORKED_EXAMPLE_KEYFRAME_US = 97_625_000 + FIRST_KEYFRAME_US;
+        private long sampleUs;
+
+        @Implementation @Override
+        protected void setDataSource(Context context, Uri uri, Map<String, String> headers) {}
+
+        @Implementation @Override
+        protected int getTrackCount() { return 1; }
+
+        @Implementation @Override
+        protected MediaFormat getTrackFormat(int index) {
+            return MediaFormat.createVideoFormat("video/avc", 640, 360);
+        }
+
+        @Implementation @Override
+        protected void selectTrack(int index) {}
+
+        @Implementation
+        protected void seekTo(long positionUs, int mode) {
+            sampleUs = positionUs == WORKED_EXAMPLE_KEYFRAME_US ? WORKED_EXAMPLE_KEYFRAME_US : FIRST_KEYFRAME_US;
+        }
+
+        @Implementation
+        protected long getSampleTime() { return sampleUs; }
+
+        @Implementation
+        protected int getSampleFlags() { return MediaExtractor.SAMPLE_FLAG_SYNC; }
     }
 
     private static final class SeekRecordingPlayer extends MediaPlayer {

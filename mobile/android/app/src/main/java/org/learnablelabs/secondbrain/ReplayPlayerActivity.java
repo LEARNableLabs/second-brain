@@ -3,6 +3,8 @@ package org.learnablelabs.secondbrain;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.res.AssetFileDescriptor;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
@@ -21,11 +23,14 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 public final class ReplayPlayerActivity extends Activity {
     static final String PLAY_SAMPLE = "playSample";
+    private final Set<Integer> syncChapterPositions = new HashSet<>();
     private VideoView player;
     private Button chaptersButton;
     private MediaController controls;
@@ -91,6 +96,7 @@ public final class ReplayPlayerActivity extends Activity {
         frame.addView(layout, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(frame);
         List<ReplayChapter> chapters = readChapters(movie);
+        findChapterSyncPositions(source, chapters);
         controls = new MediaController(this);
         controls.setAnchorView(player);
         player.setMediaController(controls);
@@ -156,6 +162,37 @@ public final class ReplayPlayerActivity extends Activity {
         }
     }
 
+    private void findChapterSyncPositions(Uri source, List<ReplayChapter> chapters) {
+        if (chapters.isEmpty()) return;
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(this, source, null);
+            for (int track = 0; track < extractor.getTrackCount(); track++) {
+                String type = extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME);
+                if (type == null || !type.startsWith("video/")) continue;
+                extractor.selectTrack(track);
+                // The extractor can expose the video's composition offset. Chapters and playback start at zero.
+                extractor.seekTo(0, MediaExtractor.SEEK_TO_NEXT_SYNC);
+                long trackStartUs = extractor.getSampleTime();
+                if (trackStartUs < 0) return;
+                for (ReplayChapter chapter : chapters) {
+                    long positionUs = trackStartUs + chapter.position * 1000L;
+                    extractor.seekTo(positionUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC);
+                    long sampleUs = extractor.getSampleTime();
+                    if (sampleUs >= 0 && Math.abs(sampleUs - positionUs) < 1000
+                            && (extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                        syncChapterPositions.add(chapter.position);
+                    }
+                }
+                return;
+            }
+        } catch (IOException | RuntimeException error) {
+            syncChapterPositions.clear();
+        } finally {
+            extractor.release();
+        }
+    }
+
     private void showChapters(List<ReplayChapter> chapters, MediaPlayer video) {
         String[] entries = new String[chapters.size()];
         for (int index = 0; index < chapters.size(); index++) {
@@ -167,7 +204,11 @@ public final class ReplayPlayerActivity extends Activity {
         if (wasPlaying) player.pause();
         controls.hide();
         AlertDialog picker = new AlertDialog.Builder(this).setTitle("Chapters")
-                .setItems(entries, (dialog, index) -> video.seekTo(chapters.get(index).position, MediaPlayer.SEEK_CLOSEST))
+                .setItems(entries, (dialog, index) -> {
+                    int target = chapters.get(index).position;
+                    int mode = syncChapterPositions.contains(target) ? MediaPlayer.SEEK_CLOSEST_SYNC : MediaPlayer.SEEK_CLOSEST;
+                    video.seekTo(target, mode);
+                })
                 .setNegativeButton("Cancel", null).create();
         picker.setOnDismissListener(dialog -> {
             if (chapterPicker != picker) return;

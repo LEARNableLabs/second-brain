@@ -57,6 +57,19 @@ public class ReplayPlayerTest {
 
     @Test
     @Config(sdk = {26, 35, 36})
+    public void findsAndSeeksToTheBundledSampleChapters() {
+        try (ActivityController<ReplayPlayerActivity> screen = openPlayer().setup()) {
+            finishPreparation(screen);
+            AlertDialog picker = openChapters(screen);
+            assertEquals("1:37 · A fifteen-degree gap", picker.getListView().getAdapter().getItem(3));
+            Shadows.shadowOf(picker).clickOnItem(3);
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(97_625, video(screen).getCurrentPosition());
+        }
+    }
+
+    @Test
+    @Config(sdk = {26, 35, 36})
     public void choosingAChapterPausesNarrationAndRestoresThePreviousPlaybackState() throws Exception {
         try (ActivityController<ReplayPlayerActivity> screen = openImportedPlayer().setup()) {
             finishPreparation(screen);

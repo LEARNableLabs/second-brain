@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.res.AssetFileDescriptor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -141,9 +142,12 @@ public final class ReplayPlayerActivity extends Activity {
                     return ReplayChapter.read(input.getChannel(), 0, input.getChannel().size());
                 }
             }
-            try (AssetFileDescriptor asset = getResources().openRawResourceFd(R.raw.sample_replay_video);
-                 FileInputStream input = asset.createInputStream()) {
-                return ReplayChapter.read(input.getChannel(), asset.getStartOffset(), asset.getLength());
+            try (AssetFileDescriptor asset = getResources().openRawResourceFd(R.raw.sample_replay_video)) {
+                // The parser checks offsets against the whole APK, but the asset stream can report only the entry size.
+                try (FileInputStream input = new ParcelFileDescriptor.AutoCloseInputStream(
+                        ParcelFileDescriptor.dup(asset.getFileDescriptor()))) {
+                    return ReplayChapter.read(input.getChannel(), asset.getStartOffset(), asset.getLength());
+                }
             }
         } catch (IOException | RuntimeException error) {
             return Collections.emptyList();

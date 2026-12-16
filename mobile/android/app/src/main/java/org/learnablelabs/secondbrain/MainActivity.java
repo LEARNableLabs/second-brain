@@ -75,6 +75,7 @@ public final class MainActivity extends Activity {
     private OnBackInvokedCallback replayBackCallback;
     private String replayToExport;
     private String openedReplay;
+    private int reviewedVisit = -1;
     private boolean recalling;
     private boolean answerRevealed;
     private String recallDraft = "";
@@ -120,7 +121,8 @@ public final class MainActivity extends Activity {
             if (restoredReplay != null) {
                 openedReplay = restoredReplay;
                 recallDraft = state.getString("recallDraft", "");
-                restoreReplay(restoredReplay, state.getBoolean("recalling"), state.getBoolean("answerRevealed"));
+                restoreReplay(restoredReplay, state.getBoolean("recalling"), state.getBoolean("answerRevealed"),
+                        state.getInt("reviewedVisit", -1));
             } else if (restoredDay != null) {
                 showSavedReview(restoredDay, state.getString("reviewSource"));
             } else {
@@ -434,6 +436,7 @@ public final class MainActivity extends Activity {
             if (backupStart != null) state.putString("backupPickerStart", backupStart.toString());
         }
         state.putString("openedReplay", openedReplay);
+        state.putInt("reviewedVisit", reviewedVisit);
         state.putBoolean("recalling", recalling);
         state.putBoolean("answerRevealed", answerRevealed);
         if (openedReplay != null) state.putString("recallDraft", readRecallDraft());
@@ -878,15 +881,19 @@ public final class MainActivity extends Activity {
     }
 
     private void restoreReplay(String id, boolean startRecall, boolean revealAnswer) {
+        restoreReplay(id, startRecall, revealAnswer, -1);
+    }
+
+    private void restoreReplay(String id, boolean startRecall, boolean revealAnswer, int visit) {
         boolean sample = SAMPLE_REPLAY.equals(id);
         try {
             if (sample) {
                 try (InputStream input = getAssets().open("sample-replay.json")) {
-                    showReplay(null, ReplayFile.read(input), startRecall, revealAnswer);
+                    showReplay(null, ReplayFile.read(input), startRecall, revealAnswer, visit);
                 }
             } else {
                 try (LocalLibrary library = new LocalLibrary(this)) {
-                    showReplay(id, new ReplayFile(new JSONObject(library.exportReplay(id))), startRecall, revealAnswer);
+                    showReplay(id, new ReplayFile(new JSONObject(library.exportReplay(id))), startRecall, revealAnswer, visit);
                 }
             }
         } catch (IOException | JSONException | RuntimeException error) {
@@ -907,6 +914,34 @@ public final class MainActivity extends Activity {
     }
 
     private void showReplay(String id, ReplayFile replay, boolean startRecall, boolean revealAnswer) {
+        showReplay(id, replay, startRecall, revealAnswer, -1);
+    }
+
+    private void showReplaySourceReview(String id, ReplayFile replay, JSONObject capture, Runnable reopen) {
+        String title = ReplayFile.captureLabel(capture);
+        String source = ReplayFile.webUrl(capture.optString("url"));
+        heading("Source review");
+        heading(title);
+        heading("Recall");
+        text("In one sentence, say what you wanted to learn from this source.");
+        heading("Check and apply");
+        if (source != null) {
+            button("Open source", () -> openLink(source));
+            if (id != null) {
+                try (LocalLibrary library = new LocalLibrary(this)) {
+                    String passage = library.passageForLink(replay.date, source);
+                    text(passage == null ? "Open the source and find one detail you can use."
+                            : "Reveal your saved passage and find one detail you can use.");
+                    showSavedPassage(replay.date, source, passage, title, reopen);
+                } catch (RuntimeException error) {
+                    text("Could not open the saved passage.");
+                }
+            }
+        }
+        text("Write the main idea in a sentence and give an example from your day.");
+    }
+
+    private void showReplay(String id, ReplayFile replay, boolean startRecall, boolean revealAnswer, int visit) {
         setReadingReplay(true);
         String replayKey = id == null ? SAMPLE_REPLAY : id;
         boolean sameReplay = replayKey.equals(openedReplay);
@@ -916,12 +951,21 @@ public final class MainActivity extends Activity {
         recallDraft = sameReplay ? readRecallDraft() : savedRecallDraft;
         recallResponse = null;
         openedReplay = replayKey;
-        recalling = startRecall && replay.lesson != null;
+        JSONObject selectedVisit = replay.captures.optJSONObject(visit);
+        reviewedVisit = selectedVisit == null ? -1 : visit;
+        recalling = selectedVisit == null && startRecall && replay.lesson != null;
         answerRevealed = revealAnswer && recalling;
         reviewDay = null;
         reviewSource = null;
         body.removeAllViews();
         scroll.scrollTo(0, 0);
+        if (selectedVisit != null) {
+            button("Back to replay", () -> showReplay(id, replay));
+            text(id == null ? "Sample day · Fictional activity" : replay.date);
+            showReplaySourceReview(id, replay, selectedVisit, () -> showReplay(id, replay, false, false, visit));
+            namePane("Source review");
+            return;
+        }
         button("Back to library", this::showLibrary);
         boolean sample = id == null;
         text(sample ? "Sample day · Fictional activity" : replay.date);
@@ -941,26 +985,7 @@ public final class MainActivity extends Activity {
         }
         String sourceLabel = ReplayFile.captureLabel(replay.reviewSource);
         if (lesson == null) {
-            heading("Source review");
-            heading(sourceLabel);
-            String source = ReplayFile.webUrl(replay.reviewSource.optString("url"));
-            heading("Recall");
-            text("In one sentence, say what you wanted to learn from this source.");
-            heading("Check and apply");
-            if (source != null) {
-                button("Open source", () -> openLink(source));
-                if (!sample) {
-                    try (LocalLibrary library = new LocalLibrary(this)) {
-                        String passage = library.passageForLink(replay.date, source);
-                        text(passage == null ? "Open the source and find one detail you can use."
-                                : "Reveal your saved passage and find one detail you can use.");
-                        showSavedPassage(replay.date, source, passage, sourceLabel, () -> showReplay(id, replay));
-                    } catch (RuntimeException error) {
-                        text("Could not open the saved passage.");
-                    }
-                }
-            }
-            text("Write the main idea in a sentence and give an example from your day.");
+            showReplaySourceReview(id, replay, replay.reviewSource, () -> showReplay(id, replay));
         } else if (!recalling) {
             heading(lesson.optString("topic"));
             text(lesson.optString("why"));
@@ -1017,10 +1042,8 @@ public final class MainActivity extends Activity {
             heading(sample ? "Example visits" : "Captured items");
             for (int index = 0; index < replay.captures.length(); index++) {
                 JSONObject capture = replay.captures.optJSONObject(index);
-                String url = ReplayFile.webUrl(capture.optString("url"));
-                String title = ReplayFile.captureLabel(capture);
-                if (url == null) text(title);
-                else button(title, () -> openLink(url));
+                int position = index;
+                button(ReplayFile.captureLabel(capture), () -> showReplay(id, replay, false, false, position));
             }
         }
         namePane(recalling ? "Replay recall" : sample ? "Sample Daily Replay" : lesson == null ? "Source review" : "Daily Replay");
@@ -1231,7 +1254,7 @@ public final class MainActivity extends Activity {
     }
 
     private void goBackFromReview() {
-        if (recalling && openedReplay != null) restoreReplay(openedReplay, false, false);
+        if (openedReplay != null && (recalling || reviewedVisit >= 0)) restoreReplay(openedReplay, false, false);
         else showLibrary();
     }
 

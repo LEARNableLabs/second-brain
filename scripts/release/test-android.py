@@ -77,9 +77,9 @@ def bounds(node):
     return tuple(map(int, re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', node.attrib['bounds']).groups()))
 
 
-def tap(node):
+def tap(node, *, timeout=30):
     left, top, right, bottom = bounds(node)
-    adb('shell', 'input', 'tap', (left + right) // 2, (top + bottom) // 2)
+    adb('shell', 'input', 'tap', (left + right) // 2, (top + bottom) // 2, timeout=timeout)
 
 
 def tap_text(text, scroll=False):
@@ -359,12 +359,17 @@ def run_release(apks, bundletool, replay):
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)
+    tap_text('Europa Clipper', scroll=True)
+    find_text('Source review')
+    find_text('In one sentence, say what you wanted to learn from this source.')
+    tap_text('Back to replay')
+    find_text(lesson['topic'])
     tap_text('Watch replay video')
     wait_for(lambda: focused(PLAYER), 'the release video activity')
     tap_text('Chapters')  # Visible only after Android has prepared the video.
     tap_text(re.compile(r'\d+:\d{2} · Check your understanding'))
     find_text('Chapters')
-    tap_text('Start recall')
+    tap(find_text('Start recall'), timeout=60)
     find_text(lesson['question'])
     reveal = scroll_to_text('Reveal answer')
     assert find_node(wait_for(screen, 'the release recall screen'), 'text', lesson['answer']) is None

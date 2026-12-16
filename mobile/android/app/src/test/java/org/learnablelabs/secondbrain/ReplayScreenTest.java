@@ -49,6 +49,7 @@ import org.robolectric.shadows.ShadowToast;
 import org.robolectric.shadows.ShadowAlertDialog;
 import org.robolectric.util.ReflectionHelpers;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -257,6 +258,50 @@ public class ReplayScreenTest {
                 assertEquals(passage, library.passageForLink(day, url));
                 assertNull(library.passageForLink(LocalDate.now().toString(), url));
                 assertEquals(replay.json.toString(), library.exportReplay(id));
+            }
+        }
+    }
+
+    @Test
+    @Config(sdk = {26, 35})
+    public void reviewingAnotherVisitKeepsTheImportedLessonAndVideo() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ReplayFile replay = sample();
+        String id;
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            id = library.saveReplay(replay);
+        }
+        File video = ReplayVideo.file(context, id);
+        byte[] videoBytes = {1, 2, 3};
+        Files.createDirectories(video.getParentFile().toPath());
+        Files.write(video.toPath(), videoBytes);
+        String passage = "Europa Clipper will study whether Europa has conditions that could support life.";
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, replay.date + " · " + replay.lesson.getString("topic"));
+            click(screen, "Europa Clipper");
+            label(screen, "Source review");
+            label(screen, "Open source");
+            assertNull(find(screen.get().findViewById(android.R.id.content), "Watch replay video"));
+            screen.recreate();
+            label(screen, "Europa Clipper");
+            label(screen, "Back to replay");
+
+            click(screen, "Add saved passage");
+            AlertDialog editor = ShadowAlertDialog.getLatestAlertDialog();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            ViewGroup custom = editor.findViewById(android.R.id.custom);
+            ((EditText) custom.getChildAt(0)).setText(passage);
+            editor.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            click(screen, "Show saved passage");
+            assertEquals(View.VISIBLE, label(screen, passage).getVisibility());
+            screen.get().onBackPressed();
+            label(screen, replay.lesson.getString("topic"));
+            label(screen, "Watch replay video");
+            try (LocalLibrary library = new LocalLibrary(context)) {
+                assertEquals(passage, library.passageForLink(replay.date, "https://science.nasa.gov/mission/europa-clipper/"));
+                assertEquals(replay.json.toString(), library.exportReplay(id));
+                assertArrayEquals(videoBytes, Files.readAllBytes(video.toPath()));
             }
         }
     }

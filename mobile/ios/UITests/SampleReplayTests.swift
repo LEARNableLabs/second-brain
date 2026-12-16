@@ -126,6 +126,27 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, note)
     }
 
+    @MainActor func testOpensAnotherVisitAndReturnsToTheImportedLesson() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_LIBRARY"] = UUID().uuidString
+        app.launch()
+        let lessonTitle = app.staticTexts["What a heat map can’t tell you"]
+        XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
+        lessonTitle.tap()
+        let visit = app.staticTexts["Europa Clipper"]
+        scrollTo(visit, in: app)
+        visit.tap()
+        let visitNavigation = app.navigationBars["Source review"]
+        XCTAssertTrue(visitNavigation.waitForExistence(timeout: 5))
+        XCTAssertTrue(visit.exists)
+        XCTAssertTrue(app.staticTexts["In one sentence, say what you wanted to learn from this source."].exists)
+        visitNavigation.buttons.element(boundBy: 0).tap()
+        XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
+        scrollTo(app.buttons["Start recall"], in: app)
+        XCTAssertTrue(app.buttons["Start recall"].exists)
+    }
+
     @MainActor private func attachListingScreenshot(_ name: String) {
         let screenshot = XCUIScreen.main.screenshot().image
         let format = UIGraphicsImageRendererFormat()

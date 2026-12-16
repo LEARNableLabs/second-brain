@@ -172,7 +172,7 @@ Chrome/Comet browser
 
 ## Phone app
 
-The phone apps accept links from the share sheet and keep saved links and imported replays on the device. To try the five-minute lesson, transfer `second-brain-five-minute-recap.mp4` to the phone and choose **Import replay** in Second Brain. Open the imported lesson for video playback, the visit list, and recall offline. The apps also import Daily Replay JSON files. See the [Android project](mobile/android/), [iPhone project](mobile/ios/), and [release review](docs/release-readiness.md).
+The phone apps accept links from the share sheet and keep saved links and imported replays on the device. To try the five-minute lesson, transfer `second-brain-five-minute-recap.mp4` to the phone and choose **Import replay** in Second Brain. Open the imported lesson for offline video playback and recall. Tap a visit in **Captured items** to review it or save a passage to the local library, then go back to the imported lesson. The apps also import Daily Replay JSON files. See the [Android project](mobile/android/), [iPhone project](mobile/ios/), and [release review](docs/release-readiness.md).
 
 ## Desktop release packages
 

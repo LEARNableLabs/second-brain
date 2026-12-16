@@ -815,7 +815,12 @@ private struct ReplayView: View {
             }
             Section(saved == nil ? "Example visits" : "Captured items") {
                 ForEach(Array(replay.captures.enumerated()), id: \.offset) { _, capture in
-                    captureRow(capture)
+                    NavigationLink {
+                        ReplayVisitReview(source: capture, day: replay.date, isSample: saved == nil,
+                                          onReflectionChanged: onReflectionChanged)
+                    } label: {
+                        Text(verbatim: capture.label)
+                    }
                 }
             }
             if let saved {
@@ -1051,6 +1056,52 @@ private struct ReplayView: View {
             Link(destination: url) { Text(verbatim: capture.label) }
         } else {
             Text(verbatim: capture.label)
+        }
+    }
+}
+
+private struct ReplayVisitReview: View {
+    let source: ReplayCapture
+    let day: String
+    let isSample: Bool
+    let onReflectionChanged: () -> Void
+    @State private var passage: SavedPassage?
+    @State private var loadedPassage = false
+    @State private var passageError: String?
+
+    var body: some View {
+        List {
+            Section {
+                Text(verbatim: source.label).font(.title).accessibilityAddTraits(.isHeader)
+            } header: {
+                Text(verbatim: isSample ? "Sample day · Fictional activity" : day)
+            }
+            Section("Recall") {
+                Text("In one sentence, say what you wanted to learn from this source.")
+            }
+            Section("Check and apply") {
+                if let url = webLink(source.url) {
+                    Link("Open source", destination: url)
+                    if loadedPassage {
+                        SourcePassageView(passage: passage, onChanged: onReflectionChanged) { [source, day] library, text, expected in
+                            try library.writeReplayPassage(for: source, day: day, text: text, replacing: expected)
+                        }
+                    }
+                    if let passageError { Text(verbatim: passageError) }
+                }
+                Text("Write the main idea in one sentence, then give an example from your day.")
+            }
+        }
+        .navigationTitle("Source review")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard !isSample, webLink(source.url) != nil else { return }
+            do {
+                passage = try await Task.detached(priority: .userInitiated) { [source, day] in
+                    try appLibrary().replayPassage(for: source, day: day)
+                }.value
+                loadedPassage = true
+            } catch { passageError = error.localizedDescription }
         }
     }
 }

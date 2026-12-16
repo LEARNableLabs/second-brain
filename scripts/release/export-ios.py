@@ -8,6 +8,7 @@ import plistlib
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 
 
 APP = "org.learnablelabs.secondbrain"
@@ -51,6 +52,17 @@ def verify_resources(app, share):
         source = REPOSITORY / relative_path
         if (app / source.name).read_bytes() != source.read_bytes():
             raise ValueError(f"{source.name} in the exported app differs from the release checkout")
+
+
+def verify_privacy_policy_link(info):
+    address = info.get("SecondBrainPrivacyPolicyURL")
+    if isinstance(address, str) and len(address.encode()) <= 16_384 and not any(
+        character.isspace() for character in address
+    ):
+        url = urlsplit(address)
+        if url.scheme == "https" and url.hostname and url.username is None and url.password is None:
+            return
+    raise ValueError("Archive the app with SECOND_BRAIN_PRIVACY_POLICY_URL set to the publisher's HTTPS policy URL")
 
 
 def provisioned_devices(bundle, bundle_id, team, app_id):
@@ -132,6 +144,8 @@ def main():
                         raise ValueError(f"The profile for {bundle_id} is missing a requested test device")
                 if not app_devices & share_devices:
                     raise ValueError("The app and share extension profiles have no registered device in common")
+            else:
+                verify_privacy_policy_link(info)
             for key in ("CFBundleVersion", "CFBundleShortVersionString"):
                 if not info.get(key) or share.get(key) != info[key]:
                     raise ValueError(f"The app and share extension must have the same {key}")

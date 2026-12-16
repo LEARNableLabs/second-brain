@@ -30,7 +30,7 @@ Verify a fresh download on a clean Mac with Gatekeeper enabled. Mount the image,
 ## Mobile packages
 
 - Android targets API 36 and supports API 26 and later. The verification workflow builds a debug APK and an unsigned release App Bundle. It uses the same APK for a full Android 16 smoke test and an Android 8 check that opens the offline sample, selects its worked-example video chapter, reveals the recall answer, and reopens a shared link with its saved passage after relaunch. Use the local signing procedure below with the publisher’s Play upload key. The workflow also exercises signing with a temporary key. [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
-- iOS verification selects Xcode 26.3 and checks that the share extension is embedded. Use Xcode 26 or later with iOS SDK 26 or later for a signed archive. For submissions starting April 2027, use the iOS 27 SDK or later. [Current Apple SDK requirements](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a) · [Apple submission requirements](https://developer.apple.com/app-store/submitting/)
+- iOS verification selects Xcode 26.3 and checks that the share extension is embedded. Use Xcode 26 or later with iOS SDK 26 or later for a signed archive. For submissions starting April 2027, use the iOS 27 SDK or later and target iOS 15 or later. The project already targets iOS 16. [Current Apple SDK requirements](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a) · [Apple submission requirements](https://developer.apple.com/app-store/submitting/)
 
 ### Sign an Android App Bundle
 
@@ -47,9 +47,9 @@ The script verifies the signature against the configured upload certificate befo
 
 ### Export an iPhone archive
 
-Create App IDs for `org.learnablelabs.secondbrain` and `org.learnablelabs.secondbrain.share` and enable `group.org.learnablelabs.secondbrain` on both. Install an Apple Distribution identity with its private key and the matching provisioning profile for each target. Run `xcodegen generate` in `mobile/ios`, open the generated project in Xcode, choose your team for both targets, then archive the **SecondBrain** scheme for a generic iOS device using Release.
+Create App IDs for `org.learnablelabs.secondbrain` and `org.learnablelabs.secondbrain.share` and enable `group.org.learnablelabs.secondbrain` on both. Install an Apple Distribution identity with its private key and the matching provisioning profile for each target. Run `xcodegen generate` in `mobile/ios`, open the generated project in Xcode, and choose your team for both targets. In the app target's Release build settings, set `SECOND_BRAIN_PRIVACY_POLICY_URL` to the same public HTTPS policy URL you enter in App Store Connect. Archive the **SecondBrain** scheme for a generic iOS device using Release.
 
-From the same checkout you used to build the archive, pass the archive path, team ID, and installed profile names or UUIDs. The output directory must already exist. The exporter checks the app and extension privacy manifests, the in-app privacy page, and the bundled sample against that checkout before writing the IPA.
+From the same checkout you used to build the archive, pass the archive path, team ID, and installed profile names or UUIDs. The output directory must already exist. The exporter checks the app and extension privacy manifests, the in-app privacy page, and the bundled sample against that checkout before writing the IPA. App Store export requires a configured HTTPS privacy policy link. The app still opens its bundled policy offline. Verify **Open privacy policy website** from the exported app's **Privacy policy** sheet before submitting. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#privacy)
 
 ```sh
 mkdir -p dist/release

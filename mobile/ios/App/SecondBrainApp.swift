@@ -279,17 +279,24 @@ private struct LibraryView: View {
         }
         .sheet(isPresented: $privacyOpen) {
             NavigationStack {
-                if let url = Bundle.main.url(forResource: "privacy", withExtension: "html") {
-                    PrivacyPolicyView(url: url)
-                        .navigationTitle("Privacy policy")
-                        .navigationBarTitleDisplayMode(.inline)
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { privacyOpen = false }
-                            }
-                        }
-                } else {
-                    Text("The privacy policy is unavailable.")
+                VStack(spacing: 0) {
+                    if let url = Bundle.main.url(forResource: "privacy", withExtension: "html") {
+                        PrivacyPolicyView(url: url)
+                    } else {
+                        Text("The privacy policy is unavailable.")
+                    }
+                    if let address = Bundle.main.object(forInfoDictionaryKey: "SecondBrainPrivacyPolicyURL") as? String,
+                       let url = webLink(address), url.scheme?.lowercased() == "https" {
+                        Link("Open privacy policy website", destination: url)
+                            .padding()
+                    }
+                }
+                .navigationTitle("Privacy policy")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { privacyOpen = false }
+                    }
                 }
             }
         }

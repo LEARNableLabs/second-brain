@@ -43,6 +43,7 @@ targets:
       path: App/Info.plist
       properties:
         CFBundleDisplayName: Second Brain
+        SecondBrainPrivacyPolicyURL: "$(SECOND_BRAIN_PRIVACY_POLICY_URL)"
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

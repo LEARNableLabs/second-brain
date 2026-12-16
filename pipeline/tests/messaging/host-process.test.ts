@@ -63,6 +63,10 @@ describe('native host executable', () => {
     expect(send({ action: 'getReplay', date })).toEqual({
       replay: { format: 'second-brain-replay', version: 1, date, captures: [capture] },
     });
+    expect(send({ action: 'getReplay', date, includeCaptureTimestamps: true })).toEqual({
+      replay: { format: 'second-brain-replay', version: 1, date, captures: [capture] },
+      captureTimestamps: [timestamp],
+    });
     expect(send({ action: 'getReplay', date: '../../config' })).toEqual({ error: 'Invalid replay date' });
   }, 30_000);
   it('delivers a current video in bounded native frames and blocks it after removal', async () => {

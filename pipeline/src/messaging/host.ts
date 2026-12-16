@@ -46,7 +46,7 @@ export interface PingMessage {
 }
 
 export type NativeMessage = GetCapturesMessage | PingMessage
-  | { action: 'getReplay'; date: unknown; videoOnDemand?: unknown }
+  | { action: 'getReplay'; date: unknown; videoOnDemand?: unknown; includeCaptureTimestamps?: unknown }
   | { action: 'getDailyVideoSettings' }
   | { action: 'checkVideoTools' }
   | { action: 'checkLocalCuration' }
@@ -58,7 +58,7 @@ export type NativeMessage = GetCapturesMessage | PingMessage
   | { action: 'removeDay'; date: unknown }
   | { action: 'syncCaptures'; captures: Record<string, unknown[]>; exportedAt: number };
 
-async function getReplay(date: unknown, onDemand: unknown) {
+async function getReplay(date: unknown, onDemand: unknown, includeCaptureTimestamps: unknown) {
   let day: string;
   try {
     if (typeof date !== 'string') return { error: 'Invalid replay date' };
@@ -74,7 +74,12 @@ async function getReplay(date: unknown, onDemand: unknown) {
     ...(removal ? { removal } : {}), ...(video ? { video: true } : {}),
     ...(replay && onDemand === true ? { videoOnDemand: true, phoneVideo: true, sourceLessons: true } : {}) };
   // Chrome rejects native-host replies larger than one MiB.
-  if (Buffer.byteLength(JSON.stringify(result), 'utf8') > 1024 * 1024) {
+  const maximumReplyBytes = 1024 * 1024;
+  if (replay && includeCaptureTimestamps === true) {
+    const dated = { ...result, captureTimestamps: replay.captureTimestamps };
+    if (Buffer.byteLength(JSON.stringify(dated), 'utf8') <= maximumReplyBytes) return dated;
+  }
+  if (Buffer.byteLength(JSON.stringify(result), 'utf8') > maximumReplyBytes) {
     return { error: 'Replay is too large to open in the extension' };
   }
   return result;
@@ -138,7 +143,7 @@ export function handleMessage(msg: NativeMessage): any {
   logger.info({ action: msg.action }, 'handling message');
   switch (msg.action) {
     case 'getReplay':
-      return getReplay(msg.date, msg.videoOnDemand);
+      return getReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps);
     case 'getDailyVideoSettings':
       return Promise.all([loadConfig().then(config => dailyVideoEnabled(config.dailyVideo)), hourlyAutomationActive()])
         .then(([enabled, automationActive]) => ({ enabled, automationActive,

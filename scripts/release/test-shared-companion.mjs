@@ -116,6 +116,47 @@ try {
   assert.deepEqual(await chrome.native({ action: 'getReplay', date }), { replay: null, removal: 'removed' });
   assert.equal((await chrome.native({ action: 'getReplay', date: prior })).replay.captures[0]?.url, alternate.url);
   console.log('PASS Chrome removal cleared Edge’s stale local day on reconnect and preserved the other day');
+
+  const mixedDate = new Date(Date.parse(prior) - 86_400_000).toISOString().slice(0, 10);
+  const mixedBucket = `captures:${mixedDate}`;
+  const timestamp = Date.parse(`${mixedDate}T12:00:00Z`);
+  const savedByChrome = { ...capture, timestamp };
+  const savedByEdge = { ...alternate, timestamp: timestamp - 60_000 };
+  const visitedByEdge = { ...capture, url: 'https://example.org/exhibit', title: 'Pottery studio collection',
+    timestamp: timestamp + 60_000, source: 'live' };
+  await chrome.write({ [mixedBucket]: [savedByChrome] });
+  assert.equal((await chrome.sync()).success, true);
+  renameSync(edge.manifest, recovery);
+  try {
+    await edge.write({ [mixedBucket]: [visitedByEdge, savedByEdge] });
+    assert.equal((await edge.sync()).success, false);
+    const offlineReview = await edge.page(`replay.html?date=${mixedDate}`);
+    await until(() => offlineReview("document.querySelector('#primary-source')?.textContent.includes('Transit stops')"),
+      'saved source from the offline browser');
+  } finally {
+    renameSync(recovery, edge.manifest);
+  }
+  const mixedReview = await edge.page(`replay.html?date=${mixedDate}`);
+  await until(() => mixedReview("document.querySelector('#primary-source')?.textContent.includes('Neighborhood map')"),
+    'the later manual save from the companion');
+  assert.equal(await mixedReview("document.querySelector('#why').textContent"),
+    'Start with a source you saved. Look for one idea you can put into practice.');
+  assert.deepEqual(await mixedReview("[...document.querySelectorAll('#sources li a')].map(link => link.textContent)"),
+    ['Transit stops', 'Neighborhood map', 'Pottery studio collection']);
+  await mixedReview("document.querySelector('#sources-button').click()");
+  assert.equal(await mixedReview("document.querySelector('#sources-dialog').open"), true);
+  await mixedReview(`document.querySelector('button[aria-label="Review Pottery studio collection"]').click()`);
+  await until(() => mixedReview("document.querySelector('#primary-source')?.textContent.includes('Pottery studio collection')"),
+    'the visit explicitly selected from the browsing log');
+  assert.equal(await mixedReview("document.querySelector('#why').textContent"),
+    'Revisit the selected capture and look for one idea you can put into practice.');
+  assert.equal((await edge.sync()).success, true);
+  const combined = await chrome.native({ action: 'getReplay', date: mixedDate, includeCaptureTimestamps: true });
+  assert.deepEqual(combined.captureTimestamps, [savedByEdge.timestamp, timestamp, visitedByEdge.timestamp]);
+  const reopened = await chrome.page(`replay.html?date=${mixedDate}`);
+  await until(() => reopened("document.querySelector('#primary-source')?.textContent.includes('Neighborhood map')"),
+    'the same suggestion after both browsers synced');
+  console.log('PASS the merged timeline stayed chronological and kept the later manual save as the suggestion after sync');
 } finally {
   await Promise.all(opened.map(closeBrowser));
   rmSync(temporary, { recursive: true, force: true });

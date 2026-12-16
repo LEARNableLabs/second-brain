@@ -234,9 +234,11 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
   text('mode', sampleMode ? 'Sample day · Fictional activity'
     : sourceLessonActive && passage ? 'Saved-passage deep dive' : lesson ? 'Deep dive' : 'Source review');
   text('topic', lesson?.topic ?? 'Revisit one thing');
+  const suggestsManualSave = !bundle.focusUrl && source?.source === 'manual' && captures.length > 1;
   text('why', lesson?.why ?? (passage
     ? 'Read your saved passage and look for one idea you can put into practice.'
-    : 'Revisit the selected capture and look for one idea you can put into practice.'));
+    : suggestsManualSave ? 'Start with a source you saved. Look for one idea you can put into practice.'
+      : 'Revisit the selected capture and look for one idea you can put into practice.'));
   primary.replaceChildren();
   if (source) primary.append('Start here · ', sourceLabel(source));
   document.getElementById('saved-passage')!.hidden = !passage;

@@ -14,6 +14,7 @@ import type { ReplayVideoEvidence } from './storyboard.js';
 
 export async function readReplay(date: string, outputDir: string): Promise<{
   bundle: ReplayBundle;
+  captureTimestamps: number[];
   lesson: ReplayLesson | undefined;
   passages: ReturnType<typeof getSavedPassages>;
   passage?: ReturnType<typeof getSavedPassages>[number];
@@ -89,7 +90,7 @@ export async function readReplay(date: string, outputDir: string): Promise<{
     ...(focusUrl ? { focusUrl } : {}),
   });
   const isCurrent: DayPublishCheck | undefined = revision ? db => isRecapRevisionCurrent(db, revision) : undefined;
-  return { bundle, lesson, passages, ...(passage ? { passage } : {}),
+  return { bundle, captureTimestamps: captures.map(capture => capture.timestamp), lesson, passages, ...(passage ? { passage } : {}),
     ...(videoEvidence ? { videoEvidence } : {}),
     ...(isCurrent ? { isCurrent } : {}),
   };

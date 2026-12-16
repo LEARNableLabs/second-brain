@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ReplayBundle } from '@second-brain/shared/schemas';
+import { replaySource, type ReplayBundle } from '@second-brain/shared/schemas';
 import { chooseSourcePassage, focusReplay, loadDailyReplay, loadSourceReview } from '../components/replay';
 
 const date = '2026-12-13';
@@ -50,6 +50,33 @@ describe('Daily Replay', () => {
     expect(result.bundle?.lesson).toBeUndefined();
     expect(result.bundle?.date).toBe(date);
     expect(await loadDailyReplay('2026-12-11')).toEqual({ browserOnly: true });
+  });
+
+  it('keeps mixed captures chronological and suggests the latest manual save', async () => {
+    const desktop = { ...capture, source: 'manual', url: 'https://example.org/desktop' };
+    const local = { ...capture, source: 'manual', url: 'https://example.org/browser' };
+    const latest = { ...capture, url: 'https://example.org/latest' };
+    chrome.storage.local.get = vi.fn(async () => ({ captureLayout: 1, [`captures:${date}`]: [
+      { ...local, timestamp: 10 }, { ...latest, timestamp: 30 },
+    ] })) as any;
+    chrome.runtime.sendNativeMessage = vi.fn(async () => ({
+      replay: { format: 'second-brain-replay', version: 1, date, captures: [desktop] },
+      captureTimestamps: [20],
+    })) as any;
+    const { bundle } = await loadDailyReplay(date);
+    expect(bundle?.captures).toEqual([local, desktop, latest]);
+    expect(bundle && replaySource(bundle)).toEqual(desktop);
+  });
+
+  it('keeps the existing merge order when an older companion has unknown capture times', async () => {
+    const local = { ...capture, url: 'https://example.org/browser' };
+    chrome.storage.local.get = vi.fn(async () => ({ captureLayout: 1, [`captures:${date}`]: [
+      { ...local, timestamp: 10 },
+    ] })) as any;
+    chrome.runtime.sendNativeMessage = vi.fn(async () => ({
+      replay: { format: 'second-brain-replay', version: 1, date, captures: [capture] },
+    })) as any;
+    expect((await loadDailyReplay(date)).bundle?.captures).toEqual([capture, local]);
   });
 
   it('keeps a video hidden when a newer browser-only passage changes the recommended source', async () => {

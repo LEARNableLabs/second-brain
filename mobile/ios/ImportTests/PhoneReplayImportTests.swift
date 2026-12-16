@@ -134,21 +134,21 @@ final class PhoneReplayImportTests: XCTestCase {
 
     @MainActor func testGuidedPhoneReplayKeepsItsSavedPassageOnTheOriginalPhone() async throws {
         let fixture = try XCTUnwrap(Bundle(for: PhoneReplayImportTests.self).url(
-            forResource: "second-brain-sample.second-brain", withExtension: "mp4"
+            forResource: "second-brain-guided-recap", withExtension: "mp4"
         ))
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let directory = root.appendingPathComponent("Library")
         let library = try LocalLibrary(directory: directory)
         defer { try? FileManager.default.removeItem(at: root) }
-        let guided = try rewritePhoneReplay(at: fixture, to: root.appendingPathComponent("guided.second-brain.mp4")) { replay in
-            let lesson = try XCTUnwrap(replay.removeValue(forKey: "lesson") as? [String: Any])
-            replay["focusUrl"] = try XCTUnwrap(lesson["sourceUrl"] as? String)
-        }
-        try await library.importReplayVideo(guided)
+        try await library.importReplayVideo(fixture)
         let record = try XCTUnwrap(library.replays().first)
         let day = record.replay.date
         let source = try XCTUnwrap(record.replay.reviewSource)
         XCTAssertNil(record.replay.lesson)
+        XCTAssertEqual(source.label, "Europa Clipper")
+        let movie = try XCTUnwrap(library.videoURL(for: record))
+        let chapters = try await LocalLibrary.videoChapters(in: LocalLibrary.offlineAsset(movie))
+        XCTAssertTrue(chapters.contains { $0.title == "Check your reasoning" })
         XCTAssertNil(try library.replayPassage(for: source, day: day))
         let before = try library.exportPhoneReplay(record)
         let saved = try library.writeReplayPassage(for: source, day: day, text: "Compare the same two locations.", replacing: nil)

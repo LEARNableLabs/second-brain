@@ -105,6 +105,9 @@ targets:
       - path: .build/phone-import/second-brain-five-minute-recap.mp4
         buildPhase: resources
         optional: true
+      - path: .build/phone-import/second-brain-guided-recap.mp4
+        buildPhase: resources
+        optional: true
     dependencies:
       - package: SecondBrainCore
     settings:

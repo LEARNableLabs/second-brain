@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 4 ]; then
-  echo 'Usage: bash scripts/release/test-android-bundle.sh BUNDLETOOL.jar UNSIGNED.aab REPLAY.mp4 DIAGNOSTICS' >&2
+if [ "$#" -lt 4 ] || [ "$#" -gt 5 ]; then
+  echo 'Usage: bash scripts/release/test-android-bundle.sh BUNDLETOOL.jar UNSIGNED.aab REPLAY.mp4 DIAGNOSTICS [GUIDED-REPLAY.mp4]' >&2
   exit 2
 fi
 
@@ -10,6 +10,8 @@ tool="$1"
 unsigned="$2"
 replay="$3"
 diagnostics="$4"
+guided_args=()
+if [ "$#" -eq 5 ]; then guided_args=(--guided-phone-replay "$5"); fi
 release_scripts="$(dirname -- "$0")"
 adb_path="$(realpath -- "$(command -v adb)")"
 staging="$(mktemp -d)"
@@ -34,4 +36,4 @@ java -jar "$tool" build-apks --bundle="$staging/test-signed.aab" --output="$stag
   --ks-pass="file:$staging/password" --key-pass="file:$staging/password"
 
 python3 "$release_scripts/test-android.py" "$staging/release.apks" \
-  --bundletool "$tool" --phone-replay "$replay" --diagnostics "$diagnostics"
+  --bundletool "$tool" --phone-replay "$replay" --diagnostics "$diagnostics" "${guided_args[@]}"

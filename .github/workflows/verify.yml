@@ -41,7 +41,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --omit=dev --workspace=pipeline --workspace=@second-brain/shared --include-workspace-root=false
-      - name: Export the bundled sample and the shareable preview MP4
+      - name: Export sample and guided phone replay fixtures
         run: |
           fixtures="$RUNNER_TEMP/second-brain-phone-test"
           mkdir -p "$fixtures"
@@ -49,6 +49,7 @@ jobs:
           node pipeline/bin/second-brain.js recap --demo --generated > "$RUNNER_TEMP/second-brain-generated-demo.html"
           node scripts/release/package.mjs demo --demo-html "$RUNNER_TEMP/second-brain-generated-demo.html" --out "$RUNNER_TEMP"
           unzip -j "$RUNNER_TEMP/second-brain-five-minute-recap.zip" second-brain-five-minute-recap.mp4 -d "$fixtures"
+          node --import tsx scripts/release/render-guided-phone-fixture.mjs > "$fixtures/second-brain-guided-recap.mp4"
       - uses: actions/upload-artifact@v4
         with:
           name: second-brain-phone-test-replay
@@ -221,6 +222,7 @@ jobs:
             "$RUNNER_TEMP/second-brain-android/app-release.aab"
             "$RUNNER_TEMP/second-brain-phone-test/second-brain-five-minute-recap.mp4"
             "$RUNNER_TEMP/second-brain-android-smoke/release"
+            "$RUNNER_TEMP/second-brain-phone-test/second-brain-guided-recap.mp4"
       - uses: actions/upload-artifact@v4
         if: matrix.api == 36
         with:
@@ -340,6 +342,7 @@ jobs:
       - run: |
           test -s .build/phone-import/second-brain-sample.second-brain.mp4
           test -s .build/phone-import/second-brain-five-minute-recap.mp4
+          test -s .build/phone-import/second-brain-guided-recap.mp4
           xcodegen generate
       - name: Test sample playback, replay import, and reflection search
         env:

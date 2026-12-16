@@ -335,15 +335,19 @@ def import_phone_replay(fixture):
     print('PASS imported a desktop phone replay, reopened its video offline through rotation, and kept the recall response after restart', flush=True)
 
 
-def save_visit_takeaway(title, response):
-    tap_text(title, scroll=True)
-    find_text('Source review')
-    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Your takeaway'), 'the visit takeaway field')
+def enter_recall_text(description, response):
+    field = wait_for(lambda: find_node(screen(), 'content-desc', description), 'the recall input field')
     tap(field)
     adb('shell', 'input', 'text', response.replace(' ', '%s'), timeout=60)
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     find_text(response)
+
+
+def save_visit_takeaway(title, response):
+    tap_text(title, scroll=True)
+    find_text('Source review')
+    enter_recall_text('Your takeaway', response)
     tap_text('Save takeaway to reflection', scroll=True)
     find_text('Answer saved to your reflection.')
 
@@ -374,7 +378,52 @@ def verify_visit_takeaways(entry, topic):
     print('PASS reopened the app offline and kept the question with each saved visit takeaway', flush=True)
 
 
-def run_release(apks, bundletool, replay):
+def verify_guided_video_recall(fixture):
+    original = fixture.read_bytes()
+    _, replay = phone_replay_contents(original)
+    assert 'lesson' not in replay, 'Expected a guided replay without an authored lesson'
+    source = next(capture for capture in replay['captures'] if capture['url'] == replay['focusUrl'])
+    entry = f"{replay['date']} · Source review"
+    title = source['title'].strip() or source['domain'] or source['url']
+    question = f'What did you learn from “{title}”?'
+    answer = 'Check the source'
+    name = 'second-brain-guided-recap'
+
+    destination = stage_import_file(fixture, f'{name}.mp4')
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
+    tap_text('Import replay')
+    select_import_file(name)
+    find_text(entry)
+    adb('shell', 'rm', destination)
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
+    tap_text(entry, scroll=True)
+    tap_text('Watch replay video')
+    wait_for(lambda: focused(PLAYER), 'the guided video activity')
+    tap_text('Chapters')
+    tap_text(re.compile(r'\d+:\d{2} · Check your reasoning'))
+    tap(find_text('Start recall'), timeout=60)
+    find_text(question)
+    assert find_node(wait_for(screen, 'the guided recall screen'), 'text', 'Reveal answer') is None
+    print('PASS the imported guided video opened offline recall for its selected source', flush=True)
+
+    enter_recall_text('Your answer (optional)', answer)
+    tap_text('Save answer to reflection', scroll=True)
+    find_text('Answer saved to your reflection.')
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
+    tap_text(entry, scroll=True)
+    tap_text('Your reflection', scroll=True)
+    find_text(question)
+    find_text(answer)
+    tap_text('Back to library')
+    tap_text(entry, scroll=True)
+    verify_replay_export(original, replay['date'])
+    print('PASS playback opened guided recall offline, restored the source reflection after restart, and preserved the original video', flush=True)
+
+
+def run_release(apks, bundletool, replay, guided_replay=None):
     adb_path = Path(shutil.which('adb')).resolve()
     subprocess.run(['java', '-jar', str(bundletool), 'install-apks', f'--apks={apks}', f'--adb={adb_path}'],
                    check=True, timeout=120)
@@ -416,6 +465,8 @@ def run_release(apks, bundletool, replay):
     verify_replay_export(original, sample['date'])
     print('PASS reopened the offline replay from the release APK, revealed the answer on request, '
           'and exported the original lesson and video', flush=True)
+    if guided_replay:
+        verify_guided_video_recall(guided_replay)
 
 
 def review_imported_source_offline():
@@ -776,6 +827,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=Path, help='APK or bundletool .apks file')
     parser.add_argument('--phone-replay', type=Path)
+    parser.add_argument('--guided-phone-replay', type=Path, help='Also exercise offline recall in an imported guided video')
     parser.add_argument('--bundletool', type=Path, help='Install a non-debuggable .apks set on an offline emulator')
     parser.add_argument('--upgrade-from', type=Path, help='Exercise an in-place update from an earlier compatible debug APK instead of a fresh install')
     parser.add_argument('--diagnostics', type=Path, required=True)
@@ -786,6 +838,8 @@ if __name__ == '__main__':
         not options.phone_replay or options.upgrade_from or options.minimum_sdk or options.listing_screenshots
     ):
         parser.error('--bundletool requires --phone-replay and runs the release bundle checks only')
+    if options.guided_phone_replay and not options.bundletool:
+        parser.error('--guided-phone-replay requires --bundletool')
     if options.upgrade_from and not options.phone_replay:
         parser.error('--upgrade-from requires --phone-replay')
     if options.upgrade_from and options.listing_screenshots:
@@ -797,7 +851,7 @@ if __name__ == '__main__':
         parser.error('Use an Android emulator without an existing Second Brain installation')
     try:
         if options.bundletool:
-            run_release(options.package, options.bundletool, options.phone_replay)
+            run_release(options.package, options.bundletool, options.phone_replay, options.guided_phone_replay)
         elif options.upgrade_from:
             run_upgrade(options.upgrade_from, options.package, options.phone_replay)
         elif options.minimum_sdk:

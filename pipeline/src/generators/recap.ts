@@ -1,6 +1,7 @@
 import { samplePhoneChapters, sampleReplay, sampleTranscript } from '@second-brain/shared/sample-replay';
 import { chooseReviewSource, type ReplayCapture as RecapCapture, type ReplayChapter } from '@second-brain/shared/schemas';
 import { escapeHtml, renderVideoChapters, videoChapterScript } from './video-chapters.js';
+import { renderVisitReview, sourceLink, visitReviewScript, visitReviewStyles } from './visit-review.js';
 export type { ReplayCapture as RecapCapture } from '@second-brain/shared/schemas';
 
 export interface ReplayLesson {
@@ -44,23 +45,6 @@ export function readReplayLesson(markdown: string, captures: RecapCapture[]): Re
   }
 }
 
-function sourceName(capture: RecapCapture): string {
-  return capture.title.trim() || capture.domain || capture.url;
-}
-
-function sourceLink(capture: RecapCapture): string {
-  const title = escapeHtml(sourceName(capture));
-  try {
-    const url = new URL(capture.url);
-    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
-      return `<a href="${escapeHtml(url.href)}" target="_blank" rel="noopener noreferrer">${title}</a>`;
-    }
-  } catch {
-    // Older captures can contain malformed URLs. Keep the title readable.
-  }
-  return title;
-}
-
 const styles = `
   :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #12121a; color: #f7f1e8 }
   * { box-sizing: border-box }
@@ -89,9 +73,6 @@ const styles = `
   .transcript-chapter h3 { margin: 0 }
   .transcript-chapter button { font-variant-numeric: tabular-nums }
   .sources { background: radial-gradient(ellipse at 98% 0%, #2d5044, transparent 65%), #1c3430 }
-  .visit-row { display: flex; justify-content: space-between; align-items: start; gap: .75rem }
-  #back-to-visit-list { margin-top: 1rem }
-  #visit-review h3 { margin-top: 0 }
   .recall { background: radial-gradient(ellipse at 98% 0%, #623d32, transparent 65%), #3b2628 }
   .recall-response { display: grid; gap: .4rem; width: min(100%, 36rem); margin-top: 1rem }
   .recall-response textarea { width: 100%; min-height: 6rem; resize: vertical; color: inherit;
@@ -123,22 +104,8 @@ const controls = `
   const position = nav.querySelector('output');
   const video = document.querySelector('.sample-video');
   const answer = document.querySelector('#recall-answer');
-  const visits = document.querySelector('#visit-list');
-  const visitReview = document.querySelector('#visit-review');
-  const visitTitle = document.querySelector('#visit-title');
-  const visitResponse = document.querySelector('#visit-response');
-  const visitSource = document.querySelector('#visit-source');
-  const visitDrafts = new Map();
-  let activeVisit;
+  const closeVisit = setupVisitReview();
   let index = 0;
-  function closeVisit(focus = false) {
-    if (!activeVisit) return;
-    visitDrafts.set(activeVisit, visitResponse.value);
-    visitReview.hidden = true;
-    visits.hidden = false;
-    if (focus) activeVisit.focus();
-    activeVisit = undefined;
-  }
   function show(page, focus = false) {
     if (page < 0 || page >= slides.length) return;
     if (index === 0 && page !== 0) video?.pause();
@@ -170,22 +137,6 @@ const controls = `
     show(sources, true);
   });
   document.querySelector('#return-to-lesson')?.addEventListener('click', () => show(0, true));
-  visits?.addEventListener('click', event => {
-    const button = event.target.closest('button[data-review-visit]');
-    if (!button) return;
-    activeVisit = button;
-    const source = button.closest('li').querySelector('.visit-source');
-    visitTitle.textContent = source.textContent;
-    visitResponse.value = visitDrafts.get(button) ?? '';
-    const link = source.querySelector('a');
-    visitSource.hidden = !link;
-    visitSource.removeAttribute('open');
-    visitSource.querySelector('p').replaceChildren(...(link ? [link.cloneNode(true)] : []));
-    visits.hidden = true;
-    visitReview.hidden = false;
-    visitTitle.focus();
-  });
-  document.querySelector('#back-to-visit-list')?.addEventListener('click', () => closeVisit(true));
   document.addEventListener('keydown', event => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, video, [contenteditable]')) return;
@@ -220,7 +171,7 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline';${sampleVideo ? ' media-src data:;' : ''} base-uri 'none'; form-action 'none'">
 <title>Daily Replay · ${escapeHtml(date)}</title>
-<style>${styles}</style>
+<style>${styles}${visitReviewStyles}</style>
 </head>
 <body>
 <main>
@@ -274,20 +225,7 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
   </section>
   <section class="slide sources">
     <h2 tabindex="-1">Captured items</h2>
-    <details id="visit-list"${demo ? ' open' : ''}>
-      <summary>Browse ${captures.length} captured items</summary>
-      <ol>${captures.map(capture => `<li class="visit-row"><div><small>${escapeHtml(capture.domain)}${capture.source === 'manual' ? ' · Saved' : ''}${capture.url === source?.url ? ` · ${lesson ? 'Deep-dive source' : 'Review source'}` : ''}</small><span class="visit-source">${sourceLink(capture)}</span></div>
-        <button type="button" data-review-visit aria-label="Review ${escapeHtml(sourceName(capture))}">Review</button></li>`).join('')}</ol>
-    </details>
-    <div id="visit-review" hidden>
-      <h3 id="visit-title" tabindex="-1"></h3>
-      <p id="visit-question" class="takeaway">Without reopening the source, write one thing you remember and where you could use it.</p>
-      <label class="recall-response">Your answer (optional)
-        <textarea id="visit-response" maxlength="4000" aria-describedby="visit-question" autocomplete="off"></textarea>
-      </label>
-      <details id="visit-source"><summary>Check against the source</summary><p></p></details>
-      <button id="back-to-visit-list" type="button">Back to visits</button>
-    </div>
+    ${renderVisitReview(captures, source?.url, Boolean(lesson), demo)}
     <button id="return-to-lesson" type="button">${sampleVideo ? 'Back to the video' : 'Back to the review'}</button>
   </section>
   <nav aria-label="Slideshow controls" hidden>
@@ -296,7 +234,8 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
     <button type="button" id="next">Next</button>
   </nav>
 </main>
-<script>${controls}
+<script>${visitReviewScript}
+${controls}
 ${sampleVideo ? videoChapterScript : ''}</script>
 </body>
 </html>

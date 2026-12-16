@@ -957,12 +957,36 @@ try {
     start.click();
     return dialog.matches(':modal') && !answer.open && draft.value === 'I would check that both instruments are shielded.';
   })()`), true);
+  assert.equal(await evaluate(offlineVideo, `(async () => {
+    document.querySelector('#back-to-video').click();
+    const video = document.querySelector('video');
+    const open = document.querySelector('#view-visits');
+    const visits = document.querySelector('#video-visits');
+    const response = visits.querySelector('#visit-response');
+    const review = visits.querySelector('[data-review-visit]');
+    const title = review.closest('li').querySelector('.visit-source').textContent;
+    open.focus();
+    open.click();
+    if (!visits.matches(':modal') || !video.paused || document.activeElement.id !== 'video-visits-heading') return false;
+    const position = video.currentTime;
+    review.click();
+    if (document.activeElement.id !== 'visit-title' || document.activeElement.textContent !== title) return false;
+    response.value = 'I learned to compare readings taken in the same conditions.';
+    const closed = new Promise(resolve => visits.addEventListener('close', resolve, {once: true}));
+    visits.querySelector('#close-visits').click();
+    await closed;
+    if (document.activeElement !== open || Math.abs(video.currentTime - position) > 0.1) return false;
+    open.click();
+    review.click();
+    return response.value === 'I learned to compare readings taken in the same conditions.'
+      && document.querySelector('#recall-response').value === 'I would check that both instruments are shielded.';
+  })()`), true);
   await cdp('Network.emulateNetworkConditions', {
     offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
   }, offlineVideo);
   await cdp('Target.closeTarget', { targetId: offlineVideoTarget });
   await cdp('Page.bringToFront', {}, replay);
-  console.log('PASS the daily video HTML played and sought offline, retained a recall draft, and hid the answer again on return');
+  console.log('PASS the daily video HTML reviewed a captured visit offline and retained separate visit and lesson answers');
 
   await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(date)}; document.querySelector('#day-form').requestSubmit()`);
   await until(() => evaluate(replay, `document.querySelector('#topic').textContent === 'Compare two places fairly'

@@ -108,6 +108,8 @@ it('lets a guided desktop video start recall and return to a saved passage when 
   const unannotated = await fs.readFile(page, 'utf8');
   expect(unannotated).toContain('What backs up your idea? What remains uncertain?');
   expect(unannotated).toContain('Check your answer against the original source in Daily Replay.');
+  expect(unannotated).toContain('id="view-visits">1 captured item');
+  expect(unannotated).toContain('data-review-visit aria-label="Review Shade"');
   expect(unannotated).not.toContain('data-chapter-start=');
 
   const text = 'Measure at the same height.';

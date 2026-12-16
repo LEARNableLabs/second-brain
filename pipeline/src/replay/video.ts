@@ -1,10 +1,11 @@
-import { readReplayChapters, type ReplayBundle } from '@second-brain/shared/schemas';
+import { readReplayChapters, replaySource, type ReplayBundle } from '@second-brain/shared/schemas';
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { escapeHtml, renderVideoChapters, videoChapterScript } from '../generators/video-chapters.js';
+import { renderVisitReview, visitReviewScript, visitReviewStyles } from '../generators/visit-review.js';
 import { saveDayNote } from '../generators/writer.js';
 import { replayStagingPrefix } from '../privacy/day-files.js';
 import { publishForDay, type DayPublishCheck } from '../privacy/publish-day.js';
@@ -129,6 +130,18 @@ const videoRecallScript = `(() => {
   }
 })();`;
 
+const videoVisitsScript = `(() => {
+  const video = document.querySelector('video');
+  const visits = document.querySelector('#video-visits');
+  const closeVisit = setupVisitReview();
+  document.querySelector('#view-visits').addEventListener('click', () => {
+    video.pause();
+    visits.showModal();
+  });
+  document.querySelector('#close-visits').addEventListener('click', () => visits.close());
+  visits.addEventListener('close', () => closeVisit());
+})();`;
+
 export async function saveReplayVideo(
   filepath: string, date: string, storyboard: Storyboard, replay: ReplayBundle,
   format: ReplayVideoFormat = 'webm', isCurrent?: DayPublishCheck,
@@ -149,10 +162,12 @@ export async function saveReplayVideo(
   }
   const chapters = readReplayChapters(captions);
   const chapterPicker = renderVideoChapters(chapters);
-  const { lesson } = replay;
+  const { captures, lesson } = replay;
   const question = lesson?.question ?? (phoneVideo ? undefined : sourceRecallQuestion);
   const evidenceStart = !lesson && !phoneVideo ? chapters.find(({ title }) => title === 'Saved passage')?.start : undefined;
-  const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : ''].filter(Boolean).join('\n');
+  const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : '',
+    captures.length ? `${visitReviewScript}\n${videoVisitsScript}` : '',
+  ].filter(Boolean).join('\n');
   const scriptPolicy = scripts ? ` script-src 'sha256-${createHash('sha256').update(scripts).digest('base64')}';` : '';
   const track = format === 'webm'
     ? `<track src="data:text/vtt;base64,${Buffer.from(captions).toString('base64')}" kind="captions" srclang="en" label="English">`
@@ -172,7 +187,7 @@ export async function saveReplayVideo(
   .video-chapters select { color: inherit; font: inherit; max-width: 100%; }
   button, textarea { color: inherit; font: inherit; background: #292538; border: 1px solid #8c7791; border-radius: .55rem; padding: .55rem .75rem; }
   button { min-height: 44px; cursor: pointer; }
-  #start-recall { margin-top: .75rem; }
+  #start-recall, #view-visits { margin-top: .75rem; }
   dialog { width: min(calc(100% - 2rem), 32rem); box-sizing: border-box; padding: 1.25rem; color: inherit;
     background: #292538; border: 1px solid #8c7791; border-radius: .8rem; }
   dialog::backdrop { background: #171420; }
@@ -181,7 +196,11 @@ export async function saveReplayVideo(
   dialog textarea { width: 100%; box-sizing: border-box; resize: vertical; }
   dialog details { margin: 1rem 0; }
   dialog summary { cursor: pointer; }
+  #visit-list ol { padding: 0; list-style: none; }
+  #visit-list li { padding-block: .6rem; border-bottom: 1px solid #ffffff38; }
+  #visit-list small { display: block; }
   :focus-visible { outline: 2px solid #ffce91; outline-offset: 3px; }
+${visitReviewStyles}
 </style>
 </head>
 <body>
@@ -203,6 +222,12 @@ export async function saveReplayVideo(
       : evidenceStart === undefined ? '<p>Check your answer against the original source in Daily Replay.</p>'
         : `<p><button id="review-passage" type="button" data-chapter-start="${evidenceStart}" disabled>Check the saved passage</button></p>`}
     <button type="button" id="back-to-video">Back to video</button>
+  </dialog>` : ''}
+  ${captures.length ? `<button type="button" id="view-visits">${captures.length} captured ${captures.length === 1 ? 'item' : 'items'}</button>
+  <dialog id="video-visits" aria-labelledby="video-visits-heading">
+    <h2 id="video-visits-heading" tabindex="-1" autofocus>Captured items</h2>
+    ${renderVisitReview(captures, replaySource(replay)?.url, Boolean(lesson), true)}
+    <button type="button" id="close-visits">Back to video</button>
   </dialog>` : ''}
   ${phoneVideo ? '<p>The phone replay includes the lesson, captured titles and links, and the captioned video.</p>' : ''}
   <p><a href="${prefix}.${format}" download="${date}${phoneVideo ? '.second-brain' : ''}.${format}">${phoneVideo ? 'Save phone replay' : 'Save video'}</a> · <a href="${prefix}.vtt" download="${date}.vtt">Save captions</a></p>

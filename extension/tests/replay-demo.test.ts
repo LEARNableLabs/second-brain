@@ -92,4 +92,20 @@ it('opens the bundled sample without reading the browser library or contacting t
   expect(answer.open).toBe(false);
   expect(response.value).toBe('It measured the surface.');
   dialog.close();
+
+  visitsButton.click();
+  const selectedReview = visitsDialog.querySelector<HTMLButtonElement>('[aria-label="Review Europa Clipper"]')!;
+  selectedReview.click();
+  expect(visitsDialog.open).toBe(false);
+  expect(document.querySelector('#primary-source')?.textContent).toContain('Europa Clipper');
+  expect(picker.value).toBe('https://science.nasa.gov/mission/europa-clipper/');
+  expect(document.activeElement).toBe(document.getElementById('topic'));
+  expect(player.hidden).toBe(true);
+  expect(document.querySelector<HTMLElement>('#review-slides')?.hidden).toBe(false);
+
+  document.querySelector<HTMLButtonElement>('#sources-button')!.click();
+  visitsDialog.querySelector<HTMLButtonElement>('[aria-label="Review What Are Heat Islands?"]')!.click();
+  expect(picker.value).toBe('');
+  expect(document.querySelector<HTMLElement>('#worked-example')?.hidden).toBe(false);
+  expect(chrome.runtime.sendNativeMessage).not.toHaveBeenCalled();
 });

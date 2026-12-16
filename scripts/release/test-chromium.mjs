@@ -434,6 +434,28 @@ try {
   }
   assert.equal(await evaluate(sample, `(async () => Object.keys(await chrome.storage.local.get())
     .some(key => key.startsWith('recallDraft:')))()`), false);
+  await evaluate(sample, `(() => {
+    const recall = document.querySelector('#lesson-recall');
+    if (recall.open) recall.close();
+    document.querySelector('#sources-from-video').click();
+    document.querySelector('[aria-label="Review Europa Clipper"]').focus();
+  })()`);
+  await cdp('Input.dispatchKeyEvent', {
+    type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+  }, sample);
+  await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, sample);
+  assert.equal(await evaluate(sample, `!document.querySelector('#sources-dialog').open
+    && document.activeElement.id === 'topic'
+    && document.querySelector('#primary-source a').href === 'https://science.nasa.gov/mission/europa-clipper/'
+    && !document.querySelector('#review-slides').hidden
+    && document.querySelector('#video-player').hidden`), true);
+  await evaluate(sample, `(() => {
+    document.querySelector('#sources-button').click();
+    document.querySelector('[aria-label="Review What Are Heat Islands?"]').click();
+  })()`);
+  assert.equal(await evaluate(sample, `document.querySelector('#focus-source').value === ''
+    && !document.querySelector('#worked-example').hidden`), true);
+  console.log('PASS the visit list opened a guided review by keyboard and returned to the suggested lesson');
   await cdp('Target.closeTarget', { targetId: sampleTarget.targetId });
   console.log('PASS packaged sample lesson, local video, and captions without the companion');
 
@@ -995,9 +1017,8 @@ try {
   await until(() => evaluate(replay, `[...document.querySelector('#focus-source').options]
     .some(option => option.value === ${JSON.stringify(alternateUrl)})`), 'alternate captured source');
   await evaluate(replay, `(() => {
-    const picker = document.querySelector('#focus-source');
-    picker.value = ${JSON.stringify(alternateUrl)};
-    picker.dispatchEvent(new Event('change'));
+    document.querySelector('#sources-button').click();
+    document.querySelector('[aria-label="Review Compare readings taken at the same height"]').click();
   })()`);
   assert.equal(await evaluate(replay, "document.querySelector('#watch-video').textContent"), 'Make video for this source');
   await until(() => evaluate(replay, `document.querySelector('#passage-text').textContent === ${JSON.stringify(alternatePassage)}`),

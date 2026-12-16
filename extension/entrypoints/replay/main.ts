@@ -270,14 +270,34 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
   sourcesButton.textContent = sourcesHeading;
   sourcesFromVideo.textContent = sourcesHeading;
   const items = document.createDocumentFragment();
+  const suggested = daily && replaySource(daily.bundle)?.url;
   for (const capture of captures) {
     const item = document.createElement('li');
+    const row = document.createElement('div');
+    row.className = 'visit-row';
+    const identity = document.createElement('div');
     const detail = document.createElement('small');
     const labels = [capture.domain];
     if (capture.source === 'manual') labels.push('Saved');
     if (lesson && capture.url === source?.url) labels.push('Deep-dive source');
+    else if (capture.url === source?.url) labels.push('Selected for review');
     detail.textContent = labels.join(' · ');
-    item.append(sourceLabel(capture), detail);
+    identity.append(sourceLabel(capture), detail);
+    row.append(identity);
+    if (capture.url !== source?.url) {
+      const review = document.createElement('button');
+      review.type = 'button';
+      review.textContent = 'Review';
+      review.setAttribute('aria-label', `Review ${sourceName(capture)}`);
+      review.addEventListener('click', () => {
+        sourcesDialog.close();
+        focusSource.value = capture.url === suggested ? '' : capture.url;
+        returnToSourceSelection();
+        document.getElementById('topic')!.focus();
+      });
+      row.append(review);
+    }
+    item.append(row);
     items.append(item);
   }
   sourceList.replaceChildren(items);

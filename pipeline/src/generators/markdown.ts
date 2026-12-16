@@ -1,6 +1,7 @@
 import { renderFrontmatter } from './frontmatter.js';
 import type { CaptureRow } from '../db/operations.js';
 import { createModuleLogger } from '@second-brain/shared/logger';
+import { DAILY_NOTE_MARKER } from '../privacy/day-files.js';
 
 const logger = createModuleLogger('generators:markdown');
 
@@ -64,7 +65,7 @@ export function generateDailyNote(
   logger.info({ date, entryCount: entries.length }, 'generating daily note');
   const frontmatter = renderFrontmatter(date, entries);
 
-  let note = frontmatter;
+  let note = frontmatter + '\n' + DAILY_NOTE_MARKER + '\n';
 
   if (aiSummary) {
     note += '\n' + aiSummary + '\n\n';

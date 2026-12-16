@@ -11,18 +11,20 @@
   <div class="header">
     <h1>Second Brain</h1>
     <div class="toggle-container">
-      <span class="toggle-label" id="toggleLabel">Pause capture</span>
+      <span class="toggle-label" id="toggleLabel">Automatic capture</span>
       <label class="toggle-switch">
-        <input type="checkbox" id="pauseToggle" aria-labelledby="toggleLabel">
+        <input type="checkbox" id="pauseToggle" aria-labelledby="toggleLabel" aria-describedby="captureHelp">
         <span class="slider"></span>
       </label>
     </div>
   </div>
+  <p id="captureHelp" class="capture-help">Optional. Save the title and address of pages you spend time on.</p>
+  <p id="captureError" class="capture-help" role="alert" hidden>Could not save a capture. Check device storage and try saving again.</p>
 
   <!-- Pause Banner (hidden by default) -->
   <div class="pause-banner" id="pauseBanner">
-    <span class="pause-badge">Paused</span>
-    <span class="pause-text">Capture paused</span>
+    <span class="pause-badge">Manual only</span>
+    <span class="pause-text">Only pages you save are captured.</span>
   </div>
 
   <!-- Stats Section -->
@@ -40,14 +42,16 @@
   <!-- Empty State (hidden by default) -->
   <div class="empty-state" id="emptyState">
     <h2>No captures yet</h2>
-    <p>Browse the web — visits will appear here automatically</p>
+    <p>Save a page to start your daily replay.</p>
   </div>
 
   <!-- Actions -->
   <div class="actions">
+    <button class="btn-block" type="button" id="replayButton">Open Daily Replay</button>
     <button class="btn-save" id="saveButton">
       ⭐ Save this page
     </button>
+    <button id="sampleReplayButton" class="sample-link" type="button">Try the five-minute sample</button>
     <button class="btn-block" id="blockButton" disabled>
       Skip this domain: loading...
     </button>
@@ -61,8 +65,11 @@
     <div class="sync-status">
       <p id="syncStatus" role="status">Waiting to sync with the local app</p>
       <button id="syncButton" class="link-edit" type="button">Sync now</button>
+      <button id="desktopSetupButton" class="link-edit" type="button">Desktop companion setup</button>
     </div>
   </div>
+
+  <a class="link-edit" id="privacyLink" href="#">Privacy policy</a>
 
   <!-- Toast Notification -->
   <div class="toast" id="toast" role="status"></div>

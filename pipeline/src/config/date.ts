@@ -9,3 +9,12 @@ export function parseDate(value: string): string {
   }
   return value;
 }
+
+/** Older capture snapshots used labels such as "today" for their buckets. */
+export function dateFromCaptureBucket(bucket: string, timestamp: number): string {
+  try {
+    return parseDate(bucket);
+  } catch {
+    return localDate(new Date(timestamp));
+  }
+}

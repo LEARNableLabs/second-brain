@@ -1,63 +1,64 @@
 #!/bin/bash
 # Second Brain hourly pipeline runner
-# Runs: export → generate → fetch → curate
-# On end-of-day (11 PM), runs curate with --eod flag
+# Generate notes, curate with local Ollama if configured, and build yesterday’s replay.
 
 set -euo pipefail
 export PATH="${HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:${PATH}"
 
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd -P)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-LOG_DIR="${HOME}/.second-brain/logs"
-DATE=$(date +%Y-%m-%d)
-HOUR=$(date +%H)
-
-mkdir -p "$LOG_DIR"
+read -r DATE HOUR < <(date '+%Y-%m-%d %H')
 
 log() {
   echo "[$(date '+%Y-%m-%d %H:%M:%S')] $*"
 }
 
-# launchd runs with a minimal PATH that won't include nvm/fnm-managed node.
-# Source the user's node version manager so npx is available.
-if [ -s "${HOME}/.nvm/nvm.sh" ]; then
-  export NVM_DIR="${HOME}/.nvm"
-  . "$NVM_DIR/nvm.sh"
-elif [ -x "$(command -v fnm 2>/dev/null)" ]; then
-  eval "$(fnm env)"
+NODE="$PROJECT_DIR/../runtime/node"
+if [ ! -x "$NODE" ]; then
+  # Source installs may rely on a Node version manager outside launchd's PATH.
+  if [ -s "${HOME}/.nvm/nvm.sh" ]; then
+    export NVM_DIR="${HOME}/.nvm"
+    . "$NVM_DIR/nvm.sh"
+  elif command -v fnm >/dev/null 2>&1; then
+    eval "$(fnm env)"
+  fi
+  NODE=$(command -v node)
 fi
 
 log "Starting pipeline run for ${DATE} (hour: ${HOUR})"
 
-NPX=$(command -v npx || echo "/usr/local/bin/npx")
+CLI="$PROJECT_DIR/bin/second-brain.js"
+failed=0
+
+run_stage() {
+  local stage="$1"
+  shift
+  if ! "$NODE" "$CLI" "$@" 2>&1; then
+    log "$stage failed"
+    failed=1
+  fi
+}
 
 cd "$PROJECT_DIR"
 
-# Step 1: Export captures from extension
-log "Step 1/4: Exporting captures..."
-$NPX second-brain export 2>&1 || log "Export failed (extension may not be running)"
+log "Importing legacy snapshot if present..."
+run_stage "Snapshot import" export
 
-# Step 2: Generate daily note
-log "Step 2/4: Generating daily note..."
-$NPX second-brain generate --date "$DATE" 2>&1 || log "Generate failed"
+log "Generating daily note..."
+run_stage "Generate" generate --date "$DATE" --local-only
 
-# Step 3: Fetch content
-log "Step 3/4: Fetching content..."
-$NPX second-brain fetch --date "$DATE" 2>&1 || log "Fetch failed"
-
-# Step 4: Curate with AI
+curate_args=(--date "$DATE" --scheduled)
 if [ "$HOUR" = "23" ]; then
-  log "Step 4/4: Curating (end-of-day)..."
-  $NPX second-brain curate --date "$DATE" --eod 2>&1 || log "Curate failed"
-else
-  log "Step 4/4: Curating (incremental)..."
-  $NPX second-brain curate --date "$DATE" 2>&1 || log "Curate failed"
+  curate_args+=(--eod)
+fi
+run_stage "Curate" curate "${curate_args[@]}"
+
+if [ "$HOUR" -ge 8 ]; then
+  run_stage "Replay generation" recap --scheduled
 fi
 
-# Step 5: Send morning email digest (8 AM only)
-if [ "$HOUR" = "08" ]; then
-  log "Step 5: Sending morning email digest..."
-  $NPX second-brain email 2>&1 || log "Email failed"
+if [ "$failed" -ne 0 ]; then
+  log "Pipeline run finished with errors"
+  exit "$failed"
 fi
-
 log "Pipeline run complete"

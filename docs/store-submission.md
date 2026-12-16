@@ -1,0 +1,132 @@
+# Second Brain store submission notes
+
+The [privacy policy](privacy/privacy.html) ships with the Chromium extension, Android app, and iPhone app. The working copy is ready for publisher review. Confirm the publisher name and privacy contact, then make the same policy available at a stable public URL before submitting listings. The public issue tracker in the draft belongs to LEARNableLabs. Confirm whether to use it or a dedicated contact. Use the public URL in the Chrome Web Store, Play Console, and App Store Connect. Add that URL in the iPhone app for App Store review. [Chrome privacy policy requirements](https://developer.chrome.com/docs/webstore/program-policies/privacy) · [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#privacy)
+
+## macOS companion
+
+From the package workflow, download and extract the companion archive for Apple silicon or Intel. Use a Mac that can run the archive’s Node binary and a Developer ID Application identity in its Keychain. From the repository root, build the disk image from the extracted companion folder.
+
+```sh
+mkdir -p dist/release
+python3 scripts/release/sign-macos-companion.py /path/to/second-brain-companion \
+  dist/release/SecondBrain-macOS.dmg \
+  --identity 'Developer ID Application: PUBLISHER NAME (TEAMID1234)'
+```
+
+The script signs the bundled executables and native modules, then runs the installer smoke test against the signed copy. It verifies the disk image before writing the output. Repeat for each architecture you distribute. [Apple Developer ID code signing](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)
+
+When the publisher authorizes notarization, submit the image with the publisher’s existing notary Keychain profile. After Apple reports **Accepted**, staple and validate the ticket, check Gatekeeper, and write the checksum for the final image.
+
+```sh
+xcrun notarytool submit dist/release/SecondBrain-macOS.dmg --keychain-profile 'Second Brain' --wait
+xcrun stapler staple dist/release/SecondBrain-macOS.dmg
+xcrun stapler validate dist/release/SecondBrain-macOS.dmg
+spctl --assess --type open --context context:primary-signature --verbose=2 dist/release/SecondBrain-macOS.dmg
+(cd dist/release && shasum -a 256 SecondBrain-macOS.dmg > SecondBrain-macOS.dmg.sha256)
+```
+
+Verify a fresh download on a clean Mac with Gatekeeper enabled. Mount the image, follow its install instructions, and confirm **Sync now** and Daily Replay work with the installed browser extension. [Apple notarization and stapling](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
+
+## Mobile packages
+
+- Android targets API 36 and supports API 26 and later. The verification workflow builds a debug APK and an unsigned release App Bundle. It uses the same APK for a full Android 16 smoke test and an Android 8 check that opens the offline sample, selects its worked-example video chapter, reveals the recall answer, and saves a shared link across a relaunch. Use the local signing procedure below with the publisher’s Play upload key. The workflow also exercises signing with a temporary key. [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
+- iOS verification selects Xcode 26.3 and checks that the share extension is embedded. Use Xcode 26 or later with iOS SDK 26 or later for a signed archive. For submissions starting April 2027, use the iOS 27 SDK or later. [Current Apple SDK requirements](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a) · [Apple submission requirements](https://developer.apple.com/app-store/submitting/)
+
+### Sign an Android App Bundle
+
+Build the unsigned bundle from `mobile/android` with `gradle :app:bundleRelease`. From the repository root, run the signer with JDK 17 and Python 3 available. Set `SECOND_BRAIN_ANDROID_KEYSTORE` to the upload keystore path and `SECOND_BRAIN_ANDROID_KEY_ALIAS` to the alias in that keystore. Set `SECOND_BRAIN_ANDROID_STORE_PASSWORD` and `SECOND_BRAIN_ANDROID_KEY_PASSWORD` in the shell environment through your secret manager or a hidden prompt. Keep the upload key outside the source tree.
+
+```sh
+mkdir -p dist/release
+bash scripts/release/sign-android.sh \
+  mobile/android/app/build/outputs/bundle/release/app-release.aab \
+  dist/release/SecondBrain.aab
+```
+
+The script verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+
+### Export an iPhone archive
+
+Create App IDs for `org.learnablelabs.secondbrain` and `org.learnablelabs.secondbrain.share` and enable `group.org.learnablelabs.secondbrain` on both. Install an Apple Distribution identity with its private key and the matching provisioning profile for each target. Run `xcodegen generate` in `mobile/ios`, open the generated project in Xcode, choose your team for both targets, then archive the **SecondBrain** scheme for a generic iOS device using Release.
+
+From the same checkout you used to build the archive, pass the archive path, team ID, and installed profile names or UUIDs. The output directory must already exist. The exporter checks the app and extension privacy manifests, the in-app privacy page, and the bundled sample against that checkout before writing the IPA.
+
+```sh
+mkdir -p dist/release
+python3 scripts/release/export-ios.py /path/to/SecondBrain.xcarchive dist/release/SecondBrain.ipa \
+  --team TEAMID1234 --app-profile 'Second Brain App Store' \
+  --share-profile 'Second Brain Share App Store'
+```
+
+Use `--method release-testing` with both registered-device profiles for direct installation. Register each test device in both profiles. The exporter checks that the embedded profiles are current, authorize the App Group, and share at least one device. It also verifies the signature, matching versions, and offline sample. [Apple provisioning profiles](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) · [Apple beta and release distribution](https://developer.apple.com/documentation/xcode/distributing-your-app-for-beta-testing-and-releases/)
+
+## Upgrade checks
+
+The hosted workflows accept earlier artifacts from successful runs in this repository. Leave the inputs blank on the first run to create the baseline artifacts. Then supply that run ID as `previous_chromium_run_id` in **Package Second Brain** or `previous_android_run_id` in **Verify Second Brain**. The Android job signs two disposable copies with a single temporary test key and runs the upgrade on Android 16. The normal verification run includes both Apple simulators and the unsigned iOS device build. [GitHub Actions artifact downloads](https://github.com/actions/download-artifact/blob/v4/README.md#download-artifacts-from-other-workflow-runs-or-repositories) · [Android APK signing tool](https://developer.android.com/tools/apksigner)
+
+Use two unpacked Chromium archives. Supply the desktop companion archive directory to verify that queued changes sync after the browser restarts. The test uses a disposable profile and a fictional library. If both archives use the same manifest version, the test gives the earlier copy a lower version in the disposable profile.
+
+```sh
+xvfb-run -a node scripts/release/test-browser-upgrade.mjs \
+  /path/to/google-chrome /path/to/earlier-extension /path/to/candidate-extension \
+  /path/to/second-brain-companion
+```
+
+Use a clean Android emulator and two debug APKs with the same application ID and signer. The smoke test opens the earlier app, imports a fictional library and phone replay, replaces the APK in place, and reopens the original reflection and private video offline.
+
+```sh
+python3 scripts/release/test-android.py /path/to/candidate.apk \
+  --upgrade-from /path/to/earlier.apk \
+  --phone-replay dist/release/second-brain-sample.second-brain.mp4 \
+  --diagnostics /tmp/second-brain-android-upgrade
+```
+
+## Listing artwork
+
+- Use the [128 × 128 Chrome Web Store icon](../extension/public/icon-store-128.png) supplied in the extension ZIP. The **second-brain-chrome-listing-screenshot** artifact contains two 1280 × 800 screenshots from the installed package. One shows the fictional lesson video with its chapter and recall controls. The other shows the question with a sample response and the answer still hidden. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images)
+- Use the [512 × 512 Play Store icon](../assets/store/play-store-icon.png) in Play Console. After a hosted verification run, review the `second-brain-android-listing-screenshots` artifact. It captures the bundled fictional lesson and recall prompt on the Android 16 emulator for review alongside the signed build. [Play Store icon specifications](https://developer.android.com/distribute/google-play/resources/icon-design-specifications)
+- The [1024 × 1024 App Store icon](../mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png) is selected by the iPhone and iPad target. Compare the `second-brain-iphone-listing-screenshots` and `second-brain-ipad-listing-screenshots` artifacts from hosted verification with the signed build. The same fictional lesson and recall prompt are captured at 1206 × 2622 on iPhone 17 and 2064 × 2752 on a 13-inch iPad Pro. [App Store screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) · [Apple asset catalog guidance](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
+
+## Chromium listing copy
+
+**Single purpose**
+
+Save web sources on your device and turn them into a daily review.
+
+**Description**
+
+Save a page from the toolbar, keyboard shortcut, or context menu. Use the context menu on text you highlight to save a short passage for later. If you choose automatic capture, Second Brain records the titles and addresses of pages you spend time on in the active tab so you can revisit them later. Daily Replay prompts you to recall and apply one idea from the day. Save a short reflection in your browser to revisit it later. Pair the extension with the local desktop companion for generated notes and video replays, or try the bundled five-minute sample immediately.
+
+| Permission | Reason |
+| --- | --- |
+| `activeTab` | Read the current page's title and address when you choose to save it. |
+| `storage` | Keep saved sources, reflections, capture preferences, pending sync batches, and removal requests in the browser profile. |
+| `unlimitedStorage` | Retain on-device batches when the companion is unavailable. |
+| `nativeMessaging` | Exchange captures, removal confirmations, and replays with the desktop companion on the same computer. |
+| `contextMenus` | Save a page, link, or highlighted passage when the user chooses that action. |
+| `alarms` | Retry local sync and check whether an opted-in replay reminder is due. |
+| Optional `tabs` and `webNavigation` | Detect visits in the active tab for automatic capture after the user opts in. |
+| Optional `notifications` | Show a generic operating-system notification when the morning replay is ready. |
+
+The Chrome disclosure should account for web history and website activity handled in the browser. Browser data supports the disclosed save-and-review experience. The separate desktop CLI can contact websites, an explicitly configured remote AI provider, or Gmail when the user invokes the relevant command. Describe those choices in the public policy and review the applicable dashboard fields before submission. [Chrome Web Store Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use)
+
+### Reviewer walkthrough
+
+The bundled lesson and manual-capture flow are available immediately after installation. They run within the browser profile without an account or desktop setup.
+
+1. Open the extension popup and choose **Try the five-minute sample**. Choose **Watch the five-minute sample** on the replay page. The fictional day includes nine visits and focuses on what a heat map can tell you about the air.
+2. Below the video, choose **9 example visits** to inspect the sources. Return to the video, choose **Start recall**, and type a response before choosing **Reveal the answer**.
+3. On an ordinary web page, open the extension popup and choose **Save this page**, then **Review today**. Daily Replay opens a local review for the saved page. The context menu can also save a highlighted passage.
+4. To review the optional capture prompt, turn on **Automatic capture** in the popup and choose **Turn on automatic capture** on the setup page. Chrome labels the grant **Read your browsing history**. Approving it enables capture for pages you spend time on in the active tab. Manual capture is available when this permission is declined.
+
+## Android and iPhone listing copy
+
+**Short description**
+
+Save links privately and learn from one idea at a time.
+
+**Description**
+
+Share links to Second Brain from your browser and review them by date. Pick one source, recall why you saved it, and decide what you can use from it. Import desktop replays and captioned videos to study offline. The app includes a five-minute sample with a readable transcript.
+
+The current phone sources use local app storage for links and replay imports. Their export and share actions hand files to the destination the user selects. The store disclosures should be checked against the actual signed binaries, included SDKs, and the stores’ definitions of collection and sharing. The template privacy manifest and source inspection are supporting evidence. [Google Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) · [Apple App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/)

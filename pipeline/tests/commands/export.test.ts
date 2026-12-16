@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { exportCommand } from '../../src/commands/export.js';
 import { getDatabase, closeDatabase } from '../../src/db/connection.js';
 import { migrate } from '../../src/db/migrate.js';
-import { getCaptureStats } from '../../src/db/operations.js';
+import { getByDate, getCaptureStats } from '../../src/db/operations.js';
+import { readDayRemoval } from '../../src/db/removed-days.js';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
@@ -14,6 +15,51 @@ describe('exportCommand', () => {
     // Setup export.json path for tests
     const dataDir = process.env.SECOND_BRAIN_DATA_DIR || path.join(os.homedir(), '.second-brain');
     exportPath = path.join(dataDir, 'export.json');
+  });
+
+  it('restores a selected browser backup with its original day and leaves the file intact', async () => {
+    const file = path.join(path.dirname(exportPath), 'browser-backup.json');
+    const day = '2026-01-01';
+    const capture = {
+      url: 'https://example.org/saved', title: 'Saved page', domain: 'example.org',
+      timestamp: Date.parse('2026-01-02T12:00:00Z'), source: 'manual',
+    };
+    const snapshot = JSON.stringify({ captures: { [day]: [capture] } });
+    fs.writeFileSync(file, snapshot);
+    await exportCommand({ file });
+    await exportCommand({ file });
+    const db = getDatabase();
+    try {
+      expect(getByDate(db, day)).toHaveLength(1);
+      expect(fs.readFileSync(file, 'utf8')).toBe(snapshot);
+    } finally { closeDatabase(db); }
+  });
+
+  it('remembers removed backup dates and skips stale captures without deleting desktop entries', async () => {
+    const file = path.join(path.dirname(exportPath), 'portable-backup.json');
+    const removed = '2026-01-01';
+    const local = '2026-01-02';
+    const capture = { url: 'https://example.org/saved', title: 'Saved page', domain: 'example.org',
+      timestamp: Date.parse('2026-01-02T12:00:00Z'), source: 'manual' };
+    fs.writeFileSync(file, JSON.stringify({ captures: { [local]: [capture] } }));
+    await exportCommand({ file });
+
+    const portable = { format: 'second-brain-library-backup', version: 1, exportedAt: 1,
+      captures: { [removed]: [capture] }, reflections: {}, removedDates: [removed, local] };
+    fs.writeFileSync(file, JSON.stringify(portable));
+    await exportCommand({ file, dryRun: true });
+    expect(readDayRemoval(removed)).toBeUndefined();
+    await exportCommand({ file });
+    expect(readDayRemoval(removed)).toBe('removed');
+    expect(readDayRemoval(local)).toBeUndefined();
+
+    fs.writeFileSync(file, JSON.stringify({ captures: { [removed]: [capture] } }));
+    await exportCommand({ file });
+    const db = getDatabase();
+    try {
+      expect(getByDate(db, removed)).toHaveLength(0);
+      expect(getByDate(db, local)).toHaveLength(1);
+    } finally { closeDatabase(db); }
   });
 
   it('saves mock captures to database and returns summary stats', async () => {

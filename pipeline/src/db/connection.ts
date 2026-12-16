@@ -6,15 +6,18 @@ import { createModuleLogger } from '@second-brain/shared/logger';
 
 const logger = createModuleLogger('db:connection');
 
-function getDataDir(): string {
-  const envDir = process.env.SECOND_BRAIN_DATA_DIR;
-  if (envDir) {
+export function getDataDir(directory = process.env.SECOND_BRAIN_DATA_DIR): string {
+  if (directory) {
     // Validate against path traversal: ensure it resolves to a directory under user's home or temp
-    const resolved = path.resolve(envDir);
+    const resolved = path.resolve(directory);
     const homeDir = os.homedir();
     const tmpDir = os.tmpdir();
 
-    if (!resolved.startsWith(homeDir) && !resolved.startsWith(tmpDir)) {
+    const allowed = [homeDir, tmpDir].some(parent => {
+      const relative = path.relative(parent, resolved);
+      return relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
+    });
+    if (!allowed) {
       throw new Error(`Invalid SECOND_BRAIN_DATA_DIR: must be under home (${homeDir}) or temp (${tmpDir}), got ${resolved}`);
     }
 
@@ -27,13 +30,16 @@ function getDataDir(): string {
 export function getDatabase(): Database.Database {
   const dataDir = getDataDir();
   if (!fs.existsSync(dataDir)) {
-    fs.mkdirSync(dataDir, { recursive: true });
+    fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
     logger.info({ dataDir }, 'created data directory');
   }
   const dbPath = path.join(dataDir, 'data.db');
+  // Create private files even if the caller's umask permits broader access.
+  fs.closeSync(fs.openSync(dbPath, 'a', 0o600));
   logger.info({ dbPath }, 'opening database');
   const db = new Database(dbPath);
   db.pragma('journal_mode = WAL');
+  db.pragma('secure_delete = ON');
   db.pragma('cache_size = -8000');
   db.pragma('foreign_keys = ON');
   return db;

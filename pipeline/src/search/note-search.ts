@@ -11,6 +11,7 @@ export interface NoteSearchOptions {
   from?: string;
   to?: string;
   limit?: number;
+  excludedDates?: Set<string>;
 }
 
 export function extractSnippets(content: string, queryLower: string, maxSnippets: number): string[] {
@@ -59,6 +60,7 @@ export async function searchNotes(
     .filter(f => datePattern.test(f))
     .filter(f => {
       const date = f.replace('.md', '');
+      if (options.excludedDates?.has(date)) return false;
       if (options.from && date < options.from) return false;
       if (options.to && date > options.to) return false;
       return true;
@@ -73,7 +75,13 @@ export async function searchNotes(
     if (results.length >= limit) break;
 
     const filepath = path.join(outputDir, file);
-    const content = await fs.readFile(filepath, 'utf-8');
+    let content: string;
+    try {
+      content = await fs.readFile(filepath, 'utf-8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+      throw error;
+    }
 
     if (content.toLowerCase().includes(queryLower)) {
       const snippets = extractSnippets(content, queryLower, 3);

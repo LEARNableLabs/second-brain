@@ -1,0 +1,191 @@
+name: Package Second Brain
+
+on:
+  workflow_dispatch:
+    inputs:
+      extension_id:
+        description: Chrome Web Store extension ID to embed in the companion (optional)
+        required: false
+        type: string
+      previous_chromium_run_id:
+        description: Successful Package Second Brain run ID for an optional Chromium upgrade check
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  extension:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=extension
+      - run: node scripts/release/package.mjs extension
+      - run: unzip -t dist/release/second-brain-extension-*.zip
+      - name: Build the standalone five-minute demo
+        run: |
+          node pipeline/bin/second-brain.js recap --demo --video > dist/release/second-brain-sample.html
+          node pipeline/bin/second-brain.js recap --demo --mp4 > dist/release/second-brain-sample.second-brain.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-five-minute-demo
+          path: dist/release/second-brain-sample.*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-extension-chromium
+          path: dist/release/second-brain-extension-*
+          if-no-files-found: error
+
+  companion:
+    strategy:
+      matrix:
+        runner: [ubuntu-22.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build offline archive
+        env:
+          EXTENSION_ID: ${{ inputs.extension_id }}
+        run: |
+          if [ -n "$EXTENSION_ID" ]; then
+            node scripts/release/package.mjs companion --extension-id "$EXTENSION_ID"
+          else
+            node scripts/release/package.mjs companion
+          fi
+      - name: Exercise installation, native messaging, and upgrade
+        run: |
+          check_dir="$(mktemp -d)"
+          tar -xzf dist/release/second-brain-companion-*.tar.gz -C "$check_dir"
+          python3 scripts/release/test-install.py "$check_dir/second-brain-companion"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-companion-${{ matrix.runner }}
+          path: dist/release/second-brain-companion-*
+          if-no-files-found: error
+
+  chromium-smoke:
+    name: Chromium package (${{ matrix.browser }})
+    needs: [extension, companion]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome-for-testing, edge]
+    env:
+      SECOND_BRAIN_TEST_BROWSER: ${{ matrix.browser }}
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-extension-chromium
+          path: release/extension
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-companion-ubuntu-22.04
+          path: release/companion
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-five-minute-demo
+          path: release/demo
+      - name: Check the earlier Chromium workflow run
+        if: inputs.previous_chromium_run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_chromium_run_id }}
+        run: bash scripts/release/check-baseline-run.sh "$PREVIOUS_RUN_ID" .github/workflows/package.yml
+      - name: Download the earlier Chromium package
+        if: inputs.previous_chromium_run_id != ''
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_chromium_run_id }}
+          name: second-brain-extension-chromium
+          path: release/previous-extension
+      - name: Prepare offline renderer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth ffmpeg libespeak-ng1 espeak-ng-data python3-pil fonts-dejavu-core \
+            gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+      - name: Download Chrome for Testing
+        if: matrix.browser == 'chrome-for-testing'
+        run: |
+          curl --retry 3 --fail --silent --show-error \
+            https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json \
+            -o release/channels.json
+          browser_url="$(node --input-type=module -e 'import fs from "node:fs"; const { channels } = JSON.parse(fs.readFileSync("release/channels.json")); console.log(channels.Stable.downloads.chrome.find(asset => asset.platform === "linux64").url);')"
+          curl --retry 3 --fail --silent --show-error "$browser_url" -o release/chrome.zip
+          unzip -q release/chrome.zip -d release
+      - name: Locate the browser executable
+        id: browser
+        run: |
+          executable="$PWD/release/chrome-linux64/chrome"
+          if [ "$SECOND_BRAIN_TEST_BROWSER" = edge ]; then
+            executable="$(command -v microsoft-edge || command -v microsoft-edge-stable)"
+          fi
+          "$executable" --version
+          printf 'executable=%s\n' "$executable" >> "$GITHUB_OUTPUT"
+      - name: Verify the packaged extension and companion together
+        env:
+          BROWSER_EXECUTABLE: ${{ steps.browser.outputs.executable }}
+        run: |
+          (cd release/extension && sha256sum -c ./*.sha256)
+          (cd release/companion && sha256sum -c ./*.sha256)
+          unzip -q release/extension/*.zip -d release/unpacked
+          tar -xzf release/companion/*.tar.gz -C release
+          release/second-brain-companion/runtime/node release/second-brain-companion/pipeline/bin/second-brain.js \
+            recap --demo --generated > release/demo/second-brain-generated-demo.html
+          xvfb-run -a node scripts/release/test-chromium.mjs \
+            "$BROWSER_EXECUTABLE" release/unpacked release/second-brain-companion \
+            release/screenshots/chrome-daily-replay.jpg release/demo/second-brain-sample.html \
+            release/screenshots/chrome-recall.jpg release/demo/second-brain-generated-demo.html
+      - name: Prepare the generated demo download
+        if: matrix.browser == 'chrome-for-testing'
+        run: |
+          node scripts/release/package.mjs demo --demo-html release/demo/second-brain-generated-demo.html --out release
+          (cd release && sha256sum -c second-brain-five-minute-recap.zip.sha256)
+          unzip -q release/second-brain-five-minute-recap.zip -d release/generated-demo
+          duration="$(ffprobe -v error -show_entries format=duration -of csv=p=0 release/generated-demo/second-brain-five-minute-recap.mp4)"
+          node -e 'const duration = Number(process.argv[1]); if (Math.abs(duration - 300) >= 0.5 || !Number.isFinite(duration)) process.exit(1)' "$duration"
+      - uses: actions/upload-artifact@v4
+        if: matrix.browser == 'chrome-for-testing'
+        with:
+          name: second-brain-generated-five-minute-demo
+          path: release/generated-demo/
+          if-no-files-found: error
+      - name: Verify upgrade from the earlier package
+        if: inputs.previous_chromium_run_id != ''
+        env:
+          BROWSER_EXECUTABLE: ${{ steps.browser.outputs.executable }}
+        run: |
+          (cd release/previous-extension && sha256sum -c ./*.sha256)
+          unzip -q release/previous-extension/*.zip -d release/previous-unpacked
+          xvfb-run -a node scripts/release/test-browser-upgrade.mjs \
+            "$BROWSER_EXECUTABLE" release/previous-unpacked release/unpacked release/second-brain-companion
+      - uses: actions/upload-artifact@v4
+        if: matrix.browser == 'chrome-for-testing'
+        with:
+          name: second-brain-chrome-listing-screenshot
+          path: |
+            release/screenshots/chrome-daily-replay.jpg
+            release/screenshots/chrome-recall.jpg
+          if-no-files-found: error

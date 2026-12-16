@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/second_brain_icon_background" />
+    <foreground android:drawable="@drawable/second_brain_mark" />
+    <monochrome android:drawable="@drawable/second_brain_mark" />
+</adaptive-icon>

@@ -2,11 +2,18 @@ import browser from 'webextension-polyfill';
 import type { WebNavigation, Tabs, Runtime, Menus } from 'webextension-polyfill';
 import { startTracking, cancelTracking } from '../components/dwell-tracker';
 import { loadBlocklist, isBlocked, loadDefaultBlocklist, flattenBlocklist } from '../components/blocklist';
-import { detectGap, backfillHistory } from '../components/history-backfill';
-import { loadStorage, saveStorage, saveManualCapture } from '../components/storage';
+import {
+  releaseInactiveCapturePermissions, saveStorage, saveManualCapture, stopCaptureIfPermissionsAreMissing,
+} from '../components/storage';
+import { exportBrowserCaptures, hasNewPendingCaptures, hasDayRemovalChange } from '../components/capture-store';
 import { createModuleLogger } from '../components/logger';
-import type { CaptureEntry } from '../components/types';
+import { AUTOMATIC_CAPTURE_PERMISSIONS } from '../components/types';
+import { SAVED_PASSAGE_LIMIT } from '@second-brain/shared/schemas';
 import { syncCaptures } from '../components/native-sync';
+import {
+  clearRemovedReplayReminder, disableReplayReminders, registerReplayReminderClicks,
+  remindWhenReplayIsReady, REPLAY_REMINDERS_KEY,
+} from '../components/replay-reminders';
 
 const logger = createModuleLogger('background');
 
@@ -21,7 +28,6 @@ const logger = createModuleLogger('background');
  * Implements:
  * - D-04: 5-second dwell threshold via dwell-tracker
  * - D-13: Background tab handling (track only focused tabs)
- * - D-02: Pause is temporary (reset on browser startup)
  * - T-01-05 mitigation: Filter chrome://, about://, extension:// URLs
  */
 
@@ -41,9 +47,8 @@ export async function handlePageLoad(
   }
 
   try {
-    // Load pause state from storage
-    const { isPaused } = await browser.storage.local.get('isPaused');
-    if (isPaused) return; // User paused capture
+    const { automaticCapture } = await browser.storage.local.get('automaticCapture');
+    if (automaticCapture !== true) return;
 
     // Parse URL
     const url = new URL(details.url);
@@ -81,9 +86,8 @@ export async function handleTabActivated(
 ): Promise<void> {
   try {
     await saveStorage({ dwellTimestamps: {} });
-    // Load pause state
-    const { isPaused } = await browser.storage.local.get('isPaused');
-    if (isPaused) return;
+    const { automaticCapture } = await browser.storage.local.get('automaticCapture');
+    if (automaticCapture !== true) return;
 
     // Get tab details
     const tab = await browser.tabs.get(activeInfo.tabId);
@@ -129,7 +133,6 @@ export async function handleTabRemoved(
 /**
  * Handle extension install event (runtime.onInstalled)
  * Initialize default blocklist on first install
- * Backfill history on extension update
  */
 export async function handleInstall(
   details: Runtime.OnInstalledDetailsType
@@ -140,6 +143,12 @@ export async function handleInstall(
       id: 'save-to-second-brain',
       title: 'Save to Second Brain',
       contexts: ['page', 'link'],
+    });
+    browser.contextMenus.create({
+      id: 'save-passage-to-second-brain',
+      title: 'Save selected text to Second Brain',
+      contexts: ['selection'],
+      documentUrlPatterns: ['http://*/*', 'https://*/*'],
     });
 
     if (details.reason === 'install') {
@@ -152,38 +161,11 @@ export async function handleInstall(
 
       console.log('Second Brain Capture: Default blocklist initialized');
     }
-
     if (details.reason === 'update') {
-      // Backfill any gaps from when extension was disabled/updating
-      const gapStart = await detectGap();
-      if (gapStart !== null) {
-        await backfillHistory(gapStart);
-      }
+      await releaseInactiveCapturePermissions();
     }
   } catch (error) {
     console.error('Error in handleInstall:', error);
-  }
-}
-
-/**
- * Handle browser startup event (runtime.onStartup)
- * D-02: Reset isPaused to false (pause is temporary)
- * D-11: Auto-detect gaps and backfill from history on startup
- */
-export async function handleStartup(): Promise<void> {
-  try {
-    // Reset pause state on browser startup
-    await browser.storage.local.set({ isPaused: false });
-    console.log('Second Brain Capture: Service worker started, pause state reset');
-
-    // D-11: Auto-detect gaps and backfill from history on startup
-    const gapStart = await detectGap();
-    if (gapStart !== null) {
-      const count = await backfillHistory(gapStart);
-      console.log(`Second Brain Capture: backfilled ${count} entries from gap starting at ${new Date(gapStart).toISOString()}`);
-    }
-  } catch (error) {
-    console.error('Error in handleStartup:', error);
   }
 }
 
@@ -209,14 +191,19 @@ export async function handleContextMenuClick(
   tab?: Tabs.Tab
 ): Promise<void> {
   try {
-    const targetUrl = info.linkUrl || info.pageUrl;
+    const selection = info.menuItemId === 'save-passage-to-second-brain';
+    const targetUrl = selection ? (info.frameUrl || info.pageUrl) : (info.linkUrl || info.pageUrl);
     if (!targetUrl || (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://'))) {
       return;
     }
     const url = new URL(targetUrl);
-    const title = (info.linkUrl ? '' : tab?.title) || '';
-    await saveManualCapture(targetUrl, title, url.hostname);
-    logger.info({ url: targetUrl, source: 'context-menu' }, 'manual capture saved');
+    const text = selection ? info.selectionText?.trim().slice(0, SAVED_PASSAGE_LIMIT).trimEnd() : undefined;
+    if (selection && (!text || url.username || url.password)) return;
+    const pageTitle = selection ? targetUrl === info.pageUrl : !info.linkUrl;
+    const title = (pageTitle ? tab?.title : '') || '';
+    if (await saveManualCapture(targetUrl, title, url.hostname, text)) {
+      logger.info({ source: 'context-menu' }, 'manual capture saved');
+    }
   } catch (error) {
     logger.error({ error: String(error) }, 'error in handleContextMenuClick');
   }
@@ -240,17 +227,7 @@ export async function handleCommand(command: string): Promise<void> {
 /**
  * Return a read-only capture snapshot for extension callers.
  */
-export async function handleGetCaptures(): Promise<{
-  captures: Record<string, CaptureEntry[]>;
-  exportedAt: number;
-}> {
-  const state = await loadStorage();
-  const captures = state.captures || {};
-  const exportedAt = Date.now();
-
-  // Reading a snapshot must never delete data or imply a successful export.
-  return { captures, exportedAt };
-}
+export const handleGetCaptures = exportBrowserCaptures;
 
 /**
  * Service worker entrypoint
@@ -260,17 +237,46 @@ export default defineBackground(() => {
   console.log('Second Brain Capture: service worker initialized');
 
   // Register all event listeners synchronously
-  browser.webNavigation.onCompleted.addListener(handlePageLoad);
-  browser.webNavigation.onBeforeNavigate.addListener((details) => {
+  function handleBeforeNavigate(details: WebNavigation.OnBeforeNavigateDetailsType) {
     if (details.frameId === 0) void cancelTracking(details.tabId);
+  }
+  function registerNavigationListeners() {
+    const navigation = browser.webNavigation;
+    if (!navigation || navigation.onCompleted.hasListener(handlePageLoad)) return;
+    navigation.onCompleted.addListener(handlePageLoad);
+    navigation.onBeforeNavigate.addListener(handleBeforeNavigate);
+  }
+  registerNavigationListeners();
+  registerReplayReminderClicks();
+  browser.permissions.onAdded.addListener(() => {
+    registerNavigationListeners();
+    registerReplayReminderClicks();
+  });
+  const reportReminderError = (error: unknown) =>
+    logger.error({ error: String(error) }, 'replay reminder failed');
+  const reportCaptureSettingError = (error: unknown) =>
+    logger.error({ error: String(error) }, 'capture setting update failed');
+  const checkReminder = () => { void remindWhenReplayIsReady().catch(reportReminderError); };
+  browser.permissions.onRemoved.addListener(({ permissions }) => {
+    if (permissions?.includes('notifications')) {
+      void disableReplayReminders().catch(reportReminderError);
+    }
+    if (AUTOMATIC_CAPTURE_PERMISSIONS.permissions.some(permission => permissions?.includes(permission))) {
+      void stopCaptureIfPermissionsAreMissing().catch(reportCaptureSettingError);
+    }
   });
   browser.tabs.onActivated.addListener(handleTabActivated);
   browser.tabs.onRemoved.addListener(handleTabRemoved);
   browser.runtime.onInstalled.addListener(handleInstall);
-  browser.runtime.onStartup.addListener(handleStartup);
   browser.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.captures) void syncCaptures();
-    if (area === 'local' && changes.isPaused?.newValue) void saveStorage({ dwellTimestamps: {} });
+    if (area !== 'local') return;
+    if (changes.automaticCapture?.newValue === false) {
+      void releaseInactiveCapturePermissions().catch(reportCaptureSettingError);
+    }
+    const removalPending = hasDayRemovalChange(changes, 'pending');
+    if (hasNewPendingCaptures(changes) || removalPending) void syncCaptures();
+    if (hasDayRemovalChange(changes)) void clearRemovedReplayReminder(changes).catch(reportReminderError);
+    if (changes[REPLAY_REMINDERS_KEY]?.newValue === true) checkReminder();
   });
   browser.windows.onFocusChanged.addListener(async (windowId) => {
     await saveStorage({ dwellTimestamps: {} });
@@ -279,10 +285,14 @@ export default defineBackground(() => {
     if (tab?.id !== undefined) await handleTabActivated({ tabId: tab.id, windowId });
   });
   browser.alarms.onAlarm.addListener((alarm) => {
-    if (alarm.name === 'sync-captures') void syncCaptures();
+    if (alarm.name === 'sync-captures') {
+      void syncCaptures();
+      checkReminder();
+    }
   });
   void browser.alarms.create('sync-captures', { periodInMinutes: 5 });
   void syncCaptures();
+  checkReminder();
 
   // Context menu click handler (menu items registered in handleInstall)
   browser.contextMenus.onClicked.addListener(handleContextMenuClick);
@@ -293,9 +303,7 @@ export default defineBackground(() => {
   // Handle requests from the popup. Only the extension can initiate native messaging.
   browser.runtime.onMessage.addListener(async (message: unknown) => {
     if ((message as { action?: string })?.action === 'syncCaptures') {
-      await syncCaptures();
-      const state = await loadStorage();
-      return { success: !state.syncError, error: state.syncError };
+      return { success: await syncCaptures(true) };
     }
     if ((message as { action?: string })?.action === 'getCaptures') {
       try {
@@ -307,15 +315,4 @@ export default defineBackground(() => {
     }
   });
 
-  // D-11: Run backfill on every service worker init (covers re-enable, update, startup)
-  // onStartup only fires on browser launch; this catches extension disable/re-enable too
-  detectGap().then((gapStart) => {
-    if (gapStart !== null) {
-      backfillHistory(gapStart).then((count) => {
-        console.log(`Second Brain Capture: backfilled ${count} entries`);
-      });
-    }
-  }).catch((err) => {
-    console.error('Second Brain Capture: backfill error', err);
-  });
 });

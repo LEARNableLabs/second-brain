@@ -1,0 +1,37 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'org.learnablelabs.secondbrain'
+    compileSdk 36
+
+    sourceSets {
+        main {
+            assets.srcDir '../../../shared/src/demo'
+            assets.srcDir '../../../docs/privacy'
+            res.srcDir '../../demo/res'
+        }
+    }
+
+    androidResources {
+        noCompress.add('mp4')
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+    }
+
+    defaultConfig {
+        applicationId 'org.learnablelabs.secondbrain'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16.1'
+}

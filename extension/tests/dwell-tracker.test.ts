@@ -65,6 +65,7 @@ describe('startTracking', () => {
   beforeEach(() => {
     // Clear mock storage before each test
     Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
+    mockStorage.automaticCapture = true;
     vi.clearAllMocks();
     vi.useFakeTimers();
 
@@ -140,6 +141,7 @@ describe('startTracking', () => {
 describe('cancelTracking', () => {
   beforeEach(() => {
     Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
+    mockStorage.automaticCapture = true;
     vi.clearAllMocks();
 
     // Re-setup mock implementations
@@ -182,6 +184,7 @@ describe('cancelTracking', () => {
 describe('checkDwell', () => {
   beforeEach(() => {
     Object.keys(mockStorage).forEach(key => delete mockStorage[key]);
+    mockStorage.automaticCapture = true;
     vi.clearAllMocks();
     vi.useFakeTimers();
 

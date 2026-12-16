@@ -1,0 +1,150 @@
+import XCTest
+import UIKit
+
+final class SampleReplayTests: XCTestCase {
+    @MainActor func testBundledSamplePlaysAndRevealsTheAnswer() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launch()
+
+        // The bundled sample is available even when a simulator has no provisioned App Group.
+        let unavailable = app.alerts.containing(.staticText, identifier: "The app’s local library is unavailable.").firstMatch
+        if unavailable.waitForExistence(timeout: 3) {
+            unavailable.buttons["OK"].tap()
+        }
+
+        let sample = app.descendants(matching: .any)["sample-replay"].firstMatch
+        XCTAssertTrue(sample.waitForExistence(timeout: 10))
+        sample.tap()
+        XCTAssertTrue(app.staticTexts["What a heat map can’t tell you"].waitForExistence(timeout: 10))
+        attachListingScreenshot("01-daily-replay")
+
+        let transcript = app.descendants(matching: .any)["video-transcript"].firstMatch
+        scrollTo(transcript, in: app)
+        transcript.tap()
+        XCTAssertTrue(app.navigationBars["Video transcript"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(
+            format: "label BEGINSWITH %@", "Today's browsing went")).firstMatch.waitForExistence(timeout: 5))
+        app.navigationBars["Video transcript"].buttons.element(boundBy: 0).tap()
+
+        app.buttons["watch-replay-video"].tap()
+        let status = app.descendants(matching: .any)["replay-video-status"].firstMatch
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        let playing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Playing"), object: status)
+        wait(for: [playing], timeout: 20)
+        let chapters = app.buttons["Chapters"]
+        XCTAssertTrue(chapters.waitForExistence(timeout: 10))
+        chapters.tap()
+        let recall = app.buttons["Can you explain the gap?"]
+        XCTAssertTrue(recall.waitForExistence(timeout: 5))
+        recall.tap()
+        let recallFromVideo = app.buttons["recall-from-video"]
+        XCTAssertTrue(recallFromVideo.waitForExistence(timeout: 5))
+        recallFromVideo.tap()
+        let startRecall = app.buttons["Start recall"]
+        XCTAssertTrue(app.navigationBars["Recall"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Understand it"].exists)
+        XCTAssertFalse(app.staticTexts["Worked example"].exists)
+        XCTAssertFalse(transcript.isHittable)
+        let disclosure = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label BEGINSWITH %@", "Reveal the answer")).firstMatch
+        let answer = app.staticTexts["replay-answer"]
+        XCTAssertFalse(answer.exists)
+        let response = app.textViews["Your answer (optional)"]
+        scrollTo(response, in: app)
+        attachListingScreenshot("02-recall")
+        response.tap()
+        response.typeText("The map measures surfaces.")
+        scrollTo(disclosure, in: app)
+        disclosure.tap()
+        scrollTo(answer, in: app)
+        XCTAssertTrue(answer.label.contains("The map compares surfaces"))
+        let backToLesson = app.buttons["Back to lesson"]
+        scrollTo(backToLesson, in: app)
+        backToLesson.tap()
+        XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
+        XCTAssertFalse(answer.exists)
+        scrollTo(startRecall, in: app)
+        startRecall.tap()
+        scrollTo(disclosure, in: app)
+        XCTAssertFalse(answer.exists)
+        XCTAssertEqual(response.value as? String, "The map measures surfaces.")
+    }
+
+    @MainActor func testReopensSavedRecallAnswerFromSearchAfterRelaunch() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_LIBRARY"] = UUID().uuidString
+        let question = "A satellite map shows a parking lot 15°C warmer than a nearby park. Can you conclude the air in the lot is 15°C warmer too?"
+        let note = "I would measure the air on the terrace."
+
+        app.launch()
+        let importedLesson = app.staticTexts["What a heat map can’t tell you"]
+        XCTAssertTrue(importedLesson.waitForExistence(timeout: 10))
+        importedLesson.tap()
+        let startRecall = app.buttons["Start recall"]
+        scrollTo(startRecall, in: app)
+        startRecall.tap()
+        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["replay-answer"].exists)
+        let response = app.textViews["Your answer (optional)"]
+        scrollTo(response, in: app)
+        response.tap()
+        response.typeText(note)
+        app.buttons["Back to lesson"].tap()
+        XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(importedLesson.waitForExistence(timeout: 10))
+        importedLesson.tap()
+        scrollTo(startRecall, in: app)
+        startRecall.tap()
+        scrollTo(response, in: app)
+        XCTAssertEqual(response.value as? String, note)
+        XCTAssertFalse(app.staticTexts["replay-answer"].exists)
+        let save = app.buttons["Save answer to reflection"]
+        scrollTo(save, in: app)
+        save.tap()
+        let saved = app.staticTexts["Answer saved to your reflection."]
+        scrollTo(saved, in: app)
+
+        app.terminate()
+        app.launch()
+        let search = app.textFields["Search saved reflections"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10))
+        search.tap()
+        search.typeText("TERRACE")
+        let reflection = app.staticTexts[question]
+        XCTAssertTrue(reflection.waitForExistence(timeout: 5))
+        scrollTo(reflection, in: app)
+        reflection.tap()
+        XCTAssertTrue(app.navigationBars["Your reflection"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+        let editor = app.textViews["Your reflection"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, note)
+    }
+
+    @MainActor private func attachListingScreenshot(_ name: String) {
+        let screenshot = XCUIScreen.main.screenshot().image
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = screenshot.scale
+        format.opaque = true
+        format.preferredRange = .standard
+        let renderer = UIGraphicsImageRenderer(size: screenshot.size, format: format)
+        let png = renderer.pngData { _ in screenshot.draw(at: .zero) }
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = "second-brain-listing-" + name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    @MainActor private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 {
+            if element.isHittable { return }
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable, "Could not reach the replay control.")
+    }
+}

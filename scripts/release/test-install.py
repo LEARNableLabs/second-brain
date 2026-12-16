@@ -1,0 +1,272 @@
+"""Exercise an extracted companion archive in an isolated home directory."""
+
+from base64 import b64decode
+from datetime import date as calendar_date, timedelta
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import struct
+import subprocess
+import sys
+import tempfile
+
+
+bundle = Path(sys.argv[1]).resolve()
+extension_id = "abcdefghijklmnopabcdefghijklmnop"
+host_json = "NativeMessagingHosts/com.second_brain.export_host.json"
+
+with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
+    home = Path(temporary) / "A home with 'quotes' & spaces %i ${HOME}"
+    home.mkdir()
+    config = home / "browser config"
+    env = {**os.environ, "HOME": str(home), "XDG_CONFIG_HOME": str(config),
+           "PATH": "/usr/bin:/bin"}
+    for variable in ("SECOND_BRAIN_DATA_DIR", "NODE_OPTIONS", "NODE_PATH"):
+        env.pop(variable, None)
+    if sys.platform == "darwin":
+        support = home / "Library/Application Support"
+        manifests = (support / "Google/Chrome" / host_json, support / "Chromium" / host_json,
+                     support / "Google/ChromeForTesting" / host_json, support / "Microsoft Edge" / host_json)
+    else:
+        manifests = (config / "google-chrome" / host_json, config / "chromium" / host_json,
+                     config / "google-chrome-for-testing" / host_json, config / "microsoft-edge" / host_json)
+
+    def run(*args, environment=env, **kwargs):
+        return subprocess.run(args, cwd=temporary, env=environment, check=True, timeout=40, **kwargs)
+
+    def message(payload, executable, environment=env):
+        encoded = json.dumps(payload).encode()
+        completed = run(executable, environment=environment, input=struct.pack("<I", len(encoded)) + encoded,
+                        stdout=subprocess.PIPE)
+        length, = struct.unpack("<I", completed.stdout[:4])
+        assert length == len(completed.stdout[4:]), completed.stdout
+        return json.loads(completed.stdout[4:])
+
+    install = [bundle / "install.sh", "--browser", "chrome", "--browser", "chromium",
+               "--browser", "chrome-for-testing", "--browser", "edge"]
+    invalid = subprocess.run([*install, "--extension-id", "invalid"], cwd=temporary,
+                             env=env, capture_output=True, timeout=40)
+    assert invalid.returncode != 0
+    assert not (home / ".second-brain").exists()
+    run(*install, "--extension-id", extension_id)
+    launcher = home / ".second-brain/native-host.sh"
+    cli = home / ".second-brain/bin/second-brain"
+    assert launcher.stat().st_mode & 0o777 == 0o700
+    for manifest_file in manifests:
+        assert manifest_file.stat().st_mode & 0o777 == 0o600
+        manifest = json.loads(manifest_file.read_text())
+        assert manifest["path"] == str(launcher)
+        assert manifest["allowed_origins"] == [f"chrome-extension://{extension_id}/"]
+    assert b"second-brain" in run(cli, "--help", stdout=subprocess.PIPE).stdout
+    assert message({"action": "ping"}, launcher) == {"pong": True}
+    demo = run(cli, "recap", "--demo", "--video", stdout=subprocess.PIPE).stdout
+    embedded = re.search(rb'data:video/mp4;base64,([^\"]+)', demo)
+    assert embedded, "The installed CLI must embed the sample video"
+    assert b64decode(embedded.group(1), validate=True) == (bundle / "mobile/demo/res/raw/sample_replay_video.mp4").read_bytes()
+    assert b"Read the video transcript" in demo
+    assert b"<h3>A fifteen-degree gap</h3>" in demo
+    assert b'<textarea id="recall-response"' in demo
+
+    date = (calendar_date.today() - timedelta(days=3)).isoformat()
+    page = "https://example.org/archived-source"
+    synced = message({"action": "syncCaptures", "captures": {date: [{
+        "url": page, "title": "A local source", "domain": "example.org",
+        "timestamp": 1775822400000, "source": "manual",
+    }]}, "exportedAt": 1775822400000}, launcher)
+    assert synced["success"] is True, synced
+    database = home / ".second-brain/data.db"
+    assert database.stat().st_mode & 0o777 == 0o600
+    notes = home / "Packaged Replay Notes"
+    (home / ".second-brain/config.json").write_text(json.dumps({"outputDir": str(notes)}))
+    run(cli, "recap", "--scheduled")
+    dated_recap = notes / "recaps" / f"{date}.html"
+    assert "A local source" in dated_recap.read_text(), "The installed scheduler missed an older captured day"
+    first_replay = dated_recap.stat().st_mtime_ns
+    run(cli, "recap", "--scheduled")
+    assert dated_recap.stat().st_mtime_ns == first_replay
+    with sqlite3.connect(database) as db:
+        revision, completed = db.execute("SELECT revision, completed FROM recap_revisions WHERE date = ?", (date,)).fetchone()
+        assert revision == completed
+
+    runner = home / ".second-brain/companion/current/pipeline/launchd/run-pipeline.sh"
+    snapshot = home / ".second-brain/export.json"
+    snapshot.write_text("{")
+    failed_hour = subprocess.run(["bash", runner], cwd=temporary, env=env, capture_output=True, text=True, timeout=40)
+    assert failed_hour.returncode == 1, failed_hour.stdout
+    assert "Snapshot import failed" in failed_hour.stdout, failed_hour.stdout
+    assert "Generating daily note" in failed_hour.stdout, failed_hour.stdout
+    assert "Pipeline run finished with errors" in failed_hour.stdout
+    snapshot.unlink()
+    assert "Pipeline run complete" in run("bash", runner, stdout=subprocess.PIPE, text=True).stdout
+
+    original_quote = "Measure both samples at the same height."
+    edited_quote = "Measure both samples at the same time of day."
+
+    def sync_passage(text, saved_at):
+        return message({"action": "syncCaptures", "captures": {date: [{
+            "url": page, "title": "A local source", "domain": "example.org", "source": "manual",
+            "timestamp": 1775822400000, "passage": {"text": text, "savedAt": saved_at},
+        }]}, "exportedAt": saved_at}, launcher)
+
+    assert sync_passage(original_quote, 1775822400001)["success"] is True
+    (notes / f"{date}.md").write_text("\n".join([
+        "## Highlights", f"<!-- second-brain:curation {'0' * 64} -->", "### Deep Dive",
+        "- Topic: Comparing two samples", f"- Source: {page}", "- Why: Control the setup.",
+        f"- Idea: “{original_quote}”", "- Exercise: Compare two samples.",
+        "- Question: What should you hold constant?", f"- Answer: “{original_quote}”",
+    ]), encoding="utf-8")
+    assert message({"action": "getReplay", "date": date}, launcher)["replay"]["lesson"]["answer"] == f"“{original_quote}”"
+    assert sync_passage(edited_quote, 1775822400002)["success"] is True
+    replay = message({"action": "getReplay", "date": date}, launcher)
+    assert "lesson" not in replay["replay"] and replay["replay"]["focusUrl"] == page
+    assert replay["passage"]["text"] == edited_quote
+    run(cli, "recap", "--date", date, "--bundle")
+    exported = (notes / "recaps" / f"{date}.second-brain.json").read_text(encoding="utf-8")
+    assert original_quote not in exported and "lesson" not in json.loads(exported)
+
+    retired = (calendar_date.today() - timedelta(days=5)).isoformat()
+    portable = Path(temporary) / "phone-backup.json"
+    portable.write_text(json.dumps({"format": "second-brain-library-backup", "version": 1, "exportedAt": 1,
+                                    "captures": {}, "reflections": {}, "removedDates": [retired, date]}))
+    run(cli, "import", portable)
+    portable.write_text(json.dumps({"captures": {retired: [{"url": "https://example.org/stale-source",
+        "title": "Stale source", "domain": "example.org", "timestamp": 1775822400000, "source": "manual"}]}}))
+    run(cli, "import", portable)
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT date FROM removed_days").fetchall() == [(retired,)]
+        assert db.execute("SELECT date, url FROM captures").fetchall() == [(date, page)]
+
+    current = home / ".second-brain/companion/current"
+    backup = home / "Desktop Backup"
+    run(cli, "backup", backup)
+    manifest = json.loads((backup / "manifest.json").read_text())
+    assert manifest["format"] == "second-brain-desktop-backup"
+    with sqlite3.connect(backup / manifest["database"]) as db:
+        assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
+        assert db.execute("SELECT url FROM captures").fetchall() == [(page,)]
+    new_home = Path(temporary) / "New computer"
+    new_home.mkdir()
+    restored = new_home / ".second-brain"
+    run(cli, "restore-backup", backup, restored)
+    assert json.loads((restored / "config.json").read_text()) == {"outputDir": str(restored / "notes")}
+    restored_env = {**env, "HOME": str(new_home), "XDG_CONFIG_HOME": str(new_home / "browser config")}
+    run(*install, "--extension-id", extension_id, environment=restored_env)
+    recovered = message({"action": "syncCaptures", "captures": {}, "exportedAt": 1775822400000},
+                        restored / "native-host.sh", restored_env)
+    assert recovered["success"] is True, recovered
+    with sqlite3.connect(restored / "data.db") as db:
+        assert db.execute("SELECT date, url FROM captures").fetchall() == [(date, page)]
+        assert db.execute("SELECT date FROM removed_days").fetchall() == [(retired,)]
+    first_build = current.resolve()
+    with sqlite3.connect(database) as db:
+        db.execute("CREATE TABLE installer_probe (message TEXT)")
+        db.execute("INSERT INTO installer_probe VALUES ('preserve local data')")
+
+    if sys.platform == "linux":
+        units = config / "systemd/user"
+        assert not units.exists(), "Installing the companion must leave scheduling opt-in"
+        bin_dir = home / "test-bin"
+        bin_dir.mkdir()
+        commands = home / "systemctl-calls.txt"
+        systemctl = bin_dir / "systemctl"
+        systemctl.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$SYSTEMCTL_CALLS"\n'
+                             'if [ "$2" = "${SYSTEMCTL_FAIL_COMMAND:-}" ]; then exit 1; fi\n')
+        systemctl.chmod(0o700)
+        scheduler_env = {**env, "PATH": str(bin_dir) + ":" + env["PATH"], "SYSTEMCTL_CALLS": str(commands)}
+        run(current / "pipeline/systemd/install.sh", environment=scheduler_env)
+        assert commands.read_text().splitlines() == [
+            "--user show-environment", "--user daemon-reload", "--user enable --now second-brain.timer",
+        ]
+        service = units / "second-brain.service"
+        timer = units / "second-brain.timer"
+        hourly_runner = current / "pipeline/launchd/run-pipeline.sh"
+        command = "ExecStart=:/bin/bash " + json.dumps(str(hourly_runner).replace("%", "%%"))
+        assert command in service.read_text().splitlines()
+        assert "OnCalendar=hourly" in timer.read_text().splitlines()
+        assert "Persistent=true" in timer.read_text().splitlines()
+        assert service.stat().st_mode & 0o777 == 0o600
+        assert timer.stat().st_mode & 0o777 == 0o600
+        verified = subprocess.run(["systemd-analyze", "verify", "--man=no", service, timer],
+                                  cwd=temporary, env=env, capture_output=True, text=True, timeout=40)
+        assert verified.returncode == 0, verified.stderr
+
+    run(*install, "--extension-id", extension_id)
+    assert first_build != current.resolve()
+    if sys.platform == "linux":
+        assert command in service.read_text().splitlines()
+        assert hourly_runner.is_file()
+        assert hourly_runner.resolve().is_relative_to(current.resolve())
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT message FROM installer_probe").fetchone() == ("preserve local data",)
+    assert message({"action": "ping"}, launcher) == {"pong": True}
+
+    unrelated_manifest = manifests[1]
+    unrelated_manifest.write_text(json.dumps({"name": "com.second_brain.export_host", "type": "stdio",
+                                              "path": str(home / "Source checkout host")}))
+    unrelated_build = current.parent / "builds/personal-files"
+    unrelated_build.mkdir()
+    (unrelated_build / "keep.txt").write_text("user file")
+    library_config = database.parent / "config.json"
+    notes = home / "My generated notes"
+    notes.mkdir()
+    saved_note = notes / f"{date}.md"
+    saved_note.write_text("<!-- second-brain:daily-note -->\nMy replay notes.\n")
+    config_json = json.dumps({"outputDir": str(notes)})
+    library_config.write_text(config_json)
+    installed_path = current.resolve()
+
+    if sys.platform == "darwin":
+        launch_agents = home / "Library/LaunchAgents"
+        launch_agents.mkdir()
+        agent = launch_agents / "com.secondbrain.hourly.plist"
+        template = (current / "pipeline/launchd/com.secondbrain.hourly.plist").read_text()
+        script = str(current / "pipeline/launchd").replace("&", "&amp;")
+        agent.write_text(template.replace("__INSTALL_DIR__", script).replace("__LOG_DIR__", "/tmp"))
+        bin_dir = home / "test-bin"
+        bin_dir.mkdir()
+        launchctl = bin_dir / "launchctl"
+        launchctl.write_text('#!/bin/sh\nif [ "$1" = list ]; then\n  printf "123 0 com.secondbrain.hourly\\n"\n'
+                             'else\n  printf "%s\\n" "$*" >> "$LAUNCHCTL_CALLS"\nfi\n')
+        launchctl.chmod(0o700)
+        commands = home / "launchctl-calls.txt"
+        scheduler_env = {**env, "PATH": str(bin_dir) + ":" + env["PATH"], "LAUNCHCTL_CALLS": str(commands)}
+    commands.write_text("")
+
+    with sqlite3.connect(database.parent / "companion-install.db") as lock:
+        lock.execute("BEGIN IMMEDIATE")
+        blocked = subprocess.run([bundle / "install.sh", "--uninstall"], cwd=temporary,
+                                 env=scheduler_env, capture_output=True, timeout=15)
+        assert blocked.returncode != 0 and b"database is locked" in blocked.stderr
+        assert current.resolve() == installed_path and not commands.read_text()
+    if sys.platform == "linux":
+        failure = subprocess.run([bundle / "install.sh", "--uninstall"], cwd=temporary, capture_output=True,
+                                 env={**scheduler_env, "SYSTEMCTL_FAIL_COMMAND": "stop"}, timeout=40)
+        assert failure.returncode != 0
+        assert current.is_symlink() and launcher.exists() and manifests[0].exists()
+        assert timer.exists() and service.exists()
+        commands.write_text("")
+
+    run(bundle / "install.sh", "--uninstall", environment=scheduler_env)
+    if sys.platform == "linux":
+        assert commands.read_text().splitlines() == ["--user disable --now second-brain.timer",
+                                                    "--user stop second-brain.service", "--user daemon-reload"]
+        assert not service.exists() and not timer.exists()
+    else:
+        assert commands.read_text().splitlines() == ["unload " + str(agent)]
+        assert not agent.exists()
+    assert not first_build.exists() and not installed_path.exists() and not current.is_symlink()
+    assert not launcher.exists() and not cli.exists()
+    assert not manifests[0].exists() and not manifests[2].exists()
+    assert unrelated_manifest.exists()
+    assert (unrelated_build / "keep.txt").read_text() == "user file"
+    assert library_config.read_text() == config_json
+    assert saved_note.read_text() == "<!-- second-brain:daily-note -->\nMy replay notes.\n"
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT url FROM captures WHERE date = ?", (date,)).fetchall() == [(page,)]
+    run(bundle / "install.sh", "--uninstall", environment=scheduler_env)
+    run(bundle / "install.sh", "--extension-id", extension_id)
+    assert message({"action": "ping"}, launcher) == {"pong": True}
+    with sqlite3.connect(database) as db:
+        assert db.execute("SELECT url FROM captures WHERE date = ?", (date,)).fetchall() == [(page,)]

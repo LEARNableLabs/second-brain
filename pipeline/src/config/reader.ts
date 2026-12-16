@@ -7,13 +7,15 @@ import { createModuleLogger } from '@second-brain/shared/logger';
 const logger = createModuleLogger('config:reader');
 
 export const ConfigSchema = z.object({
+  autoCommit: z.boolean().optional(),
+  dailyVideo: z.boolean().optional(),
   email: z.object({ to: z.email() }).optional(),
   outputDir: z.string()
     .refine(p => path.isAbsolute(p), { message: 'outputDir must be an absolute path' })
     .refine(p => !p.includes('..'), { message: 'outputDir must not contain ..' })
     .optional(),
   llm: z.object({
-    provider: z.enum(['claude', 'claude-code', 'ollama']).default('claude-code'),
+    provider: z.enum(['claude', 'claude-code', 'ollama']),
     model: z.string().optional(),
     apiKey: z.string().optional(),
     ollamaUrl: z.string().url().optional(),

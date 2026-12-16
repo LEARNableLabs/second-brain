@@ -1,0 +1,220 @@
+import { readReplayChapters, type ReplayBundle } from '@second-brain/shared/schemas';
+import { createHash } from 'node:crypto';
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, promises as fs } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { escapeHtml, renderVideoChapters, videoChapterScript } from '../generators/video-chapters.js';
+import { saveDayNote } from '../generators/writer.js';
+import { replayStagingPrefix } from '../privacy/day-files.js';
+import { publishForDay, type DayPublishCheck } from '../privacy/publish-day.js';
+import { embedPhoneReplay, phoneReplayBox } from './phone-video.js';
+import { sourceRecallQuestion, type buildReplayStoryboard } from './storyboard.js';
+import { renderVideo } from './video-tools.js';
+import { openReplayFiles, replayFilesReady, type ReplayVideoFormat } from './media-files.js';
+import { renderOnce } from './render-lock.js';
+
+const renderer = fileURLToPath(new URL('../../video/render.py', import.meta.url));
+type Storyboard = ReturnType<typeof buildReplayStoryboard>;
+
+export async function replayVideoDigest(
+  serialized: string, format: ReplayVideoFormat, phoneBox?: Buffer,
+): Promise<string> {
+  const base = createHash('sha256').update(await fs.readFile(renderer)).update(format).update(serialized).digest('hex');
+  return phoneBox ? createHash('sha256').update(base).update(phoneBox).digest('hex') : base;
+}
+
+function isReplayDirectory(directory: string): boolean {
+  const info = lstatSync(directory, { throwIfNoEntry: false });
+  if (!info) return false;
+  if (!info.isDirectory() || realpathSync(directory) !== directory) {
+    throw new Error('Replay media destination is not a regular directory');
+  }
+  return true;
+}
+
+async function renderReplayFiles(directory: string, serialized: string, format: ReplayVideoFormat, phoneBox?: Buffer): Promise<void> {
+  const input = path.join(directory, 'story.json');
+  await fs.writeFile(input, serialized);
+  const video = path.join(directory, 'replay.' + format);
+  await renderVideo([renderer, input, video, '--managed-workdir'], format);
+  if (phoneBox) await embedPhoneReplay(video, phoneBox);
+  if (!replayFilesReady(directory, format)) throw new Error('Video renderer produced incomplete media');
+  await fs.unlink(input);
+}
+
+export async function renderStandalonePhoneReplay(storyboard: Storyboard, replay: ReplayBundle) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'second-brain-demo-'));
+  try {
+    await renderReplayFiles(directory, JSON.stringify(storyboard), 'mp4', phoneReplayBox(replay, storyboard.scenes));
+    const media = openReplayFiles(directory, 'mp4');
+    try {
+      return { video: readFileSync(media.video.fd), captions: media.captions };
+    } finally {
+      closeSync(media.video.fd);
+    }
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+}
+
+export async function ensureReplayMedia(
+  recapsDir: string, date: string, storyboard: Storyboard, format: ReplayVideoFormat = 'webm',
+  phoneReplay?: ReplayBundle, isCurrent?: DayPublishCheck,
+): Promise<string | undefined> {
+  const serialized = JSON.stringify(storyboard);
+  const box = format === 'mp4' && phoneReplay ? phoneReplayBox(phoneReplay, storyboard.scenes) : undefined;
+  const digest = await replayVideoDigest(serialized, format, box);
+  await fs.mkdir(recapsDir, { recursive: true });
+  if (!(await fs.lstat(recapsDir)).isDirectory()) throw new Error('The configured recap directory is not a regular directory');
+  const base = await fs.realpath(recapsDir);
+  const directory = path.join(base, date + (format === 'mp4' ? '-mobile-video' : '-video'));
+  const mediaDirectory = path.join(directory, digest);
+  const ready = () => isReplayDirectory(mediaDirectory) && replayFilesReady(mediaDirectory, format);
+  const finished = await renderOnce(mediaDirectory, ready, async () => {
+    let work = '';
+    if (!publishForDay(date, () => { work = mkdtempSync(path.join(base, replayStagingPrefix(date))); }, isCurrent)) {
+      return false;
+    }
+    try {
+      await renderReplayFiles(work, serialized, format, box);
+      return publishForDay(date, () => {
+        mkdirSync(directory, { recursive: true });
+        isReplayDirectory(directory);
+        if (!isReplayDirectory(mediaDirectory)) {
+          renameSync(work, mediaDirectory);
+        } else if (!replayFilesReady(mediaDirectory, format)) {
+          // Only repair the two generated files. A vault can hold other files in this folder.
+          const names = ['replay.vtt', 'replay.' + format];
+          for (const name of names) {
+            const info = lstatSync(path.join(mediaDirectory, name), { throwIfNoEntry: false });
+            if (info && !info.isFile()) throw new Error('Replay media destination is not a regular file');
+          }
+          for (const name of names) renameSync(path.join(work, name), path.join(mediaDirectory, name));
+        }
+      }, isCurrent);
+    } catch (error) {
+      if (!publishForDay(date, () => {}, isCurrent)) return false;
+      throw error;
+    } finally {
+      await fs.rm(work, { recursive: true, force: true });
+    }
+  });
+
+  return finished ? mediaDirectory : undefined;
+}
+
+const videoRecallScript = `(() => {
+  const video = document.querySelector('video');
+  const recall = document.querySelector('#video-recall');
+  const answer = document.querySelector('#recall-answer');
+  document.querySelector('#start-recall').addEventListener('click', () => {
+    video.pause();
+    if (answer) answer.open = false;
+    recall.showModal();
+  });
+  document.querySelector('#back-to-video').addEventListener('click', () => recall.close());
+  const evidence = document.querySelector('#review-passage');
+  if (evidence) {
+    const start = Number(evidence.dataset.chapterStart);
+    function updateEvidence() { evidence.disabled = !(Number.isFinite(video.duration) && start >= 0 && start < video.duration); }
+    video.addEventListener('loadedmetadata', updateEvidence);
+    updateEvidence();
+    evidence.addEventListener('click', () => {
+      if (evidence.disabled) return;
+      recall.close();
+      video.currentTime = start;
+      video.focus();
+    });
+  }
+})();`;
+
+export async function saveReplayVideo(
+  filepath: string, date: string, storyboard: Storyboard, replay: ReplayBundle,
+  format: ReplayVideoFormat = 'webm', isCurrent?: DayPublishCheck,
+): Promise<void> {
+  const recapsDir = path.dirname(filepath);
+  const phoneVideo = format === 'mp4';
+  const mediaDirectory = await ensureReplayMedia(recapsDir, date, storyboard, format, phoneVideo ? replay : undefined, isCurrent);
+  if (!mediaDirectory) return;
+  const prefix = path.basename(path.dirname(mediaDirectory)) + '/' + path.basename(mediaDirectory) + '/replay';
+  let captions: string;
+  try {
+    const media = openReplayFiles(mediaDirectory, format);
+    closeSync(media.video.fd);
+    captions = media.captions;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !publishForDay(date, () => {})) return;
+    throw error;
+  }
+  const chapters = readReplayChapters(captions);
+  const chapterPicker = renderVideoChapters(chapters);
+  const { lesson } = replay;
+  const question = lesson?.question ?? (phoneVideo ? undefined : sourceRecallQuestion);
+  const evidenceStart = !lesson && !phoneVideo ? chapters.find(({ title }) => title === 'Saved passage')?.start : undefined;
+  const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : ''].filter(Boolean).join('\n');
+  const scriptPolicy = scripts ? ` script-src 'sha256-${createHash('sha256').update(scripts).digest('base64')}';` : '';
+  const track = format === 'webm'
+    ? `<track src="data:text/vtt;base64,${Buffer.from(captions).toString('base64')}" kind="captions" srclang="en" label="English">`
+    : '';
+  const player = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; media-src 'self' file: data:; style-src 'unsafe-inline';${scriptPolicy} base-uri 'none'">
+<title>Daily Replay video · ${date}</title>
+<style>
+  :root { color-scheme: dark; background: #171420; color: #fff4e8; font: 1rem system-ui, sans-serif; }
+  main { max-width: 60rem; margin: 2rem auto; padding: 0 1rem; }
+  video { display: block; width: 100%; background: #201d30; }
+  a { color: #a9edde; }
+  .video-chapters select { color: inherit; font: inherit; max-width: 100%; }
+  button, textarea { color: inherit; font: inherit; background: #292538; border: 1px solid #8c7791; border-radius: .55rem; padding: .55rem .75rem; }
+  button { min-height: 44px; cursor: pointer; }
+  #start-recall { margin-top: .75rem; }
+  dialog { width: min(calc(100% - 2rem), 32rem); box-sizing: border-box; padding: 1.25rem; color: inherit;
+    background: #292538; border: 1px solid #8c7791; border-radius: .8rem; }
+  dialog::backdrop { background: #171420; }
+  dialog h2 { margin-top: 0; }
+  dialog label { display: block; margin-bottom: .4rem; }
+  dialog textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+  dialog details { margin: 1rem 0; }
+  dialog summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid #ffce91; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Daily Replay · ${date}</h1>
+  <video controls playsinline preload="metadata">
+    <source src="${prefix}.${format}" type="video/${format}">
+    ${track}
+    Your browser cannot play this video.
+  </video>
+  ${chapterPicker}
+  ${question ? `<button type="button" id="start-recall">Start recall</button>
+  <dialog id="video-recall" aria-labelledby="recall-heading">
+    <h2 id="recall-heading" tabindex="-1" autofocus>Check your understanding</h2>
+    <p id="recall-question">${escapeHtml(question)}</p>
+    <label for="recall-response">Your answer (optional)</label>
+    <textarea id="recall-response" aria-describedby="recall-question" rows="3" maxlength="4000" autocomplete="off"></textarea>
+    ${lesson ? `<details id="recall-answer"><summary>Reveal the answer</summary><p>${escapeHtml(lesson.answer)}</p></details>`
+      : evidenceStart === undefined ? '<p>Check your answer against the original source in Daily Replay.</p>'
+        : `<p><button id="review-passage" type="button" data-chapter-start="${evidenceStart}" disabled>Check the saved passage</button></p>`}
+    <button type="button" id="back-to-video">Back to video</button>
+  </dialog>` : ''}
+  ${phoneVideo ? '<p>The phone replay includes the lesson, captured titles and links, and the captioned video.</p>' : ''}
+  <p><a href="${prefix}.${format}" download="${date}${phoneVideo ? '.second-brain' : ''}.${format}">${phoneVideo ? 'Save phone replay' : 'Save video'}</a> · <a href="${prefix}.vtt" download="${date}.vtt">Save captions</a></p>
+</main>
+${scripts ? `<script>${scripts}</script>` : ''}
+</body>
+</html>
+`;
+  try {
+    if (await fs.readFile(filepath, 'utf8') === player) return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (await saveDayNote(date, filepath, player, isCurrent)) console.error(`Wrote ${filepath}`);
+}

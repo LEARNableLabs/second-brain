@@ -1,0 +1,192 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import {
+  chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync,
+} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { validateExtensionId } from '../../pipeline/manifests/register-host.mjs';
+
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    out: { type: 'string' },
+    'extension-id': { type: 'string' },
+    'extension-dir': { type: 'string' },
+    'demo-html': { type: 'string' },
+  },
+});
+const [target] = positionals;
+const output = path.resolve(values.out ?? path.join(root, 'dist', 'release'));
+
+function run(command, args, cwd) {
+  execFileSync(command, args, { cwd, stdio: 'inherit' });
+}
+
+function publishArchive(name, build) {
+  mkdirSync(output, { recursive: true });
+  const staging = mkdtempSync(path.join(output, '.second-brain-package-'));
+  try {
+    const archive = path.join(staging, name);
+    build(archive);
+    const sha256 = createHash('sha256').update(readFileSync(archive)).digest('hex');
+    writeFileSync(archive + '.sha256', `${sha256}  ${name}\n`);
+    const destination = path.join(output, name);
+    if (existsSync(destination + '.sha256')) rmSync(destination + '.sha256');
+    renameSync(archive, destination);
+    renameSync(archive + '.sha256', destination + '.sha256');
+    return destination;
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+function validatePermissions(manifest) {
+  const requirements = {
+    permissions: ['activeTab', 'storage', 'unlimitedStorage', 'nativeMessaging', 'contextMenus', 'alarms'],
+    optional_permissions: ['tabs', 'webNavigation', 'notifications'],
+    host_permissions: [],
+    optional_host_permissions: [],
+    content_scripts: [],
+  };
+  for (const [key, expected] of Object.entries(requirements)) {
+    const permissions = manifest[key] ?? [];
+    if (!Array.isArray(permissions) || permissions.length !== expected.length || !expected.every(item => permissions.includes(item))) {
+      throw new Error(`Packaged extension has unexpected ${key}.`);
+    }
+  }
+}
+
+function validateContentPolicy(manifest) {
+  const expected = new Set([
+    "default-src 'self'", "connect-src 'self'", "style-src 'self' 'unsafe-inline'", "media-src 'self' blob:",
+    "object-src 'none'", "base-uri 'none'", "form-action 'none'", "frame-ancestors 'none'",
+  ]);
+  const policy = manifest.content_security_policy?.extension_pages;
+  const directives = typeof policy === 'string' ? policy.split(';').map(rule => rule.trim()).filter(Boolean) : [];
+  if (manifest.sandbox || directives.length !== expected.size || !directives.every(rule => expected.delete(rule))) {
+    throw new Error('Packaged extension has an unexpected content security policy.');
+  }
+}
+
+function containsSymlink(directory) {
+  return readdirSync(directory, { withFileTypes: true }).some(entry =>
+    entry.isSymbolicLink() || (entry.isDirectory() && containsSymlink(path.join(directory, entry.name))));
+}
+
+function packageExtension() {
+  const directory = realpathSync(values['extension-dir'] ?? path.join(root, 'extension/.output/chrome-mv3'));
+  if (containsSymlink(directory)) throw new Error('The extension build contains symbolic links.');
+  mkdirSync(output, { recursive: true });
+  const relative = path.relative(directory, realpathSync(output));
+  if (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+    throw new Error('The ZIP destination must be outside the extension build directory.');
+  }
+  const manifest = JSON.parse(readFileSync(path.join(directory, 'manifest.json'), 'utf8'));
+  if (manifest.manifest_version !== 3 || manifest.incognito !== 'not_allowed') {
+    throw new Error('Expected a Manifest V3 build with incognito capture disabled.');
+  }
+  if (typeof manifest.version !== 'string' || !/^\d+(?:\.\d+){0,3}$/.test(manifest.version)) {
+    throw new Error('The extension manifest has an invalid version.');
+  }
+  validatePermissions(manifest);
+  validateContentPolicy(manifest);
+  for (const entry of [
+    manifest.action?.default_popup, manifest.background?.service_worker, manifest.icons?.['128'], 'replay.html',
+    'capture-setup.html', 'companion-setup.html', 'demo/heat-map.webm', 'demo/heat-map.vtt', 'privacy.html',
+  ]) {
+    if (!entry || path.isAbsolute(entry) || entry.split('/').includes('..')
+      || !existsSync(path.join(directory, entry)) || !statSync(path.join(directory, entry)).isFile()) {
+      throw new Error(`Missing packaged extension entry: ${entry}`);
+    }
+  }
+  const icon = readFileSync(path.join(directory, manifest.icons['128']));
+  if (icon.length < 33 || icon.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
+    || icon.readUInt32BE(16) !== 128 || icon.readUInt32BE(20) !== 128) {
+    throw new Error('The Chrome Web Store icon must be a 128×128 PNG.');
+  }
+  return publishArchive(`second-brain-extension-${manifest.version}.zip`, archive => {
+    run('zip', ['-qr', archive, '.'], directory);
+  });
+}
+
+function packageDemo() {
+  const source = values['demo-html'];
+  if (!source) throw new Error('Pass the generated standalone recap with --demo-html.');
+  const html = readFileSync(source, 'utf8');
+  const encoded = /<video class="sample-video"[^>]*\bsrc="data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})"/u.exec(html)?.[1];
+  const video = encoded && Buffer.from(encoded, 'base64');
+  if (!video || video.length < 12 || video.subarray(4, 8).toString('ascii') !== 'ftyp'
+      || video.toString('base64') !== encoded) {
+    throw new Error('The standalone recap must contain its MP4 video.');
+  }
+
+  return publishArchive('second-brain-five-minute-recap.zip', archive => {
+    const directory = path.join(path.dirname(archive), 'preview');
+    mkdirSync(directory);
+    writeFileSync(path.join(directory, 'second-brain-generated-demo.html'), html);
+    writeFileSync(path.join(directory, 'second-brain-five-minute-recap.mp4'), video);
+    writeFileSync(path.join(directory, 'Open the demo.txt'), `Second Brain Daily Replay
+
+For the interactive demo, open second-brain-generated-demo.html in a browser.
+Use Chapters to jump ahead, Browse 9 captured items to see the fictional browsing day,
+and Start recall to try the question before revealing the answer.
+
+For video playback, open second-brain-five-minute-recap.mp4 in a video player.
+The video includes narration and captions. Both files work offline.
+`);
+    run('zip', ['-qr', archive, '.'], directory);
+  });
+}
+
+function packageCompanion() {
+  if (!['darwin', 'linux'].includes(process.platform)) throw new Error('Build the companion on Linux or macOS.');
+  const id = values['extension-id'] === undefined ? undefined : validateExtensionId(values['extension-id']);
+  const version = JSON.parse(readFileSync(path.join(root, 'pipeline/package.json'), 'utf8')).version;
+  const nodeLicense = process.env.SECOND_BRAIN_NODE_LICENSE
+    ?? path.resolve(path.dirname(process.execPath), '../LICENSE');
+  if (!existsSync(nodeLicense)) throw new Error('Set SECOND_BRAIN_NODE_LICENSE to the LICENSE for the Node binary being bundled.');
+
+  const staging = mkdtempSync(path.join(os.tmpdir(), 'second-brain-package-'));
+  const folder = 'second-brain-companion';
+  const bundle = path.join(staging, folder);
+  try {
+    for (const name of [
+      'package.json', 'package-lock.json', 'LICENSE', 'extension/package.json',
+      'pipeline/package.json', 'pipeline/bin', 'pipeline/src', 'pipeline/tsconfig.json',
+      'pipeline/video', 'pipeline/manifests', 'pipeline/launchd', 'pipeline/systemd', 'shared/package.json', 'shared/src',
+      'mobile/demo/res/raw/sample_replay_video.mp4',
+    ]) {
+      cpSync(path.join(root, name), path.join(bundle, name), { recursive: true });
+    }
+    run('npm', [
+      'ci', '--omit=dev', '--workspace=pipeline', '--workspace=@second-brain/shared',
+      '--include-workspace-root=false', '--no-audit', '--no-fund',
+    ], bundle);
+    // The extension workspace is only needed while npm reads the workspace lockfile.
+    rmSync(path.join(bundle, 'node_modules', 'extension'), { force: true, recursive: true });
+    rmSync(path.join(bundle, 'extension'), { force: true, recursive: true });
+    mkdirSync(path.join(bundle, 'runtime'));
+    cpSync(process.execPath, path.join(bundle, 'runtime/node'));
+    chmodSync(path.join(bundle, 'runtime/node'), 0o755);
+    cpSync(nodeLicense, path.join(bundle, 'runtime/LICENSE'));
+    for (const name of ['install.mjs', 'install.sh', 'uninstall.mjs']) cpSync(path.join(root, 'scripts/release', name), path.join(bundle, name));
+    chmodSync(path.join(bundle, 'install.sh'), 0o755);
+    if (id) writeFileSync(path.join(bundle, 'extension-id.txt'), id + '\n');
+    return publishArchive(`second-brain-companion-${version}-${process.platform}-${process.arch}.tar.gz`, archive => {
+      run('tar', ['-czf', archive, '-C', staging, folder], root);
+    });
+  } finally {
+    rmSync(staging, { force: true, recursive: true });
+  }
+}
+
+const packagers = new Map([['extension', packageExtension], ['companion', packageCompanion], ['demo', packageDemo]]);
+const packageTarget = packagers.get(target);
+if (positionals.length !== 1 || !packageTarget) {
+  throw new Error('Usage: node scripts/release/package.mjs extension|companion|demo [--out DIRECTORY]');
+}
+console.log(packageTarget());

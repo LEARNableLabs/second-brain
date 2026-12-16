@@ -1,0 +1,80 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:08.806
+Today's browsing went from a mission to Jupiter's moon Europa to the inside of a mechanical watch. There was a Van Gogh in there, too.
+
+00:00:09.046 --> 00:00:19.993
+But one conversation gives us something to work with. You were sketching a shade map for your walk home. Could a satellite heat map help you pick the cooler route?
+
+00:00:25.078 --> 00:00:34.814
+Imagine two ways home. Main Street is shorter but mostly exposed. The park path is longer and runs under trees in places.
+
+00:00:35.054 --> 00:00:45.948
+On the satellite map, the parking lot along Main Street stands out as hotter than the park. Does that tell you how much warmer the air feels along the whole walk?
+
+00:00:46.188 --> 00:00:51.631
+Make a prediction before we unpack the map. What exactly is being measured?
+
+00:00:51.871 --> 00:00:55.871
+[Make a prediction]
+
+00:01:00.717 --> 00:01:09.268
+The Landsat page you visited describes surface temperature. Think of the pavement, a rooftop, or the grass itself.
+
+00:01:09.508 --> 00:01:20.544
+An air thermometer answers a different question. It measures the air surrounding the instrument. You can take both measurements in the same spot and get different numbers.
+
+00:01:20.784 --> 00:01:32.435
+The EPA distinguishes surface heat islands from atmospheric heat islands for this reason. A map can be accurate and still answer a different question from the one you are asking.
+
+00:01:37.520 --> 00:01:46.090
+Let's give the map some invented numbers. The lot is forty-five degrees Celsius at the surface. The park is thirty.
+
+00:01:46.330 --> 00:01:55.050
+You can subtract these to get a fifteen-degree difference in surface temperature. You cannot carry the fifteen across to the air temperature.
+
+00:01:55.290 --> 00:02:07.388
+To compare the air, you would need an air reading in each place, with a comparable setup. The surface readings are a clue about where to look. They do not supply those missing measurements.
+
+00:02:12.473 --> 00:02:20.254
+Now pick two routes you actually know. They could be routes to a bus stop, a corner shop, or your front door.
+
+00:02:20.494 --> 00:02:32.517
+Mark one sunny stretch and one shaded stretch. Beside each, write what you could learn from a surface map. Under that, write one thing you would have to check on the ground.
+
+00:02:32.757 --> 00:02:37.781
+Take a few moments to make the sketch. Pause if you want more time.
+
+00:02:38.021 --> 00:03:09.021
+[Time to sketch]
+
+00:03:13.866 --> 00:03:21.357
+Here's one way to label the sketch. Use the map to pick two surfaces worth comparing at the time of the image.
+
+00:03:21.597 --> 00:03:30.278
+On your walk, check where the shade actually falls at the hour you leave. A sunny spot in an earlier image may look different by then.
+
+00:03:30.518 --> 00:03:44.448
+If you want to compare air temperatures, take readings around the same time, at the same height, with a comparable setup. Write down what you measured so you can keep your observations separate from the map.
+
+00:03:49.533 --> 00:03:57.528
+Without looking back, try this in one sentence. The parking lot surface is fifteen degrees warmer than the park.
+
+00:03:57.768 --> 00:04:05.855
+Can you infer a fifteen-degree difference in the air? Say yes or no, and explain what the satellite actually measured.
+
+00:04:06.095 --> 00:04:24.095
+[Explain the gap]
+
+00:04:28.940 --> 00:04:37.069
+No. The map compares surfaces. To find the difference in the air, you have to measure the air in both places.
+
+00:04:37.309 --> 00:04:44.358
+The next time a map shows a dramatic difference, ask what was measured before deciding what it means for you.
+
+00:04:44.598 --> 00:04:54.915
+If you want to revisit the source, look up the EPA's What Are Heat Islands page and the U.S. Geological Survey's Landsat Surface Temperature guide.
+
+
+NOTE Second Brain chapters
+[{"start": 0.0, "title": "Nine captures. One question."}, {"start": 25.078, "title": "Which route would you pick?"}, {"start": 60.717, "title": "One place. Two temperatures."}, {"start": 97.52, "title": "A fifteen-degree gap"}, {"start": 132.473, "title": "Sketch a route you know."}, {"start": 193.866, "title": "Use the map to make a better check."}, {"start": 229.533, "title": "Can you explain the gap?"}, {"start": 268.94, "title": "Compare like with like."}]

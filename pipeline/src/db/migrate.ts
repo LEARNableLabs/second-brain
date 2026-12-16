@@ -4,26 +4,34 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const migrationDir = path.join(__dirname, 'migrations');
+
+function listMigrations() {
+  return fs.readdirSync(migrationDir)
+    .filter(f => f.endsWith('.sql'))
+    .sort()
+    .map(file => ({ file, version: parseInt(file.split('_')[0], 10) }));
+}
+
+export function getLatestSchemaVersion(): number {
+  return listMigrations().at(-1)?.version ?? 0;
+}
 
 export function migrate(db: Database.Database): { applied: number; current: number } {
-  const currentVersion = db.pragma('user_version', { simple: true }) as number;
-  const migrationDir = path.join(__dirname, 'migrations');
-  const files = fs.readdirSync(migrationDir)
-    .filter(f => f.endsWith('.sql'))
-    .sort();
+  const currentVersion = getSchemaVersion(db);
+  const migrations = listMigrations();
+  if (!migrations.some(migration => migration.version > currentVersion)) return { applied: 0, current: currentVersion };
 
-  let applied = 0;
-  for (const file of files) {
-    const version = parseInt(file.split('_')[0], 10);
-    if (version > currentVersion) {
-      const sql = fs.readFileSync(path.join(migrationDir, file), 'utf-8');
-      db.exec(sql);
+  return db.transaction(() => {
+    const latest = getSchemaVersion(db);
+    let applied = 0;
+    for (const { file, version } of migrations) {
+      if (version <= latest) continue;
+      db.exec(fs.readFileSync(path.join(migrationDir, file), 'utf-8'));
       applied++;
     }
-  }
-
-  const newVersion = db.pragma('user_version', { simple: true }) as number;
-  return { applied, current: newVersion };
+    return { applied, current: getSchemaVersion(db) };
+  }).immediate();
 }
 
 export function getSchemaVersion(db: Database.Database): number {

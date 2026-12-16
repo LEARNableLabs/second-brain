@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Desktop companion · Second Brain</title>
+  <link rel="stylesheet" href="../replay/styles.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>Second Brain</h1>
+      <a href="replay.html">Open Daily Replay</a>
+    </header>
+    <div class="hero">
+      <h2>Desktop companion</h2>
+      <p>Connect the optional companion to generate videos from the pages you save. The companion runs on this computer.</p>
+    </div>
+    <section id="desktop-install" class="browser-backup" hidden>
+      <h2>Install or reconnect</h2>
+      <p>Extract the companion archive for this computer from the same Second Brain release. Open a terminal in the extracted <code>second-brain-companion</code> folder.</p>
+      <label for="setup-browser">Browser running this extension</label>
+      <select id="setup-browser">
+        <option value="">Choose a browser</option>
+        <option value="chrome">Google Chrome</option>
+        <option value="edge">Microsoft Edge (Stable)</option>
+        <option value="chromium">Chromium</option>
+        <option value="chrome-for-testing">Chrome for Testing</option>
+        <option value="comet" id="setup-comet" hidden disabled>Comet on Mac</option>
+      </select>
+      <div id="command-panel" hidden>
+        <label for="install-command">Run this command in the terminal</label>
+        <textarea id="install-command" readonly rows="2" spellcheck="false"></textarea>
+        <button type="button" id="copy-command">Copy install command</button>
+        <p id="copy-status" role="status"></p>
+      </div>
+    </section>
+    <p id="unsupported-platform" hidden>Companion packages are available for macOS and Linux. You can save pages, open the sample, and review your sources in this browser.</p>
+    <section class="browser-backup">
+      <h2>Connection</h2>
+      <p id="connection-status" role="status"></p>
+      <button type="button" id="check-connection">Check connection</button>
+    </section>
+    <section id="video-tools" class="browser-backup" hidden>
+      <h2>Video tools</h2>
+      <p>Check whether this computer can make browser videos and phone exports.</p>
+      <button type="button" id="check-video-tools">Check video tools</button>
+      <p id="video-tools-status" role="status"></p>
+      <dl id="video-tools-results" hidden>
+        <dt>Browser video (WebM)</dt>
+        <dd id="webm-status"></dd>
+        <dt>Phone replay (MP4)</dt>
+        <dd id="mp4-status"></dd>
+      </dl>
+    </section>
+    <section id="lesson-model" class="browser-backup" hidden>
+      <h2>Local lesson model</h2>
+      <p>Check whether the companion can find your configured Ollama model for deep dives. The check uses no browsing data.</p>
+      <button type="button" id="check-lesson-model">Check local model</button>
+      <p id="lesson-model-status" role="status"></p>
+      <button type="button" id="list-lesson-models">Find installed models</button>
+      <div id="local-model-picker" hidden>
+        <label for="local-model">Model for new automatic and saved-passage lessons</label>
+        <select id="local-model"></select>
+        <button type="button" id="save-local-model" disabled>Save local model</button>
+      </div>
+      <button type="button" id="reset-local-model">Use desktop configuration</button>
+      <p id="model-choice-status" role="status"></p>
+    </section>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>

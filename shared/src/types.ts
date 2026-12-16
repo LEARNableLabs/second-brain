@@ -1,11 +1,18 @@
 import { z } from 'zod';
 
+export const SAVED_PASSAGE_LIMIT = 1500;
+export const SavedPassageSchema = z.object({
+  text: z.string().trim().min(1).max(SAVED_PASSAGE_LIMIT),
+  savedAt: z.number().int().nonnegative(),
+});
+
 export const CaptureEntrySchema = z.object({
   url: z.string().url(),
   title: z.string(),
   domain: z.string(),
   timestamp: z.number(),
   source: z.enum(['live', 'backfill', 'manual']),
+  passage: SavedPassageSchema.optional(),
 });
 export type CaptureEntry = z.infer<typeof CaptureEntrySchema>;
 

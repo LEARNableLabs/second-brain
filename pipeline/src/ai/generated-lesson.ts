@@ -1,0 +1,194 @@
+import { ReplayLessonSchema } from '@second-brain/shared/schemas';
+import { z } from 'zod';
+
+export const GeneratedLessonSchema = ReplayLessonSchema.omit({ sourceUrl: true, idea: true, example: true, exercise: true, question: true, answer: true })
+  .extend({
+    why: z.string().trim(),
+    evidenceStart: z.number().int().positive(),
+    evidenceEnd: z.number().int().positive(),
+    exampleGoal: z.string().trim().min(1).max(160),
+    exampleStep: z.number().int().positive(),
+    exerciseSituation: z.string().trim().min(1).max(280),
+    recallSituation: z.string().trim().min(1).max(280),
+  });
+
+export const lessonInstructions = `Teach one practical rule or distinction from the source. Start by selecting the evidence. Return null if the selected sentences cannot support a specific lesson and a worked example. A schedule, directory, or record that only lists facts may be useful to look up. Return null if it provides no rule or distinction to apply in a new situation.
+- evidenceStart and evidenceEnd: Give the first and last sentence numbers for the rule and its necessary conditions. Keep a warning together with the recommended action that addresses it. For a procedure, include the setup, timing, and any later sentence that restricts when to apply it. Use the same number twice if one sentence is enough. Keep the consecutive excerpt within 420 characters. The app teaches and reviews these sentences verbatim.
+- topic: Give one short, specific question or insight.
+- why: Copy one complete sentence from the source that explains why the choice matters. Use an empty string if the source gives no explanation.
+- exampleGoal: Give a concrete hypothetical goal that fits after "Imagine you want to". Use one short verb phrase. Describe the goal before any action is taken or result is known. Keep the decision, conditions, and items being compared consistent with the selected sentences. Use only numerical values from the selected sentences.
+- exampleStep: Within the selected range, choose the sentence that directly helps achieve this goal. If the passage names a trade-off, choose the action or effect that addresses the goal. Keep its qualifications within the evidence range. The app quotes the guidance and its context in the worked example.
+- exerciseSituation: Put the same decision in a new setting. Change the thing being compared, the setting, or a constraint that matters. Give the setup in one sentence and leave the choice open. The app adds the question.
+- recallSituation: Give a one-sentence setup that differs from both the example and practice. Change the setting, object, or constraint again. It must test the same source guidance. Leave the choice open and use only numerical values found in the selected sentences.`;
+
+const sentenceSegmenter = new Intl.Segmenter('en', { granularity: 'sentence' });
+
+function sourceSentences(source: string) {
+  return Array.from(sentenceSegmenter.segment(source), ({ segment, index }) => ({
+    text: segment.trim(),
+    start: index + segment.length - segment.trimStart().length,
+    end: index + segment.trimEnd().length,
+  })).filter(sentence => sentence.text.length > 0);
+}
+
+export function numberedSentences(source: string): string[] {
+  return sourceSentences(source).map(({ text }, index) => `${index + 1}. ${text.replace(/\s+/gu, ' ')}`);
+}
+
+function words(text: string): string[] {
+  return text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function phrases(tokens: string[]): Set<string> {
+  return new Set(tokens.slice(3).map((_, index) => tokens.slice(index, index + 4).join(' ')));
+}
+
+function repeats(first: string, second: string): boolean {
+  const left = words(first);
+  const right = words(second);
+  if (left.join(' ') === right.join(' ')) return true;
+  const a = phrases(left);
+  const b = phrases(right);
+  const shorter = Math.min(a.size, b.size);
+  const shared = [...a].filter(phrase => b.has(phrase)).length;
+  // A long situation can reword the setup while still repeating several clauses of the solution.
+  return (shared >= 2 && shared / shorter >= 0.7) || (shared >= 6 && shared / shorter >= 0.35);
+}
+
+const scenarioFraming = /^(?:now\s+)?(?:(?:imagine|suppose)\s+)?(?:you\s+(?:(?:want|need|plan)\s+to\s+)?)?/iu;
+const scenarioConnectors = new Set([
+  'a', 'an', 'and', 'at', 'by', 'different', 'for', 'from', 'in', 'of', 'on', 'or', 'the', 'to', 'two', 'where', 'with',
+]);
+
+function sameScenario(first: string, second: string): boolean {
+  if (!first || !second) return false;
+  const left = words(first.replace(scenarioFraming, ''));
+  const right = words(second.replace(scenarioFraming, ''));
+  if (repeats(left.join(' '), right.join(' '))) return true;
+  const a = new Set(left.filter(word => !scenarioConnectors.has(word)));
+  const b = new Set(right.filter(word => !scenarioConnectors.has(word)));
+  const shared = [...a].filter(word => b.has(word)).length;
+  // Allow the decision vocabulary to carry over when the new setup also introduces its own details.
+  return shared >= 4 && shared / Math.min(a.size, b.size) >= 0.8 && shared / Math.max(a.size, b.size) >= 2 / 3;
+}
+
+const writtenNumbers = /\p{Nd}+(?:[.,/]\p{Nd}+)*/gu;
+
+function situationSetup(situation: string, sourceNumbers: Set<string>): string {
+  const sentences = sourceSentences(situation);
+  while (sentences.at(-1)?.text.match(/[?？][”’"']?$/u)) sentences.pop();
+  const last = sentences.at(-1);
+  if (!last || !/[.!。！]$/u.test(last.text)) return '';
+  const setup = situation.slice(0, last.end).replace(/\s+/gu, ' ').trim();
+  if (/[?？]/u.test(setup) || setup.match(writtenNumbers)?.some(number => !sourceNumbers.has(number))) return '';
+  return setup;
+}
+
+function isRestriction(sentence: string): boolean {
+  return /^only\b.+\b(?:if|when|after|where|unless)\b/isu.test(sentence);
+}
+
+function needsPreviousSentence(sentence: string, previous = ''): boolean {
+  return /^(?:it|they|this|that|these|those|both|also|then|however|but|instead|otherwise|on the other hand)\b/iu.test(sentence)
+    || /^\p{L}+\s+(?:it|them|that|those|this|these|both)\b/iu.test(sentence)
+    || isRestriction(sentence)
+    || (/^to compare\b/iu.test(previous) && /^\p{L}+\s+(?:the same|matching|equal)\b/iu.test(sentence))
+    || (/^(?:changing|varying)\b.+\bconditions\b/isu.test(sentence) && /\bboth\b/iu.test(previous))
+    || (/^if\b/iu.test(sentence) && isRestriction(previous));
+}
+
+function followsWarning(sentence: string, previous: string): boolean {
+  if (!/^if\b/iu.test(previous)) return false;
+  // Link a goal-led instruction to a conditional warning about the same object.
+  const object = /^to\s+[^,]+,\s+\p{L}+\s+the\s+(\p{L}+)/iu.exec(sentence)?.[1];
+  return object !== undefined && words(previous).includes(object.toLowerCase());
+}
+
+const comparisonDirective = /^(?:to |if you (?:plan|want|need) to )(compare [^,?!]{1,150}),\s+(?:use|match|measure|keep|record|hold|take|apply)\s+/iu;
+const calculationDirective = /^to (calculate [^,?!]{1,150}),\s+(?:divide|multiply|add|subtract)\s+/iu;
+
+function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
+  const linked = (index: number) => {
+    const { text: previous, end } = sentences[index - 1];
+    const { text: sentence, start } = sentences[index];
+    return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
+      || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
+        && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(source.slice(end, start)))
+      || (calculationDirective.test(previous) && /^(?:for example\b|example:)/iu.test(sentence));
+  };
+  while (first > 0 && linked(first)) first--;
+  while (last + 1 < sentences.length && linked(last + 1)) last++;
+  return { start: sentences[first].start, end: sentences[last].end };
+}
+
+export function checkGeneratedLesson(source: string, generated: z.infer<typeof GeneratedLessonSchema>) {
+  const { topic, why, evidenceStart, evidenceEnd, exerciseSituation, recallSituation, exampleGoal, exampleStep } = generated;
+  if (!topic.trim()) return;
+  const sentences = sourceSentences(source);
+  if (evidenceEnd < evidenceStart || evidenceEnd > sentences.length) return;
+  const { start, end } = linkedRange(source, sentences, evidenceStart - 1, evidenceEnd - 1);
+  const quote = source.slice(start, end).replace(/\s+/gu, ' ');
+  if (quote.length < 12 || quote.length > 420) return;
+  const rationale = why.trim().replace(/\s+/gu, ' ');
+  const sourceRationale = rationale.length <= 420
+    && sentences.some(sentence => sentence.text.replace(/\s+/gu, ' ') === rationale);
+  const sourceNumbers = new Set(quote.match(writtenNumbers) ?? []);
+  const goal = exampleGoal.trim()
+    .replace(/^(?:(?:imagine\s+)?you\s+want\s+to\s+|to\s+)+/iu, '')
+    .replace(/\.$/u, '');
+  const usableGoal = /\p{L}/u.test(goal) && !/[?!？！]/u.test(goal) && sourceSentences(goal).length === 1
+    && !goal.match(writtenNumbers)?.some(number => !sourceNumbers.has(number));
+  const candidate = sentences[exampleStep - 1];
+  const stepRange = usableGoal && candidate && candidate.start >= start && candidate.end <= end
+    ? linkedRange(source, sentences, exampleStep - 1, exampleStep - 1)
+    : undefined;
+  const step = stepRange && source.slice(stepRange.start, stepRange.end).replace(/\s+/gu, ' ');
+  const exampleSetup = step && (/^imagine\s/iu.test(goal)
+    ? `I${goal.slice(1)}.`
+    : `Imagine you want to ${goal.replace(/^[A-Z](?=[a-z])/u, first => first.toLowerCase())}.`);
+  const example = exampleSetup && `${exampleSetup} Here is the guidance to apply. “${step}”`;
+  if (!example && !(sourceRationale && rationale !== quote)) return;
+
+  // Small models sometimes return a question or reuse the worked example. Keep the source-backed lesson
+  // and give the reader a transfer task when an invented situation would repeat or give away the answer.
+  const practiceSetup = situationSetup(exerciseSituation, sourceNumbers);
+  const recallSetup = situationSetup(recallSituation, sourceNumbers);
+  const practice = practiceSetup && !sameScenario(goal, practiceSetup) && !repeats(quote, practiceSetup);
+  const recall = recallSetup && !sameScenario(goal, recallSetup)
+    && !(practice && sameScenario(practiceSetup, recallSetup)) && !repeats(quote, recallSetup);
+  const canReuseSetup = exampleSetup && !repeats(quote, goal);
+  const sourceQuote = `“${quote}”`;
+  const exercise = practice ? `${practiceSetup} How would you apply the idea here? Explain your choice.`
+    : canReuseSetup ? `${exampleSetup} Change one detail in that setup. Would the same guidance still apply? Explain your choice.`
+    : 'Think of a decision from your own day where this idea could help. What would you do, and what would you check first?';
+  const question = recall ? `${recallSetup} What guidance from the source would you use here?`
+    : 'From memory, explain the source’s main guidance. What limit, condition, or reason helps you decide when to use it?';
+
+  return {
+    lesson: {
+      topic, why: sourceRationale ? `“${rationale}”` : 'As you read the excerpt, look for when the guidance applies.',
+      idea: sourceQuote,
+      ...(example ? { example } : {}),
+      exercise, question,
+      answer: sourceQuote,
+    },
+    evidence: { start, end },
+  };
+}
+
+export function reviewExplicitProcedure(source: string) {
+  if (!/\bto\s+(?:compare|calculate)\b/iu.test(source)) return;
+  const sentences = sourceSentences(source);
+  for (const [index, { text }] of sentences.entries()) {
+    const instruction = text.replace(/\s+/gu, ' ');
+    const goal = (comparisonDirective.exec(instruction) ?? calculationDirective.exec(instruction))?.[1];
+    if (!goal) continue;
+    const step = index + 1;
+    const checked = checkGeneratedLesson(source, {
+      topic: goal[0].toUpperCase() + goal.slice(1), why: '',
+      evidenceStart: step, evidenceEnd: step, exampleGoal: goal, exampleStep: step,
+      exerciseSituation: '', recallSituation: '',
+    });
+    if (checked?.lesson.example) return checked;
+  }
+}

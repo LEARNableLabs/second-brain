@@ -1,0 +1,71 @@
+{
+  "format": "second-brain-replay",
+  "version": 1,
+  "date": "2026-09-22",
+  "captures": [
+    {
+      "title": "Europa Clipper",
+      "domain": "science.nasa.gov",
+      "url": "https://science.nasa.gov/mission/europa-clipper/",
+      "source": "live"
+    },
+    {
+      "title": "Streams API concepts",
+      "domain": "developer.mozilla.org",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/API/Streams_API/Concepts",
+      "source": "live"
+    },
+    {
+      "title": "What Are Heat Islands?",
+      "domain": "epa.gov",
+      "url": "https://www.epa.gov/heatislands/what-are-heat-islands",
+      "source": "manual"
+    },
+    {
+      "title": "Human Terrain",
+      "domain": "pudding.cool",
+      "url": "https://pudding.cool/2018/10/city_3d/",
+      "source": "live"
+    },
+    {
+      "title": "Landsat Collection 2 Surface Temperature",
+      "domain": "usgs.gov",
+      "url": "https://www.usgs.gov/landsat-missions/landsat-collection-2-surface-temperature",
+      "source": "live"
+    },
+    {
+      "title": "Mechanical Watch",
+      "domain": "ciechanow.ski",
+      "url": "https://ciechanow.ski/mechanical-watch/",
+      "source": "manual"
+    },
+    {
+      "title": "Sketching a shade map for my walk home",
+      "domain": "claude-code",
+      "url": "claude-code://conversation/shade-map",
+      "source": "manual"
+    },
+    {
+      "title": "Using Trees and Vegetation to Reduce Heat Islands",
+      "domain": "epa.gov",
+      "url": "https://www.epa.gov/heatislands/using-trees-and-vegetation-reduce-heat-islands",
+      "source": "live"
+    },
+    {
+      "title": "Van Gogh’s Wheat Field with Cypresses",
+      "domain": "metmuseum.org",
+      "url": "https://www.metmuseum.org/art/collection/search/436535",
+      "source": "live"
+    }
+  ],
+  "lesson": {
+    "topic": "What a heat map can’t tell you",
+    "sourceUrl": "https://www.epa.gov/heatislands/what-are-heat-islands",
+    "why": "Your shade-map sketch and the Landsat page point to the same question: does the hottest ground tell you where the hottest air is?",
+    "idea": "Landsat can estimate the temperature of a surface, like a roof or a sidewalk. That measurement is different from the temperature of the air around a walker. A sunny parking lot can have hotter pavement than a shaded path, even when the air temperatures are closer together.",
+    "example": "Imagine the parking lot’s surface reads 45°C and the park’s reads 30°C. That’s a 15°C surface difference. To compare the air, take readings at both places at the same time and height, with the sensors shielded from direct sun.",
+    "exercise": "Sketch two routes to somewhere you walk. Mark a sunny stretch and a shaded one, then label what a satellite could measure and what you’d need to check at street level.",
+    "question": "A satellite map shows a parking lot 15°C warmer than a nearby park. Can you conclude the air in the lot is 15°C warmer too?",
+    "answer": "No. The map compares surfaces. To find the difference in air temperature, you’d need comparable air measurements at both locations, taken at the same time and height."
+  }
+}

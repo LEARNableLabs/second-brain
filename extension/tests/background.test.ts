@@ -14,11 +14,6 @@ const mockBlocklist = {
   }),
 };
 
-const mockHistoryBackfill = {
-  detectGap: vi.fn(async () => null as number | null),
-  backfillHistory: vi.fn(async (_start?: number) => 0),
-};
-
 const mockStorage: Record<string, any> = {};
 const mockStorageAPI = {
   get: vi.fn(async (keys?: string | string[]) => {
@@ -50,6 +45,8 @@ const mockStorageAPI = {
     addListener: vi.fn(),
   },
 };
+(globalThis as any).chrome.contextMenus = { create: vi.fn() };
+(globalThis as any).chrome.permissions = { remove: vi.fn(async () => true) };
 (globalThis as any).chrome.runtime = {
   ...((globalThis as any).chrome.runtime || {}),
   onInstalled: {
@@ -64,14 +61,11 @@ const mockStorageAPI = {
 // Mock modules
 vi.mock('../components/dwell-tracker', () => mockDwellTracker);
 vi.mock('../components/blocklist', () => mockBlocklist);
-vi.mock('../components/history-backfill', () => mockHistoryBackfill);
 
 // Import the handlers (they should be exported from background.ts)
 let handlePageLoad: (details: WebNavigation.OnCompletedDetailsType) => Promise<void>;
 let handleTabActivated: (activeInfo: Tabs.OnActivatedActiveInfoType) => Promise<void>;
 let handleTabRemoved: (tabId: number, removeInfo: Tabs.OnRemovedRemoveInfoType) => Promise<void>;
-let handleInstall: (details: Runtime.OnInstalledDetailsType) => Promise<void>;
-let handleStartup: () => Promise<void>;
 
 describe('background service worker', () => {
   beforeEach(() => {
@@ -273,6 +267,19 @@ describe('background service worker', () => {
   });
 
   describe('handleInstall', () => {
+    it('releases inherited capture permissions on update while preserving an explicit opt-in', async () => {
+      const { handleInstall } = await import('../entrypoints/background');
+      const details = { reason: 'update', previousVersion: '0.9.0' } as Runtime.OnInstalledDetailsType;
+      await handleInstall(details);
+      expect(chrome.permissions.remove).toHaveBeenCalledWith({ permissions: ['tabs', 'webNavigation'] });
+
+      vi.mocked(chrome.permissions.remove).mockClear();
+      mockStorage.automaticCapture = true;
+      await handleInstall(details);
+      expect(chrome.permissions.remove).not.toHaveBeenCalled();
+      expect(mockStorage.automaticCapture).toBe(true);
+    });
+
     it('initializes default blocklist in storage on install', async () => {
       const details = {
         reason: 'install',
@@ -314,91 +321,17 @@ describe('background service worker', () => {
     });
   });
 
-  describe('handleStartup', () => {
-    it('resets isPaused to false (D-02)', async () => {
-      mockStorage.isPaused = true;
+  it('uses the actual page-load handler to require an explicit opt-in', async () => {
+    const { handlePageLoad: capturePageLoad } = await import('../entrypoints/background');
+    const details = { tabId: 12, frameId: 0, url: 'https://example.com/page' } as WebNavigation.OnCompletedDetailsType;
+    vi.mocked(chrome.tabs.query).mockResolvedValue([{ id: 12 }] as any);
+    vi.mocked(chrome.tabs.get).mockResolvedValue({ title: 'Example' } as any);
 
-      // Simulate handleStartup
-      await mockStorageAPI.set({ isPaused: false });
+    await capturePageLoad(details);
+    expect(mockDwellTracker.startTracking).not.toHaveBeenCalled();
 
-      expect(mockStorage.isPaused).toBe(false);
-    });
-
-    it('calls detectGap on startup', async () => {
-      mockHistoryBackfill.detectGap.mockResolvedValue(null);
-
-      // Simulate handleStartup
-      await mockStorageAPI.set({ isPaused: false });
-      await mockHistoryBackfill.detectGap();
-
-      expect(mockHistoryBackfill.detectGap).toHaveBeenCalled();
-    });
-
-    it('calls backfillHistory when gap is detected', async () => {
-      const gapTimestamp = Date.now() - (60 * 60 * 1000); // 1 hour ago
-      mockHistoryBackfill.detectGap.mockResolvedValue(gapTimestamp);
-      mockHistoryBackfill.backfillHistory.mockResolvedValue(5);
-
-      // Simulate handleStartup
-      await mockStorageAPI.set({ isPaused: false });
-      const gapStart = await mockHistoryBackfill.detectGap();
-      if (gapStart !== null) {
-        await mockHistoryBackfill.backfillHistory(gapStart);
-      }
-
-      expect(mockHistoryBackfill.backfillHistory).toHaveBeenCalledWith(gapTimestamp);
-    });
-
-    it('does NOT call backfillHistory when no gap is detected', async () => {
-      mockHistoryBackfill.detectGap.mockResolvedValue(null);
-
-      // Simulate handleStartup
-      await mockStorageAPI.set({ isPaused: false });
-      const gapStart = await mockHistoryBackfill.detectGap();
-      if (gapStart !== null) {
-        await mockHistoryBackfill.backfillHistory(gapStart);
-      }
-
-      expect(mockHistoryBackfill.backfillHistory).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('handleInstall on update', () => {
-    it('calls detectGap when extension is updated', async () => {
-      const details = {
-        reason: 'update',
-        temporary: false,
-      } as Runtime.OnInstalledDetailsType;
-
-      mockHistoryBackfill.detectGap.mockResolvedValue(null);
-
-      // Simulate handleInstall with reason='update'
-      if (details.reason === 'update') {
-        await mockHistoryBackfill.detectGap();
-      }
-
-      expect(mockHistoryBackfill.detectGap).toHaveBeenCalled();
-    });
-
-    it('calls backfillHistory when gap is detected on update', async () => {
-      const details = {
-        reason: 'update',
-        temporary: false,
-      } as Runtime.OnInstalledDetailsType;
-
-      const gapTimestamp = Date.now() - (30 * 60 * 1000); // 30 minutes ago
-      mockHistoryBackfill.detectGap.mockResolvedValue(gapTimestamp);
-      mockHistoryBackfill.backfillHistory.mockResolvedValue(3);
-
-      // Simulate handleInstall with reason='update'
-      if (details.reason === 'update') {
-        const gapStart = await mockHistoryBackfill.detectGap();
-        if (gapStart !== null) {
-          await mockHistoryBackfill.backfillHistory(gapStart);
-        }
-      }
-
-      expect(mockHistoryBackfill.backfillHistory).toHaveBeenCalledWith(gapTimestamp);
-    });
+    mockStorage.automaticCapture = true;
+    await capturePageLoad(details);
+    expect(mockDwellTracker.startTracking).toHaveBeenCalledWith(12, details.url, 'Example');
   });
 });

@@ -1,5 +1,5 @@
 import browser from 'webextension-polyfill';
-import { BlocklistConfig, BlocklistConfigSchema } from './types';
+import { BlocklistConfigSchema, type BlocklistConfig } from './types';
 
 /**
  * Check if a hostname matches the blocklist

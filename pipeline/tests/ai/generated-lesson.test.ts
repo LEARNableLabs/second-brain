@@ -1,0 +1,300 @@
+import { expect, it } from 'vitest';
+import { formatScheduledCuration } from '../../src/ai/curate.js';
+import { checkGeneratedLesson, numberedSentences, reviewExplicitProcedure } from '../../src/ai/generated-lesson.js';
+
+const sources = [
+  { url: 'https://example.org/air', text: 'Use matching shielded thermometers to compare air temperatures.' },
+  { url: 'https://example.org/paving', text: 'Pavement surface temperatures can exceed air temperatures.' },
+];
+
+it('keeps a source’s arithmetic and numerical example in its worked lesson', () => {
+  const procedure = 'To calculate drainage, divide the drop by the elapsed time.';
+  const example = 'For example, divide 6 inches by 3 hours to get 2 inches per hour.';
+  const result = reviewExplicitProcedure(`The garden is open on weekends.\n${procedure}\n${example}\nSee the route map for opening times.`);
+  expect(result?.lesson).toMatchObject({ topic: 'Calculate drainage', answer: `“${procedure} ${example}”` });
+  expect(result?.lesson.example).toContain(example);
+  expect(result?.lesson.example).not.toContain('opening times');
+});
+
+it('keeps the scope of an explicit conditional comparison in its worked lesson', () => {
+  const scope = 'For bulbs that bloom in spring, collect the records after the last flower fades.';
+  const instruction = 'If you plan to compare bloom times across beds, record the first date each bed flowered.';
+  const text = `Garden notes.\n${scope} ${instruction}\nThe greenhouse closes at four.`;
+  const reviewed = reviewExplicitProcedure(text);
+  expect(reviewed?.lesson).toMatchObject({ topic: 'Compare bloom times across beds', answer: `“${scope} ${instruction}”` });
+  expect(reviewed?.lesson.example).toContain(`“${scope} ${instruction}”`);
+  expect(text.slice(reviewed?.evidence.start, reviewed?.evidence.end)).toBe(`${scope} ${instruction}`);
+  expect(reviewExplicitProcedure(`${scope}\n${instruction}`)?.lesson.answer).toBe(`“${instruction}”`);
+  expect(reviewExplicitProcedure('If you plan to compare bloom times, the display lists dates from three gardens.')).toBeUndefined();
+});
+
+const lesson = {
+  topic: 'Compare air temperatures', why: 'A warm sensor can mislead you.',
+  idea: 'Shield both instruments so direct radiation does not skew the comparison.',
+  evidenceStart: 1, evidenceEnd: 1,
+  exampleGoal: 'compare under a tree and in the open using a shielded thermometer at each site',
+  exampleStep: 1,
+  exerciseSituation: 'A teacher plans to compare air temperatures at two school playgrounds.',
+  recallSituation: 'Two apartments get different sunlight and a renter wants to compare the air on their balconies.',
+};
+
+it('keeps the supported lesson with distinct practice situations', () => {
+  expect(checkGeneratedLesson(sources[0].text, lesson)?.lesson.exercise).toContain(lesson.exerciseSituation);
+  const response = JSON.stringify({ summary: ['Air and surfaces answer different questions.'],
+    lesson: { ...lesson, sourceNumber: 1, answer: 'The paved road will be warmer.' }, topicClusters: [] });
+  const note = formatScheduledCuration(response, sources);
+  expect(note).toContain('- Source: ' + sources[0].url);
+  expect(note).toContain(`- Answer: “${sources[0].text}”`);
+  expect(note).not.toContain('The paved road will be warmer.');
+});
+
+it.each([
+  { sourceNumber: 3 },
+  { evidenceStart: 2 },
+  { evidenceEnd: 2 },
+])('keeps the overview when the model chooses an invalid extent (%o)', changes => {
+  const response = JSON.stringify({ summary: ['A day spent learning about shade.'],
+    lesson: { ...lesson, sourceNumber: 1, ...changes }, topicClusters: [] });
+  const note = formatScheduledCuration(response, sources);
+  expect(note).toContain('A day spent learning about shade.');
+  expect(note).not.toContain('### Deep Dive');
+});
+
+it('asks the learner to vary the setup when practice repeats the one-step example', () => {
+  const exerciseSituation = 'Now compare under a tree and in the open using a shielded thermometer at each site.';
+  const exercise = checkGeneratedLesson(sources[0].text, { ...lesson, exerciseSituation })?.lesson.exercise;
+  expect(exercise).toContain('Imagine you want to compare under a tree and in the open');
+  expect(exercise).toContain('Change one detail in that setup.');
+});
+
+it('drops a practice situation that restates several clauses of the worked solution', () => {
+  const source = 'To compare air temperature under a tree and in an open courtyard, use matching shielded thermometers. Place both sensors at the same height and read them at the same time.';
+  const result = checkGeneratedLesson(source, {
+    ...lesson,
+    evidenceEnd: 2,
+    exampleGoal: 'judge a temperature difference near a school entrance',
+    exerciseSituation: 'Use matching shielded thermometers. Place both sensors at the same height and read them at the same time.',
+  });
+  expect(result?.lesson.exercise).toContain('Change one detail in that setup.');
+  expect(result?.lesson.exercise).not.toContain('same height');
+  expect(result?.lesson.answer).toBe(`“${source}”`);
+});
+
+it('keeps distinct setups when the model appends questions to them', () => {
+  const checked = checkGeneratedLesson(sources[0].text, {
+    ...lesson,
+    exerciseSituation: `${lesson.exerciseSituation} How much warmer will one playground be?`,
+    recallSituation: `${lesson.recallSituation} What temperature difference will they see?`,
+  });
+  expect(checked?.lesson.exercise).toBe(`${lesson.exerciseSituation} How would you apply the idea here? Explain your choice.`);
+  expect(checked?.lesson.question).toBe(`${lesson.recallSituation} What guidance from the source would you use here?`);
+});
+
+it('drops unsupported measurements from both prompts and keeps the worked setup', () => {
+  const checked = checkGeneratedLesson(sources[0].text, {
+    ...lesson,
+    exerciseSituation: 'One school playground is 5 degrees warmer than another.',
+    recallSituation: 'Two apartment balconies differ by 10 degrees.',
+  });
+  expect(checked?.lesson.exercise).toContain('Change one detail in that setup.');
+  expect(checked?.lesson.question).toContain('From memory, explain the source’s main guidance');
+  expect(checked?.lesson.question).not.toContain('Imagine you want to compare under a tree');
+  expect(checked?.lesson.exercise).not.toContain('degrees');
+  expect(checked?.lesson.question).not.toContain('degrees');
+});
+
+it.each([
+  ['compare the survey scores of two different groups', 'Imagine you want to compare the survey scores of two groups of students.'],
+  ['compare the heights of two bars with a starting axis at 45 and at zero',
+    'Imagine you want to compare the heights of two bars in a chart where the vertical axis starts at 45 and at zero.'],
+])('substitutes a transfer task when the practice rephrases the worked example (%s)', (exampleGoal, exerciseSituation) => {
+  const source = 'Two bars show a survey score of 48 and 52. If the vertical axis starts at 45, the taller bar can look much larger even though the scores are close. To compare bar lengths, start the axis at zero.';
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, evidenceEnd: 3, exampleStep: 2, exampleGoal, exerciseSituation,
+    recallSituation: `Suppose you want to ${exampleGoal}.`,
+  });
+  expect(checked?.lesson.exercise).toContain('Change one detail in that setup.');
+  expect(checked?.lesson.question).toMatch(/^From memory/);
+  expect(checked?.lesson.answer).toBe(`“${source}”`);
+});
+
+it('keeps a different practice setting and asks for unaided recall when the same setup comes back', () => {
+  const source = 'Use matching instruments to compare readings taken in two places.';
+  const exerciseSituation = 'A gardener plans to compare the air in a greenhouse and on the patio.';
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, exampleGoal: 'compare the air at two bus stops', exerciseSituation,
+    recallSituation: 'A gardener wants to compare the air on the patio and in the greenhouse.',
+  });
+  expect(checked?.lesson.exercise).toContain(exerciseSituation);
+  expect(checked?.lesson.question).toMatch(/^From memory/);
+});
+
+it('quotes the chosen step without publishing an invented outcome supplied in an old example field', () => {
+  const source = 'Apply the same number of coats to both paint samples. Let the samples dry completely. View them under the intended lighting.';
+  const response = JSON.stringify({ summary: ['Compare paint samples.'], lesson: {
+    ...lesson, sourceNumber: 1, evidenceEnd: 3, exampleStep: 3, exampleGoal: 'choose two paint colors for a wall mural',
+    example: 'This suggests that the difference is due to the lighting conditions.',
+  }, topicClusters: [] });
+  const note = formatScheduledCuration(response, [{ url: sources[0].url, text: source }]);
+  expect(note).toContain('- Example: Imagine you want to choose two paint colors for a wall mural. Here is the guidance to apply. “Let the samples dry completely. View them under the intended lighting.”');
+  expect(note).not.toContain('the difference is due to the lighting');
+  expect(note).toContain(`- Answer: “${source}”`);
+});
+
+it.each([1, 2, 3, 4])('keeps the paint procedure together when sentence %i is selected on its own', step => {
+  const procedure = 'To compare two paint colors fairly, paint equal-sized samples on the same material using the same number of coats. Let both samples dry completely. Then view both samples side by side under the lighting in which they will be used. Changing several conditions at once makes it harder to tell whether the color or the conditions caused a difference.';
+  const source = `A color chart helps you browse options. ${procedure} Some shops offer sample pots.`;
+  const sentence = step + 1;
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, evidenceStart: sentence, evidenceEnd: sentence, exampleStep: sentence,
+    exampleGoal: 'choose a color for a wall mural',
+  });
+  expect(checked?.lesson.example).toContain(`“${procedure}”`);
+  expect(checked?.lesson.answer).toBe(`“${procedure}”`);
+  expect(source.slice(checked?.evidence.start, checked?.evidence.end)).toBe(procedure);
+});
+
+it('keeps cited numbers in the goal and falls back when the goal adds numerical settings', () => {
+  const source = 'At 1/1000 of a second a shorter exposure can make a moving subject look sharper. A longer exposure can preserve motion as a streak.';
+  const exampleGoal = 'photograph running water at 1/1000 of a second';
+  expect(checkGeneratedLesson(source, { ...lesson, exampleGoal })?.lesson.example).toContain(exampleGoal);
+  const checked = checkGeneratedLesson(source, { ...lesson, exampleGoal: exampleGoal.replace('1/1000', '1/10') });
+  expect(checked).toBeUndefined();
+});
+
+it('keeps the lesson without an example when a distinct explanation quotes the source', () => {
+  const why = 'Extra coats can change how the finished color looks.';
+  const source = `Apply the same number of coats to both samples. ${why}`;
+  const checked = checkGeneratedLesson(source, { ...lesson, exampleStep: 2, why });
+  expect(checked?.lesson.idea).toBe('“Apply the same number of coats to both samples.”');
+  expect(checked?.lesson.example).toBeUndefined();
+  expect(checked?.lesson.why).toBe(`“${why}”`);
+});
+
+const motion = 'A shorter shutter time records less subject movement during the exposure, so it can make a moving subject look sharper.';
+const brightness = 'It also lets less light reach the sensor, so the image may be darker if the other settings stay the same.';
+const photography = `${motion}\n  ${brightness} A longer exposure can preserve motion as a streak.`;
+
+it.each([1, 2])('shows the photographic action and its linked trade-off when step %i is selected', exampleStep => {
+  const checked = checkGeneratedLesson(photography, {
+    ...lesson, evidenceEnd: 3, exampleStep, exampleGoal: 'capture detail in a moving car',
+  });
+  expect(checked?.lesson.example).toBe(`Imagine you want to capture detail in a moving car. Here is the guidance to apply. “${motion} ${brightness}”`);
+  expect(checked?.lesson.answer).toContain('A longer exposure');
+});
+
+it.each([1, 2])('restores the linked trade-off when the evidence selects only step %i', exampleStep => {
+  const checked = checkGeneratedLesson(photography, {
+    ...lesson, evidenceStart: exampleStep, evidenceEnd: exampleStep, exampleStep,
+  });
+  expect(checked?.lesson.example).toContain(`“${motion} ${brightness}”`);
+  expect(checked?.lesson.answer).toBe(`“${motion} ${brightness}”`);
+});
+
+it.each([1, 2, 3, 4])('keeps the setup, measurement, condition, and recovery together for worked step %i', exampleStep => {
+  const setup = 'To compare how quickly water drains from two planters, use pots of the same size with the same number of drainage holes.';
+  const measurement = 'Add the same volume of water and measure at the same time after pouring.';
+  const condition = 'Only compare the soil mixes if both pots started with similar moisture.';
+  const recovery = 'If one pot was already wet, let it dry to the same starting condition and repeat.';
+  const passage = `${setup} ${measurement} ${condition} ${recovery}`;
+  const input = { ...lesson, exampleGoal: 'compare drainage in two planters' };
+  const checked = checkGeneratedLesson(passage, { ...input, evidenceEnd: 4, exampleStep });
+  expect(checked?.lesson.example).toContain(`“${passage}”`);
+  const narrow = checkGeneratedLesson(passage, { ...input, evidenceStart: exampleStep, evidenceEnd: exampleStep, exampleStep });
+  expect(narrow?.lesson.example).toContain(`“${passage}”`);
+  expect(narrow?.lesson.answer).toBe(`“${passage}”`);
+  const adjacent = checkGeneratedLesson(passage, { ...input, exampleStep });
+  expect(adjacent?.lesson.answer).toBe(`“${passage}”`);
+});
+
+it('keeps a lookup-only response as a source review when it offers neither a supported step nor an explanation', () => {
+  const source = 'The exhibition opened in May. The main hall displayed photographs.';
+  const response = { ...lesson, topic: 'Understanding the timing of events in an exhibition',
+    why: 'Knowing the timing is crucial for planning an exhibition.', exampleStep: 2,
+    exampleGoal: 'plan a closing reception' };
+  expect(checkGeneratedLesson(source, response)).toBeUndefined();
+  expect(checkGeneratedLesson(source, { ...response, why: 'The exhibition opened in May.' })).toBeUndefined();
+  const note = formatScheduledCuration(JSON.stringify({ summary: ['A visit to an exhibition listing.'],
+    lesson: { ...response, sourceNumber: 1 }, topicClusters: [] }), [{ url: sources[0].url, text: source }]);
+  expect(note).toContain('A visit to an exhibition listing.');
+  expect(note).not.toContain('### Deep Dive');
+});
+
+it('falls back when the linked restriction cannot fit in the teaching excerpt', () => {
+  const setup = 'Use matching thermometers and measure both sites at the same time.';
+  const restriction = `Only compare the readings if ${'both sensors have settled and the conditions at both sites remain stable for the duration of the measurement, '.repeat(4)}and the same observer records them.`;
+  expect(checkGeneratedLesson(`${setup} ${restriction}`, lesson)).toBeUndefined();
+});
+
+it('keeps the origin of a lossy export with a worked step that refers to that export', () => {
+  const loss = 'A lossy export discards some information to make the file smaller.';
+  const conversion = 'Converting that export to a lossless format does not recover the discarded information.';
+  const passage = `${loss} ${conversion}`;
+  const checked = checkGeneratedLesson(passage, {
+    ...lesson, evidenceEnd: 2, exampleStep: 2, exampleGoal: 'keep an editable recording',
+  });
+  expect(checked?.lesson.example).toContain(`“${passage}”`);
+});
+
+it.each([2, 3])('keeps the axis warning and its remedy together when sentence %i is selected', sentence => {
+  const guidance = 'If the vertical axis starts at 45, the taller bar can look much larger even though the scores are close. To compare bar lengths, start the axis at zero.';
+  const source = `📊 Two bars show a survey score of 48 and 52. ${guidance} For a chart about trips, use a map.`;
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, topic: 'How to compare bar lengths', exampleGoal: 'compare two survey scores',
+    evidenceStart: sentence, evidenceEnd: sentence, exampleStep: sentence,
+  });
+  expect(checked?.lesson.example).toContain(`“${guidance}”`);
+  expect(checked?.lesson.answer).toBe(`“${guidance}”`);
+  expect(source.slice(checked?.evidence.start, checked?.evidence.end)).toBe(guidance);
+});
+
+it('keeps an instruction about a different object outside the warning', () => {
+  const warning = 'If the pavement gets direct sun, it can be hotter than the surrounding air.';
+  const source = `${warning} To measure the air temperature, shield the thermometer from sunlight.`;
+  const checked = checkGeneratedLesson(source, lesson);
+  expect(checked?.lesson.answer).toBe(`“${warning}”`);
+});
+
+it('uses a quoted explanation when the source supports it and drops a contradictory paraphrase', () => {
+  const rationale = 'Converting a lossy file to a lossless format does not restore the discarded information.';
+  const passage = `Keep a lossless copy if you expect to make more edits. ${rationale}`;
+  const grounded = checkGeneratedLesson(passage, { ...lesson, why: rationale })?.lesson;
+  expect(grounded?.why).toBe(`“${rationale}”`);
+  const contradicted = checkGeneratedLesson(passage, { ...lesson, why: rationale.replace('does not restore', 'restores') })?.lesson;
+  expect(contradicted?.why).toBe('As you read the excerpt, look for when the guidance applies.');
+  expect(contradicted?.answer).toBe('“Keep a lossless copy if you expect to make more edits.”');
+});
+
+it.each([
+  ['Imagine you want to compare the air near two benches.', 'Imagine you want to compare the air near two benches.'],
+  ['Compare the air near two benches', 'Imagine you want to compare the air near two benches.'],
+  ['Imagine comparing the air near two benches.', 'Imagine comparing the air near two benches.'],
+])('formats model-provided goal phrasing once (%s)', (exampleGoal, setup) => {
+  const checked = checkGeneratedLesson(sources[0].text, { ...lesson, exampleGoal });
+  expect(checked?.lesson.example).toBe(`${setup} Here is the guidance to apply. “${sources[0].text}”`);
+});
+
+it.each([
+  { recallSituation: lesson.exerciseSituation },
+  { recallSituation: 'How much warmer will a paved road be than the grass?' },
+  { recallSituation: 'A volunteer needs to compare the air around two' },
+  { recallSituation: sources[0].text },
+])('uses source recall when the proposed question repeats or asks for a prediction (%o)', changes => {
+  const checked = checkGeneratedLesson(sources[0].text, { ...lesson, ...changes });
+  expect(checked?.lesson.question).toContain('From memory');
+  expect(checked?.lesson.answer).toBe(`“${sources[0].text}”`);
+});
+
+it('resolves consecutive sentence numbers to the same characters shown to the model', () => {
+  const source = '🌳 Field notes.\n  Use matching shielded sensors.\n  Read them at the same time.';
+  expect(numberedSentences(source)).toEqual(['1. 🌳 Field notes.', '2. Use matching shielded sensors.', '3. Read them at the same time.']);
+  const checked = checkGeneratedLesson(source, { ...lesson, evidenceStart: 2, evidenceEnd: 3, exampleStep: 2 });
+  expect(checked?.lesson.answer).toBe('“Use matching shielded sensors. Read them at the same time.”');
+  expect(source.slice(checked?.evidence.start, checked?.evidence.end)).toBe('Use matching shielded sensors.\n  Read them at the same time.');
+});
+
+it('keeps a short four-sentence passage when the model selects it in full', () => {
+  const source = 'Sunlight warms unshielded sensors. Use a shield. Match the height. Read both at the same time.';
+  const checked = checkGeneratedLesson(source, { ...lesson, evidenceEnd: 4 });
+  expect(checked?.lesson.answer).toBe(`“${source}”`);
+});

@@ -1,0 +1,19 @@
+#desktop-install label { display: block; margin-top: 1rem; }
+#setup-browser { max-width: 100%; }
+#install-command {
+  width: 100%;
+  padding: .65rem;
+  color: inherit;
+  background: #211d2b;
+  border: 1px solid #8c7791;
+  border-radius: .55rem;
+  font: .9rem/1.6 monospace;
+}
+#copy-status:empty { display: none; }
+#video-tools-status:empty { margin: 0; }
+#video-tools-results dt { font-weight: 600; }
+#video-tools-results dd { margin: 0 0 .75rem; }
+#local-model-picker { margin-top: .6rem; }
+#local-model-picker label { display: block; }
+#local-model { max-width: 100%; }
+#lesson-model-status:empty, #model-choice-status:empty { display: none; }

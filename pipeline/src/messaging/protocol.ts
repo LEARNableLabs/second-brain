@@ -5,18 +5,6 @@
  * All debug output MUST go to console.error() (stderr).
  */
 
-import { Transform } from 'stream';
-import nativeMessage from 'chrome-native-messaging';
-
-export function createInputStream(): Transform {
-  return new nativeMessage.Input();
-}
-
-export function createOutputStream(): Transform {
-  return new nativeMessage.Output();
-}
-
-// Manual read/write for simpler request-response pattern
 export function readMessage(): Promise<any> {
   return new Promise((resolve, reject) => {
     let buffer = Buffer.alloc(0);
@@ -59,11 +47,18 @@ export function readMessage(): Promise<any> {
   });
 }
 
-export function writeMessage(msg: any): void {
+export class NativePortClosed extends Error {}
+
+export function writeMessage(msg: unknown): Promise<void> {
   const json = JSON.stringify(msg);
   const buffer = Buffer.from(json, 'utf-8');
   const header = Buffer.alloc(4);
   header.writeUInt32LE(buffer.length, 0);
-  process.stdout.write(header);
-  process.stdout.write(buffer);
+  return new Promise((resolve, reject) => {
+    process.stdout.write(Buffer.concat([header, buffer]), (error: NodeJS.ErrnoException | null | undefined) => {
+      if (error?.code === 'EPIPE') reject(new NativePortClosed('The browser closed the native messaging port', { cause: error }));
+      else if (error) reject(error);
+      else resolve();
+    });
+  });
 }

@@ -1,0 +1,211 @@
+package org.learnablelabs.secondbrain;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.res.AssetFileDescriptor;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.MediaController;
+import android.widget.Toast;
+import android.widget.VideoView;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+public final class ReplayPlayerActivity extends Activity {
+    static final String PLAY_SAMPLE = "playSample";
+    static final String OFFER_RECALL = "offerRecall";
+    private VideoView player;
+    private MediaController controls;
+    private boolean resumed;
+    private boolean suspended;
+    private boolean restorePosition;
+    private boolean startWhenReady;
+    private int position;
+    private ReplayPlaybackBookmark bookmark;
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        startWhenReady = state == null;
+        restorePosition = state != null;
+        if (state != null) position = state.getInt("position");
+        boolean sample = getIntent().getBooleanExtra(PLAY_SAMPLE, false);
+        Uri source;
+        File movie = null;
+        if (sample) {
+            source = Uri.parse("android.resource://" + getPackageName() + "/" + R.raw.sample_replay_video);
+        } else {
+            try { movie = ReplayVideo.file(this, getIntent().getStringExtra("replayId")); }
+            catch (IllegalArgumentException error) { finish(); return; }
+            if (!movie.isFile()) {
+                Toast.makeText(this, "This video is no longer available.", Toast.LENGTH_LONG).show();
+                finish();
+                return;
+            }
+            source = Uri.fromFile(movie);
+            bookmark = new ReplayPlaybackBookmark(movie);
+            if (state == null) {
+                position = bookmark.position();
+                restorePosition = position > 0;
+            }
+        }
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(android.graphics.Color.BLACK);
+        EdgeInsets.pad(frame, false);
+        player = new VideoView(this);
+        player.setContentDescription(sample ? "Sample replay video" : "Daily Replay video");
+        FrameLayout surface = new FrameLayout(this);
+        surface.addView(player, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER));
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(surface, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        Button chaptersButton = new Button(this);
+        chaptersButton.setText("Chapters");
+        chaptersButton.setAllCaps(false);
+        chaptersButton.setVisibility(View.GONE);
+        LinearLayout actions = new LinearLayout(this);
+        actions.addView(chaptersButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (getIntent().getBooleanExtra(OFFER_RECALL, false)) {
+            Button recallButton = new Button(this);
+            recallButton.setText("Start recall");
+            recallButton.setAllCaps(false);
+            recallButton.setOnClickListener(view -> {
+                setResult(RESULT_OK);
+                finish();
+            });
+            actions.addView(recallButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        }
+        layout.addView(actions);
+        frame.addView(layout, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(frame);
+        List<ReplayChapter> chapters = readChapters(movie);
+        controls = new MediaController(this);
+        controls.setAnchorView(player);
+        player.setMediaController(controls);
+        player.setOnErrorListener((video, what, detail) -> {
+            Toast.makeText(this, "Could not play this video.", Toast.LENGTH_LONG).show();
+            finish();
+            return true;
+        });
+        player.setOnPreparedListener(video -> {
+            List<ReplayChapter> playable = new ArrayList<>();
+            for (ReplayChapter chapter : chapters) {
+                if (chapter.position < player.getDuration()) playable.add(chapter);
+            }
+            if (playable.size() > 1) {
+                chaptersButton.setVisibility(View.VISIBLE);
+                chaptersButton.setOnClickListener(view -> showChapters(playable));
+            }
+            preparePlayback();
+        });
+        player.setOnCompletionListener(video -> {
+            if (bookmark != null) bookmark.remember(0, player.getDuration());
+        });
+        player.setVideoURI(source);
+    }
+
+    private void preparePlayback() {
+        if (!resumed || player == null || player.getDuration() <= 0) return;
+        if (restorePosition) {
+            player.seekTo(position < player.getDuration() ? position : 0);
+            restorePosition = false;
+        }
+        if (startWhenReady) {
+            startWhenReady = false;
+            player.start();
+        } else {
+            controls.show();
+        }
+    }
+
+    private void rememberPosition() {
+        if (player != null && !restorePosition && player.getDuration() > 0) {
+            position = player.getCurrentPosition();
+            if (bookmark != null) bookmark.remember(position, player.getDuration());
+        }
+    }
+
+    private List<ReplayChapter> readChapters(File movie) {
+        try {
+            if (movie != null) {
+                try (FileInputStream input = new FileInputStream(movie)) {
+                    return ReplayChapter.read(input.getChannel(), 0, input.getChannel().size());
+                }
+            }
+            try (AssetFileDescriptor asset = getResources().openRawResourceFd(R.raw.sample_replay_video);
+                 FileInputStream input = asset.createInputStream()) {
+                return ReplayChapter.read(input.getChannel(), asset.getStartOffset(), asset.getLength());
+            }
+        } catch (IOException | RuntimeException error) {
+            return Collections.emptyList();
+        }
+    }
+
+    private void showChapters(List<ReplayChapter> chapters) {
+        String[] entries = new String[chapters.size()];
+        for (int index = 0; index < chapters.size(); index++) {
+            ReplayChapter chapter = chapters.get(index);
+            int seconds = chapter.position / 1000;
+            entries[index] = String.format(Locale.getDefault(), "%d:%02d · %s", seconds / 60, seconds % 60, chapter.title);
+        }
+        new AlertDialog.Builder(this).setTitle("Chapters")
+                .setItems(entries, (dialog, index) -> player.seekTo(chapters.get(index).position))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        if (suspended) {
+            suspended = false;
+            player.resume();
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+        preparePlayback();
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        startWhenReady = false;
+        rememberPosition();
+        if (player != null) {
+            player.pause();
+            controls.hide();
+        }
+        super.onPause();
+    }
+
+    @Override protected void onStop() {
+        if (player != null) {
+            restorePosition = true;
+            suspended = true;
+            player.suspend();
+        }
+        super.onStop();
+    }
+
+    @Override protected void onSaveInstanceState(Bundle state) {
+        if (resumed) rememberPosition();
+        state.putInt("position", position);
+        super.onSaveInstanceState(state);
+    }
+
+    @Override protected void onDestroy() {
+        if (player != null) player.stopPlayback();
+        super.onDestroy();
+    }
+}

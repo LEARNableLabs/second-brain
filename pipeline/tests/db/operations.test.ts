@@ -98,13 +98,15 @@ describe('Database Operations', () => {
   });
 
   it('Test 9: getByStatus() returns only rows with matching status', () => {
+    const day = '2026-04-10';
+    const timestamp = new Date(`${day}T12:00:00`).getTime();
     const entries: CaptureEntry[] = [
-      { url: 'https://one.com', title: 'One', domain: 'one.com', timestamp: Date.now(), source: 'live' },
-      { url: 'https://two.com', title: 'Two', domain: 'two.com', timestamp: Date.now(), source: 'live' },
+      { url: 'https://one.com', title: 'One', domain: 'one.com', timestamp, source: 'live' },
+      { url: 'https://two.com', title: 'Two', domain: 'two.com', timestamp, source: 'live' },
     ];
 
     saveCaptures(db, entries);
-    updateStatus(db, 'https://one.com', new Date().toISOString().split('T')[0], 'curated');
+    updateStatus(db, 'https://one.com', day, 'curated');
 
     const captured = getByStatus(db, 'captured');
     expect(captured).toHaveLength(1);

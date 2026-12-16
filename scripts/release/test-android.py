@@ -735,7 +735,13 @@ def run_minimum(apk):
     find_text('Save this link?')
     field = wait_for(lambda: find_node(screen(), 'class', 'android.widget.EditText'), 'share passage field')
     tap(field)
-    adb('shell', 'input', 'text', PASSAGE.replace(' ', '%s'))
+    wait_for(lambda: (field if (field := find_node(screen(), 'class', 'android.widget.EditText')) is not None
+                      and field.get('focused') == 'true' else None), 'the focused share passage field')
+    entered = ''
+    for word in PASSAGE.split():
+        adb('shell', 'input', 'text', ('%s' if entered else '') + word)
+        entered = (entered + ' ' + word).strip()
+        find_text(entered)
     tap_text(re.compile('Save', re.IGNORECASE))
     wait_for(lambda: not focused(SHARE), 'the saved share to return')
     adb('shell', 'am', 'force-stop', PACKAGE)
@@ -745,7 +751,7 @@ def run_minimum(apk):
     tap_text('Show saved passage', scroll=True)
     scroll_to_text(PASSAGE)
     print('PASS Android 8 reopened a shared source and its passage offline after relaunch', flush=True)
-    tap_text('Back to library')
+    tap(scroll_to_text('Back to library', backwards=True))
     run_sample(verify_rotation=False)
 
     date = '2024-04-10'

@@ -29,7 +29,7 @@ Verify a fresh download on a clean Mac with Gatekeeper enabled. Mount the image,
 
 ## Mobile packages
 
-- Android targets API 36 and supports API 26 and later. The verification workflow builds a debug APK and an unsigned release App Bundle. It uses the same APK for a full Android 16 smoke test and an Android 8 check that opens the offline sample, selects its worked-example video chapter, reveals the recall answer, and saves a shared link across a relaunch. Use the local signing procedure below with the publisher’s Play upload key. The workflow also exercises signing with a temporary key. [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
+- Android targets API 36 and supports API 26 and later. The verification workflow builds a debug APK and an unsigned release App Bundle. It uses the same APK for a full Android 16 smoke test and an Android 8 check that opens the offline sample, selects its worked-example video chapter, reveals the recall answer, and reopens a shared link with its saved passage after relaunch. Use the local signing procedure below with the publisher’s Play upload key. The workflow also exercises signing with a temporary key. [Google Play target API requirements](https://support.google.com/googleplay/android-developer/answer/11926878)
 - iOS verification selects Xcode 26.3 and checks that the share extension is embedded. Use Xcode 26 or later with iOS SDK 26 or later for a signed archive. For submissions starting April 2027, use the iOS 27 SDK or later. [Current Apple SDK requirements](https://developer.apple.com/support/upcoming-requirements/requirement-20260428a) · [Apple submission requirements](https://developer.apple.com/app-store/submitting/)
 
 ### Sign an Android App Bundle
@@ -131,7 +131,7 @@ Save links privately and learn from one idea at a time.
 
 **Description**
 
-Share links to Second Brain from your browser and review them by date. Pick one source, recall why you saved it, and decide what you can use from it. Import desktop replays and captioned videos to study offline. The app includes a five-minute sample with a readable transcript.
+Share links from your browser with an optional passage, then review them by date. Pick one source, recall why you saved it, and decide what you can use from it. Import desktop replays and captioned videos to study offline. The app includes a five-minute sample with a readable transcript.
 
 The current phone sources use local app storage for links and replay imports. Their export and share actions hand files to the destination the user selects. The store disclosures should be checked against the actual signed binaries, included SDKs, and the stores’ definitions of collection and sharing. [Google Play Data safety](https://support.google.com/googleplay/android-developer/answer/10787469?hl=en) · [Apple App Privacy Details](https://developer.apple.com/app-store/app-privacy-details/)
 

@@ -8,6 +8,8 @@ Second Brain turns browsing, saved pages, and captured conversations into search
 
 ## Try Daily Replay
 
+To try the demo without installing Second Brain, extract `dist/release/second-brain-five-minute-recap.zip` and open `second-brain-generated-demo.html` in a browser. Open the included MP4 in a video player or choose **Download MP4** on the demo page to save a copy. Both work offline.
+
 Choose **Try the five-minute sample** in the extension popup at any time. The sample contains a narrated video with captions, a short exercise, and a recall question. Below the video, **9 example visits** pauses playback and shows the fictional day's browsing, with the deep-dive source marked. Return to the video to continue from the same point. The video and lesson are bundled with the extension and both phone apps so the sample opens offline. Choose **Read the video transcript** to read the narration by chapter. Transcripts are also available after a daily video is prepared in the extension or after a new phone replay is imported.
 
 To make one offline HTML file with the captioned five-minute video and the sample slides, run:

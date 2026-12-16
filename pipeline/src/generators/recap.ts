@@ -131,6 +131,12 @@ const controls = `
   document.querySelector('#recall-from-video')?.addEventListener('click', () => {
     show(slides.findIndex(slide => slide.matches('.recall')), true);
   });
+  document.querySelector('#download-mp4')?.addEventListener('click', () => {
+    const download = document.createElement('a');
+    download.href = video.src;
+    download.download = 'second-brain-five-minute-recap.mp4';
+    download.click();
+  });
   document.querySelector('#browse-captures')?.addEventListener('click', () => {
     const sources = slides.findIndex(slide => slide.matches('.sources'));
     slides[sources].querySelector('details').open = true;
@@ -187,6 +193,7 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
       ${sampleVideo ? `<button id="slides-from-cover" type="button">Review in slides</button>
       <button id="recall-from-video" type="button">Start recall</button>` : ''}
       ${captures.length ? `<button id="browse-captures" type="button">Browse ${captures.length} captured ${captures.length === 1 ? 'item' : 'items'}</button>` : ''}
+      ${sampleVideo ? '<button id="download-mp4" type="button">Download MP4</button>' : ''}
     </div>` : ''}
     ${transcript?.length ? `<details class="transcript">
       <summary>Read the video transcript</summary>

@@ -123,6 +123,7 @@ function packageDemo() {
       || video.toString('base64') !== encoded) {
     throw new Error('The standalone recap must contain its MP4 video.');
   }
+  const phoneReplay = video.subarray(-8).toString('ascii') === 'SBMP4V01';
 
   return publishArchive('second-brain-five-minute-recap.zip', archive => {
     const directory = path.join(path.dirname(archive), 'preview');
@@ -131,12 +132,12 @@ function packageDemo() {
     writeFileSync(path.join(directory, 'second-brain-five-minute-recap.mp4'), video);
     writeFileSync(path.join(directory, 'Open the demo.txt'), `Second Brain Daily Replay
 
-For the interactive demo, open second-brain-generated-demo.html in a browser.
+Extract the ZIP to a folder first. Open second-brain-generated-demo.html in a browser.
 Use Chapters to jump ahead. Choose Browse 9 captured items and select Review beside a visit
 to practice recalling it. Use Start recall to try the video’s question before revealing its answer.
 
-For video playback, open second-brain-five-minute-recap.mp4 in a video player.
-The video includes narration and captions. Both files work offline.
+Open second-brain-five-minute-recap.mp4 in a video player, or choose Download MP4 in the demo
+to save a copy. Both files work offline.${phoneReplay ? ' You can import the MP4 into Second Brain on a phone.' : ''}
 `);
     run('zip', ['-qr', archive, '.'], directory);
   });

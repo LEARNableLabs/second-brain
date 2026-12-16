@@ -252,6 +252,24 @@ try {
       await until(() => evaluate(session, `document.documentElement?.clientWidth === 320
         && document.querySelector('.cover:not([hidden]) .cover-actions')
         && document.querySelector('nav')?.hidden === false`), 'the mobile-sized standalone demo');
+      const embedded = /<video class="sample-video"[^>]*\bsrc="data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})"/u.exec(readFileSync(demo, 'utf8'));
+      assert.ok(embedded, 'the generated demo contains its MP4');
+      const expectedDownload = Buffer.from(embedded[1], 'base64');
+      const downloadDir = path.join(temporary, 'offline-demo-download');
+      mkdirSync(downloadDir);
+      const downloaded = path.join(downloadDir, 'second-brain-five-minute-recap.mp4');
+      await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloadDir });
+      try {
+        await evaluate(session, "document.querySelector('#download-mp4').focus()");
+        await cdp('Input.dispatchKeyEvent', {
+          type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+        }, session);
+        await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, session);
+        await until(() => existsSync(downloaded) && readFileSync(downloaded).equals(expectedDownload), 'download the embedded MP4 without networking');
+      } finally {
+        await cdp('Browser.setDownloadBehavior', { behavior: 'default' });
+      }
+      console.log('PASS the offline demo downloaded the full embedded MP4 by keyboard');
       assert.equal(await evaluate(session, `(() => {
         const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth;
         const coverFits = fits() && [...document.querySelectorAll('.cover-actions button')].every(button => {

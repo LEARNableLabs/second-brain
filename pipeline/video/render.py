@@ -358,21 +358,21 @@ def artwork(scene, index, total, panels, progress, remaining, pause):
     draw.text((53, 36), scene["label"], fill=MUTED, font=label_font)
     draw.multiline_text((50, 72), title, fill=WHITE, font=title_font, spacing=5)
     diagram = scene.get("diagram")
-    pause_panel = scene.get("pausePanel") if remaining is not None else None
-    pause_text = None
-    pause_top, pause_bottom = 164, 405
-    if pause_panel:
-        pause_text = fit_text(draw, pause_panel["text"], SANS, 32, 22, 814, pause_bottom - pause_top - 72,
-                              break_words=True)
-        if "".join(pause_text[1].split()) != "".join(pause_panel["text"].split()):
-            pause_panel = None
-            pause_text = None
-    visible_panels = [pause_panel] if pause_panel else scene["panels"]
-    cards = visible_panels[:panels] if pause_panel or diagram not in ("surface_gap", "worked_steps", "day_overview") else []
+    prompt_panel = scene.get("pausePanel") if panels == len(scene["panels"]) else None
+    prompt_text = None
+    prompt_top, prompt_bottom = 164, 405
+    if prompt_panel:
+        prompt_text = fit_text(draw, prompt_panel["text"], SANS, 32, 22, 814, prompt_bottom - prompt_top - 72,
+                               break_words=True)
+        if "".join(prompt_text[1].split()) != "".join(prompt_panel["text"].split()):
+            prompt_panel = None
+            prompt_text = None
+    visible_panels = [prompt_panel] if prompt_panel else scene["panels"]
+    cards = visible_panels[:panels] if prompt_panel or diagram not in ("surface_gap", "worked_steps", "day_overview") else []
     top = 190
     width, bottom = (854, 396) if len(visible_panels) == 1 else (408, 350)
-    if pause_panel:
-        top, bottom = pause_top, pause_bottom
+    if prompt_panel:
+        top, bottom = prompt_top, prompt_bottom
     for panel_index, panel in enumerate(cards):
         x = 53 + 446 * panel_index
         accent = (WARM, COOL)[panel_index]
@@ -386,12 +386,12 @@ def artwork(scene, index, total, panels, progress, remaining, pause):
                 face, body = fit_text(draw, item, SANS, 24, 18, width - 55, 42)
                 draw.multiline_text((x + 35, y), body, fill=WHITE, font=face, spacing=4)
         else:
-            face, body = pause_text or fit_text(draw, panel["text"], SANS, 32, 22, width - 40, bottom - top - 72)
+            face, body = prompt_text or fit_text(draw, panel["text"], SANS, 32, 22, width - 40, bottom - top - 72)
             draw.multiline_text((x + 20, top + 54), body, fill=WHITE, font=face, spacing=5)
 
     if diagram == "surface_gap":
         surface_gap(draw, scene["surface"], panels, progress)
-    if diagram == "worked_steps" and pause_panel is None:
+    if diagram == "worked_steps" and prompt_panel is None:
         worked_steps(draw, scene["panels"], panels, progress)
     if diagram == "day_overview":
         day_overview(draw, scene["panels"], panels, progress)

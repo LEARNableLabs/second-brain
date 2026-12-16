@@ -171,7 +171,7 @@ class ReplayVideoTest(unittest.TestCase):
                 self.assertNotEqual(setup.crop(card).tobytes(), question.crop(card).tobytes())
                 self.assertEqual(countdown.crop(card).tobytes(), question.crop(card).tobytes())
 
-    def test_countdown_displays_the_full_prompt_after_narrating_each_part(self):
+    def test_full_prompt_appears_with_the_last_cue_and_stays_through_countdown(self):
         context = ("A commuter is comparing two unfamiliar stations with complicated pedestrian connections "
                    "and intermittent escalator closures. The express bus leaves from a separate building "
                    "during renovation, so a transfer that looks simple on the map can take longer in practice.")
@@ -183,12 +183,19 @@ class ReplayVideoTest(unittest.TestCase):
                        {"label": "QUESTION 2 OF 2", "text": question}],
             "pausePanel": panel, "timer": "Recall before the answer",
         }
-        with patch("render.fit_text", wraps=render.fit_text) as fit:
-            narrated = render.artwork(scene, 0, 1, 2, 1, None, 18)
-            countdown = render.artwork(scene, 0, 1, 2, 1, 17, 18)
-        body_fit = next(call for call in fit.call_args_list if call.args[1] == panel["text"])
-        self.assertNotEqual(narrated.crop((53, 190, 907, 396)).tobytes(),
-                            countdown.crop((53, 190, 907, 396)).tobytes())
+        with TemporaryDirectory() as directory, patch("render.fit_text", wraps=render.fit_text) as fit:
+            path = Path(directory)
+            render.render_frames({"scenes": [scene]}, [(0, 3, 6, [0, 2], 2)], path, preview=False)
+            with (Image.open(path / "00015.png") as setup,
+                  Image.open(path / "00016.png") as question,
+                  Image.open(path / "00025.png") as countdown,
+                  Image.open(path / "00040.png") as after_countdown):
+                card = (53, 164, 907, 405)
+                prompt_image = question.crop(card).tobytes()
+                self.assertNotEqual(setup.crop(card).tobytes(), prompt_image)
+                self.assertEqual(countdown.crop(card).tobytes(), prompt_image)
+                self.assertEqual(after_countdown.crop(card).tobytes(), prompt_image)
+            body_fit = next(call for call in fit.call_args_list if call.args[1] == panel["text"])
         _, visible = render.fit_text(*body_fit.args, **body_fit.kwargs)
         self.assertEqual(" ".join(visible.split()), panel["text"])
         previous = render.artwork({**scene, "pausePanel": None}, 0, 1, 2, 1, 17, 18)

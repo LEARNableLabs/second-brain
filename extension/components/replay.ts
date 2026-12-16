@@ -1,7 +1,8 @@
 import browser from 'webextension-polyfill';
 import { z } from 'zod';
 import {
-  lessonQuotesMatchPassage, ReplayBundleSchema, ReplayLessonSchema, SavedPassageSchema, replaySource, type ReplayBundle, type ReplayCapture,
+  lessonQuotesMatchPassage, REPLAY_TRANSFER_CHUNK_BYTES, ReplayBundleSchema, ReplayLessonSchema, ReplayTransferFrameSchema,
+  SavedPassageSchema, replaySource, type ReplayBundle, type ReplayCapture,
 } from '@second-brain/shared/schemas';
 import { NATIVE_HOST } from './native-sync';
 import { confirmPassageChoice, getDayRemoval, getStoredDay, recordDayRemoval, type DayRemoval } from './capture-store';
@@ -11,16 +12,104 @@ export { focusReplay } from '@second-brain/shared/schemas';
 const ReplayPassageSchema = SavedPassageSchema.extend({ url: z.string().url() });
 export type ReplayPassage = z.infer<typeof ReplayPassageSchema> & { pendingSync?: boolean };
 
+type ReplayReply = {
+  replay?: unknown; captureTimestamps?: unknown; passage?: unknown; removal?: unknown; error?: unknown;
+  video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; sourceLessons?: unknown; streamReplay?: unknown;
+};
+const replayRequestOptions = { videoOnDemand: true, includeCaptureTimestamps: true };
+const replayTransferFailure = 'Could not read the full day from the local companion.';
+const ReplayRemovalResponseSchema = z.object({ replay: z.null(), removal: z.enum(['pending', 'removed']) });
+
+function streamDailyReplay(date: string): Promise<ReplayReply> {
+  return new Promise((resolve, reject) => {
+    const port = browser.runtime.connectNative(NATIVE_HOST);
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const text: string[] = [];
+    let expected = 0;
+    let received = 0;
+    let timeout: ReturnType<typeof setTimeout>;
+
+    function stop() {
+      clearTimeout(timeout);
+      port.onMessage.removeListener(message);
+      port.onDisconnect.removeListener(failed);
+      port.disconnect();
+    }
+
+    function failed() {
+      stop();
+      reject(new Error(replayTransferFailure));
+    }
+
+    function waitForFrame() {
+      clearTimeout(timeout);
+      timeout = setTimeout(failed, 30_000);
+    }
+
+    function message(payload: unknown) {
+      const removal = ReplayRemovalResponseSchema.safeParse(payload);
+      if (removal.success) {
+        stop();
+        resolve(removal.data);
+        return;
+      }
+      try {
+        const frame = ReplayTransferFrameSchema.parse(payload);
+        waitForFrame();
+        switch (frame.kind) {
+          case 'start':
+            if (expected) throw new Error('Duplicate replay header');
+            expected = frame.bytes;
+            break;
+          case 'chunk': {
+            const raw = atob(frame.data);
+            if (received >= expected || raw.length !== Math.min(REPLAY_TRANSFER_CHUNK_BYTES, expected - received)) {
+              throw new Error('Invalid replay chunk size');
+            }
+            const bytes = Uint8Array.from(raw, char => char.charCodeAt(0));
+            text.push(decoder.decode(bytes, { stream: true }));
+            received += bytes.length;
+            break;
+          }
+          case 'end': {
+            if (!expected || received !== expected) throw new Error('Incomplete replay');
+            text.push(decoder.decode());
+            const reply = JSON.parse(text.join('')) as ReplayReply;
+            if (!reply || typeof reply !== 'object' || !('replay' in reply)) throw new Error('Invalid replay response');
+            stop();
+            resolve(reply);
+            break;
+          }
+        }
+      } catch {
+        failed();
+      }
+    }
+
+    port.onMessage.addListener(message);
+    port.onDisconnect.addListener(failed);
+    waitForFrame();
+    try {
+      port.postMessage({ action: 'streamReplay', date, ...replayRequestOptions });
+    } catch {
+      failed();
+    }
+  });
+}
+
 export async function loadDailyReplay(date: string): Promise<{
   bundle?: ReplayBundle; passages?: ReplayPassage[]; browserOnly: boolean; removal?: DayRemoval; video?: boolean; videoSources?: string[];
   companionFocus?: string; phoneVideo?: boolean; sourceLessons?: boolean; lessonAwaitingPassageSync?: string;
+  companionLoadFailed?: boolean;
 }> {
   const currentRemoval = await getDayRemoval(date);
   if (currentRemoval) return { browserOnly: true, removal: currentRemoval };
-  const reply = await browser.runtime.sendNativeMessage(NATIVE_HOST, {
-    action: 'getReplay', date, videoOnDemand: true, includeCaptureTimestamps: true,
-  }).catch(() => null) as { replay?: unknown; captureTimestamps?: unknown; passage?: unknown; removal?: unknown;
-    video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; sourceLessons?: unknown } | null;
+  let reply = await browser.runtime.sendNativeMessage(NATIVE_HOST, {
+    action: 'getReplay', date, ...replayRequestOptions, streamLargeReplay: true,
+  }).catch(() => null) as ReplayReply | null;
+  if (reply?.streamReplay === true) {
+    reply = await streamDailyReplay(date).catch(() => ({ error: replayTransferFailure }));
+  }
   // A passage can be edited in the browser while the companion is opening the day.
   const local = await getStoredDay(date).catch(() => undefined);
   const simultaneousRemoval = await getDayRemoval(date);
@@ -32,6 +121,7 @@ export async function loadDailyReplay(date: string): Promise<{
   const parsed = ReplayBundleSchema.safeParse(reply?.replay);
   const fromCompanion = parsed.success && parsed.data.date === date ? parsed.data : undefined;
   const browserOnly = !fromCompanion && reply?.replay !== null;
+  const companionLoadFailed = !fromCompanion && typeof reply?.error === 'string';
   if (!fromCompanion && !local) throw new Error('Could not read local captures');
 
   const captures = new Map<string, { capture: ReplayCapture; timestamp?: number }>();
@@ -48,7 +138,7 @@ export async function loadDailyReplay(date: string): Promise<{
     const preferred = !prior || (prior.capture.source !== 'manual' && capture.source === 'manual') ? capture : prior.capture;
     captures.set(capture.url, { capture: preferred, timestamp: Math.min(prior?.timestamp ?? capture.timestamp, capture.timestamp) });
   }
-  if (!captures.size) return { browserOnly };
+  if (!captures.size) return { browserOnly, ...(companionLoadFailed ? { companionLoadFailed } : {}) };
   const ordered = [...captures.values()];
   // Older companions can omit timestamps. Keep their existing order when the merged day is incomplete.
   if (ordered.every(item => item.timestamp !== undefined)) ordered.sort((a, b) => a.timestamp! - b.timestamp!);
@@ -82,6 +172,7 @@ export async function loadDailyReplay(date: string): Promise<{
     ? fromCompanion.lesson?.sourceUrl ?? fromCompanion.focusUrl ?? desktopPassage?.url ?? companionFocus : undefined;
   return {
     browserOnly: !fromCompanion,
+    ...(companionLoadFailed ? { companionLoadFailed } : {}),
     ...(byRecency.length ? { passages: byRecency } : {}),
     ...(reply?.videoOnDemand === true && fromCompanion ? { videoSources: fromCompanion.captures.map(capture => capture.url) } : {}),
     ...(companionFocus ? { companionFocus } : {}),

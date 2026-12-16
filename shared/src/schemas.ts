@@ -97,6 +97,14 @@ export function readReplayChapters(captions: string): ReplayChapter[] {
   }
 }
 
+// Base64 expansion still leaves room for the native JSON envelope below Chrome's one-MiB limit.
+export const REPLAY_TRANSFER_CHUNK_BYTES = 512 * 1024;
+export const ReplayTransferFrameSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('start'), bytes: z.number().int().positive() }),
+  z.object({ kind: z.literal('chunk'), data: z.string().min(4).max(Math.ceil(REPLAY_TRANSFER_CHUNK_BYTES / 3) * 4) }),
+  z.object({ kind: z.literal('end') }),
+]);
+
 export const REPLAY_VIDEO_CHUNK_BYTES = 512 * 1024;
 export const REPLAY_VIDEO_MAX_BYTES = 64 * 1024 * 1024;
 export const REPLAY_CAPTION_MAX_BYTES = 128 * 1024;

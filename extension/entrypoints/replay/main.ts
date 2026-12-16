@@ -739,7 +739,7 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
     if (replay.status === 'rejected' && !reflection) throw replay.reason;
     const replayView: Awaited<ReturnType<typeof loadDailyReplay>> = replay.status === 'fulfilled'
       ? replay.value : { browserOnly: true };
-    const { bundle, browserOnly, removal } = replayView;
+    const { bundle, browserOnly, removal, companionLoadFailed } = replayView;
     removalState = removal;
     removeButton.textContent = 'Remove this day';
     if (removal) {
@@ -755,7 +755,9 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
       return;
     }
     if (!bundle && reflection) {
-      status.textContent = 'Showing your saved reflection for this date.';
+      status.textContent = companionLoadFailed
+        ? 'Could not open the companion recap. Showing your saved reflection.'
+        : 'Showing your saved reflection for this date.';
       editor?.show(day, '', reflection);
       if (focusWhenRequested && document.activeElement === focusWhenRequested) {
         document.getElementById('reflection-heading')!.focus();
@@ -764,12 +766,15 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
     }
     if (!bundle) {
       sampleLink.hidden = false;
-      status.textContent = browserOnly
-        ? 'No browser captures for this day. Choose another date or connect the local companion.'
+      status.textContent = companionLoadFailed
+        ? 'Could not open this day from the local companion. Try again.'
+        : browserOnly ? 'No browser captures for this day. Choose another date or connect the local companion.'
         : 'No captures for this day. Choose another date.';
       return;
     }
-    status.textContent = browserOnly ? 'Showing captures saved in this browser.' : '';
+    status.textContent = companionLoadFailed
+      ? 'Could not open the companion recap. Showing captures saved in this browser.'
+      : browserOnly ? 'Showing captures saved in this browser.' : '';
     const prompt = prepareReplay(bundle, replayView, selection);
     editor?.show(day, prompt, reflection);
     if (focusWhenRequested && document.activeElement === focusWhenRequested) {

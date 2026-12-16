@@ -4,7 +4,7 @@
  * Supported actions:
  * - getCaptures: Extension sends all captures; host returns success confirmation
  * - ping: Health check; host returns { pong: true }
- * - getReplay: Read a day's local lesson and captures
+ * - getReplay and streamReplay: Read a day's local lesson and captures
  * - getReplayVideo and getPhoneReplayVideo: Read or render a replay for one of the day's captured sources
  * - getDailyVideoSettings and setDailyVideoEnabled: Read or change the local video preference
  *
@@ -14,7 +14,7 @@
 import { NativePortClosed, readMessage, writeMessage } from './protocol.js';
 import { createModuleLogger } from '@second-brain/shared/logger';
 import path from 'node:path';
-import { ExportResponseSchema, ReplayVideoViewSchema, SavedPassageSchema, focusReplay, replaySource } from '@second-brain/shared/schemas';
+import { ExportResponseSchema, REPLAY_TRANSFER_CHUNK_BYTES, ReplayVideoViewSchema, SavedPassageSchema, focusReplay, replaySource } from '@second-brain/shared/schemas';
 import { z } from 'zod';
 import { getDatabase, closeDatabase } from '../db/connection.js';
 import { migrate } from '../db/migrate.js';
@@ -24,7 +24,7 @@ import { dailyVideoEnabled, hourlyAutomationActive, setDailyVideoEnabled } from 
 import { dateFromCaptureBucket, parseDate } from '../config/date.js';
 import { readReplay } from '../replay/read.js';
 import { removeDay } from '../privacy/remove-day.js';
-import { readDayRemoval } from '../db/removed-days.js';
+import { getRemovalState, readDayRemoval } from '../db/removed-days.js';
 import { hasReplayVideo, ReplayChanged, sendReplayVideo } from './replay-video.js';
 import { buildReplayStoryboard } from '../replay/storyboard.js';
 import { ensureReplayMedia } from '../replay/video.js';
@@ -46,7 +46,7 @@ export interface PingMessage {
 }
 
 export type NativeMessage = GetCapturesMessage | PingMessage
-  | { action: 'getReplay'; date: unknown; videoOnDemand?: unknown; includeCaptureTimestamps?: unknown }
+  | { action: 'getReplay'; date: unknown; videoOnDemand?: unknown; includeCaptureTimestamps?: unknown; streamLargeReplay?: unknown }
   | { action: 'getDailyVideoSettings' }
   | { action: 'checkVideoTools' }
   | { action: 'checkLocalCuration' }
@@ -58,13 +58,13 @@ export type NativeMessage = GetCapturesMessage | PingMessage
   | { action: 'removeDay'; date: unknown }
   | { action: 'syncCaptures'; captures: Record<string, unknown[]>; exportedAt: number };
 
-async function getReplay(date: unknown, onDemand: unknown, includeCaptureTimestamps: unknown) {
+async function readReplayResponse(date: unknown, onDemand: unknown) {
   let day: string;
   try {
-    if (typeof date !== 'string') return { error: 'Invalid replay date' };
+    if (typeof date !== 'string') return { result: { error: 'Invalid replay date' } };
     day = parseDate(date);
   } catch {
-    return { error: 'Invalid replay date' };
+    return { result: { error: 'Invalid replay date' } };
   }
   const outputDir = getOutputDir(await loadConfig());
   const replay = await readReplay(day, outputDir);
@@ -73,16 +73,53 @@ async function getReplay(date: unknown, onDemand: unknown, includeCaptureTimesta
   const result = { replay: replay?.bundle ?? null, ...(replay?.passage ? { passage: replay.passage } : {}),
     ...(removal ? { removal } : {}), ...(video ? { video: true } : {}),
     ...(replay && onDemand === true ? { videoOnDemand: true, phoneVideo: true, sourceLessons: true } : {}) };
+  return { result, replay };
+}
+
+async function getReplay(date: unknown, onDemand: unknown, includeCaptureTimestamps: unknown, streamLargeReplay: unknown) {
+  const { replay, result } = await readReplayResponse(date, onDemand);
   // Chrome rejects native-host replies larger than one MiB.
   const maximumReplyBytes = 1024 * 1024;
   if (replay && includeCaptureTimestamps === true) {
     const dated = { ...result, captureTimestamps: replay.captureTimestamps };
     if (Buffer.byteLength(JSON.stringify(dated), 'utf8') <= maximumReplyBytes) return dated;
+    if (streamLargeReplay === true) return { streamReplay: true };
   }
   if (Buffer.byteLength(JSON.stringify(result), 'utf8') > maximumReplyBytes) {
+    if (streamLargeReplay === true) return { streamReplay: true };
     return { error: 'Replay is too large to open in the extension' };
   }
   return result;
+}
+
+async function streamReplay(date: unknown, onDemand: unknown, includeCaptureTimestamps: unknown): Promise<void> {
+  const { replay, result } = await readReplayResponse(date, onDemand);
+  const payload = replay && includeCaptureTimestamps === true
+    ? { ...result, captureTimestamps: replay.captureTimestamps } : result;
+  const body = Buffer.from(JSON.stringify(payload), 'utf8');
+  const db = replay ? getDatabase() : undefined;
+  try {
+    // Send one snapshot. A concurrent deletion or capture change invalidates the entire transfer.
+    const checkCurrent = () => {
+      if (!db || !replay) return;
+      const removal = getRemovalState(db, replay.bundle.date);
+      if (removal) return removal;
+      if (replay.isCurrent?.(db) === false) throw new ReplayChanged();
+    };
+    const send = async (frame: object) => {
+      const removal = checkCurrent();
+      await writeMessage(removal ? { replay: null, removal } : frame);
+      return !removal;
+    };
+    if (!await send({ kind: 'start', bytes: body.length })) return;
+    for (let offset = 0; offset < body.length; offset += REPLAY_TRANSFER_CHUNK_BYTES) {
+      const data = body.subarray(offset, offset + REPLAY_TRANSFER_CHUNK_BYTES).toString('base64');
+      if (!await send({ kind: 'chunk', data })) return;
+    }
+    await send({ kind: 'end' });
+  } finally {
+    if (db) closeDatabase(db);
+  }
 }
 
 async function getSourceLesson(date: unknown, sourceUrl: unknown, prepare: unknown) {
@@ -143,7 +180,7 @@ export function handleMessage(msg: NativeMessage): any {
   logger.info({ action: msg.action }, 'handling message');
   switch (msg.action) {
     case 'getReplay':
-      return getReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps);
+      return getReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps, msg.streamLargeReplay);
     case 'getDailyVideoSettings':
       return Promise.all([loadConfig().then(config => dailyVideoEnabled(config.dailyVideo)), hourlyAutomationActive()])
         .then(([enabled, automationActive]) => ({ enabled, automationActive,
@@ -216,7 +253,9 @@ export async function runHost(): Promise<void> {
   try {
     const msg = await readMessage();
     logger.info({ action: msg?.action }, 'received message');
-    if (msg?.action === 'getReplayVideo' || msg?.action === 'getPhoneReplayVideo') {
+    if (msg?.action === 'streamReplay') {
+      await streamReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps);
+    } else if (msg?.action === 'getReplayVideo' || msg?.action === 'getPhoneReplayVideo') {
       const format = msg.action === 'getPhoneReplayVideo' ? 'mp4' : 'webm';
       if (typeof msg.date !== 'string') throw new Error('Video is unavailable for this date');
       const expected = ReplayVideoViewSchema.optional().parse(msg.expectedView);

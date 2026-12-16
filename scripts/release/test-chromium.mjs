@@ -1514,6 +1514,27 @@ try {
   assert.equal(reviewReflection.text, reviewAnswer);
   console.log('PASS offline guided video recall kept its playback position and saved a source-specific reflection');
 
+  const busyDate = '2025-10-14';
+  const busyCaptures = Array.from({ length: 620 }, (_, index) => ({
+    url: `https://example.org/archive-${index}`, title: `Archive visit ${index}: ${'🌿'.repeat(430)}`,
+    domain: 'example.org', timestamp: index + 1, source: 'live',
+  }));
+  const busySource = { ...cachedVisit, source: 'manual', timestamp: 1000,
+    passage: { text: 'Compare the distances on the map before choosing a route.', savedAt: 1000 } };
+  busyCaptures.push(busySource);
+  assert.equal((await nativeReview({
+    action: 'syncCaptures', exportedAt: 1000, captures: { [busyDate]: busyCaptures },
+  })).inserted, busyCaptures.length);
+  assert.match((await nativeReview({ action: 'getReplay', date: busyDate })).error, /too large/);
+  await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(busyDate)};
+    document.querySelector('#day-form').requestSubmit()`);
+  await until(() => evaluate(replay, `document.querySelector('#sources-heading').textContent === '621 captured items'
+    && document.querySelector('#primary-source').textContent.includes('Route guide')
+    && document.querySelector('#passage-text').textContent === ${JSON.stringify(busySource.passage.text)}
+    && [...document.querySelectorAll('.visit-row a')].some(a => a.textContent === ${JSON.stringify(busyCaptures[0].title)})`),
+  'the busy archived day opens offline with all visits and its selected passage');
+  console.log('PASS the offline browser reopened 621 archived visits and their selected passage beyond the native message limit');
+
   const standaloneSourceReview = path.join(notes, 'recaps', `${sourceReviewDate}-video.html`);
   const { targetId: guidedTarget } = await cdp('Target.createTarget', { url: pathToFileURL(standaloneSourceReview).href });
   try {

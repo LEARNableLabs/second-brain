@@ -16,7 +16,7 @@ import { localDate } from '../../src/config/date.js';
 const host = fileURLToPath(new URL('../../bin/native-host.js', import.meta.url));
 function runFrames(payload: Buffer) {
   const result = spawnSync(process.execPath, [host], {
-    cwd: os.tmpdir(), input: payload, timeout: 10_000,
+    cwd: os.tmpdir(), input: payload, timeout: 10_000, maxBuffer: 4 * 1024 * 1024,
     env: { ...process.env, LOG_LEVEL: 'info' },
   });
   expect(result.error).toBeUndefined();
@@ -68,6 +68,37 @@ describe('native host executable', () => {
       captureTimestamps: [timestamp],
     });
     expect(send({ action: 'getReplay', date: '../../config' })).toEqual({ error: 'Invalid replay date' });
+  }, 30_000);
+  it('transfers a large replay with every capture, timestamp and saved passage', () => {
+    const date = '2026-11-16';
+    const capture = { url: 'https://example.org/large-day', title: 'An archived idea', domain: 'example.org', source: 'manual' };
+    const passage = { text: 'Compare the distances on the map before choosing a route.', savedAt: 1 };
+    const captures = Array.from({ length: 620 }, (_, index) => ({
+      ...capture, url: `${capture.url}/${index}`, title: `${index}: ${'🌿'.repeat(430)}`, timestamp: index + 2,
+      ...(index === 0 ? { passage } : {}),
+    }));
+    send({ action: 'syncCaptures', exportedAt: 630, captures: { [date]: captures } });
+    const fields = { date, includeCaptureTimestamps: true, videoOnDemand: true };
+    expect(send({ action: 'getReplay', ...fields })).toEqual({ error: 'Replay is too large to open in the extension' });
+    expect(send({ action: 'getReplay', ...fields, streamLargeReplay: true })).toEqual({ streamReplay: true });
+    const [header, ...frames] = runFrames(request({ action: 'streamReplay', ...fields }));
+    expect(header.kind).toBe('start');
+    expect(frames.pop()).toEqual({ kind: 'end' });
+    expect(frames.length).toBeGreaterThan(2);
+    const utf8 = Buffer.concat(frames.map(frame => {
+      expect(frame.kind).toBe('chunk');
+      return Buffer.from(frame.data, 'base64');
+    }));
+    expect(utf8.length).toBe(header.bytes);
+    expect(JSON.parse(utf8.toString('utf8'))).toEqual({
+      replay: { format: 'second-brain-replay', version: 1, date, focusUrl: captures[0].url,
+        captures: captures.map(({ url, title, domain, source }) => ({ url, title, domain, source })) },
+      captureTimestamps: captures.map(({ timestamp }) => timestamp),
+      passage: { url: captures[0].url, ...passage }, videoOnDemand: true, phoneVideo: true, sourceLessons: true,
+    });
+    expect(send({ action: 'removeDay', date })).toEqual({ removed: true });
+    const removed = runFrames(request({ action: 'streamReplay', ...fields }));
+    expect(JSON.parse(Buffer.from(removed[1].data, 'base64').toString('utf8'))).toEqual({ replay: null, removal: 'removed' });
   }, 30_000);
   it('delivers a current video in bounded native frames and blocks it after removal', async () => {
     const date = '2026-11-18';

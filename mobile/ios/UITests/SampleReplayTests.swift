@@ -36,9 +36,19 @@ final class SampleReplayTests: XCTestCase {
         let chapters = app.buttons["Chapters"]
         XCTAssertTrue(chapters.waitForExistence(timeout: 10))
         chapters.tap()
+        let chapterPicker = app.navigationBars["Chapters"]
+        XCTAssertTrue(chapterPicker.waitForExistence(timeout: 5))
+        chapterPicker.buttons["Cancel"].tap()
+        let resumed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Playing"), object: status)
+        wait(for: [resumed], timeout: 10)
+
+        chapters.tap()
+        XCTAssertTrue(chapterPicker.waitForExistence(timeout: 5))
         let recall = app.buttons["Can you explain the gap?"]
-        XCTAssertTrue(recall.waitForExistence(timeout: 5))
+        scrollTo(recall, in: app)
         recall.tap()
+        let playingAfterSeek = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Playing"), object: status)
+        wait(for: [playingAfterSeek], timeout: 10)
         let recallFromVideo = app.buttons["recall-from-video"]
         XCTAssertTrue(recallFromVideo.waitForExistence(timeout: 5))
         recallFromVideo.tap()

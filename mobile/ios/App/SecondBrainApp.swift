@@ -1236,6 +1236,8 @@ private struct ReplayVideoSheet: View {
     @State private var playback: AVPlayer.TimeControlStatus = .paused
     @State private var readyToRemember = false
     @State private var startedPlayback = false
+    @State private var showingChapters = false
+    @State private var resumeAfterChapters = false
 
     private var playbackDescription: String {
         if itemStatus == .failed { return "Video unavailable" }
@@ -1268,15 +1270,10 @@ private struct ReplayVideoSheet: View {
                     }
                     ToolbarItem(placement: .cancellationAction) {
                         if chapters.count > 1 {
-                            Menu("Chapters") {
-                                ForEach(chapters, id: \.start) { chapter in
-                                    Button {
-                                        player.seek(to: CMTime(seconds: chapter.start, preferredTimescale: 1000),
-                                                    toleranceBefore: .zero, toleranceAfter: .zero)
-                                    } label: {
-                                        Text(verbatim: chapter.title)
-                                    }
-                                }
+                            Button("Chapters") {
+                                resumeAfterChapters = player.timeControlStatus != .paused
+                                player.pause()
+                                showingChapters = true
                             }
                             .disabled(itemStatus != .readyToPlay)
                         }
@@ -1292,6 +1289,26 @@ private struct ReplayVideoSheet: View {
                         .accessibilityIdentifier("recall-from-video")
                     }
                 }
+        }
+        .sheet(isPresented: $showingChapters, onDismiss: resumeAfterChapterPicker) {
+            NavigationStack {
+                List(chapters, id: \.start) { chapter in
+                    Button {
+                        player.seek(to: CMTime(seconds: chapter.start, preferredTimescale: 1000),
+                                    toleranceBefore: .zero, toleranceAfter: .zero)
+                        showingChapters = false
+                    } label: {
+                        Text(verbatim: chapter.title)
+                    }
+                }
+                .navigationTitle("Chapters")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showingChapters = false }
+                    }
+                }
+            }
         }
         .onReceive(item.publisher(for: \.status).receive(on: RunLoop.main)) { itemStatus = $0 }
         .onReceive(player.publisher(for: \.timeControlStatus).receive(on: RunLoop.main)) { playback = $0 }
@@ -1313,12 +1330,25 @@ private struct ReplayVideoSheet: View {
             }
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .active { startPlaybackWhenActive() }
-            else { rememberPlayback() }
+            if phase == .active {
+                startPlaybackWhenActive()
+            } else {
+                resumeAfterChapters = false
+                rememberPlayback()
+            }
         }
         .onDisappear {
+            resumeAfterChapters = false
             rememberPlayback()
             player.pause()
+        }
+    }
+
+    private func resumeAfterChapterPicker() {
+        let shouldResume = resumeAfterChapters
+        resumeAfterChapters = false
+        if shouldResume && scenePhase == .active && item.status == .readyToPlay {
+            player.play()
         }
     }
 

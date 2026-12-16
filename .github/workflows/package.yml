@@ -1,6 +1,8 @@
 name: Package Second Brain
 
 on:
+  push:
+    branches: [release/second-brain-candidate]
   workflow_dispatch:
     inputs:
       extension_id:
@@ -108,13 +110,13 @@ jobs:
           name: second-brain-five-minute-demo
           path: release/demo
       - name: Check the earlier Chromium workflow run
-        if: inputs.previous_chromium_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.previous_chromium_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS_RUN_ID: ${{ inputs.previous_chromium_run_id }}
         run: bash scripts/release/check-baseline-run.sh "$PREVIOUS_RUN_ID" .github/workflows/package.yml
       - name: Download the earlier Chromium package
-        if: inputs.previous_chromium_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.previous_chromium_run_id != ''
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
@@ -173,7 +175,7 @@ jobs:
           path: release/generated-demo/
           if-no-files-found: error
       - name: Verify upgrade from the earlier package
-        if: inputs.previous_chromium_run_id != ''
+        if: github.event_name == 'workflow_dispatch' && inputs.previous_chromium_run_id != ''
         env:
           BROWSER_EXECUTABLE: ${{ steps.browser.outputs.executable }}
         run: |

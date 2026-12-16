@@ -3,7 +3,7 @@ name: Verify Second Brain
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, release/second-brain-candidate]
   workflow_dispatch:
     inputs:
       previous_android_run_id:

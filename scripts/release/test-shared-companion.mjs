@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { connect, until } from './chromium-devtools.mjs';
+
+const [chromeExecutable, edgeExecutable, extension, companion] = process.argv.slice(2).map(argument => path.resolve(argument));
+assert.ok(chromeExecutable && edgeExecutable && extension && companion,
+  'Usage: node scripts/release/test-shared-companion.mjs <Chrome executable> <Edge executable> <unpacked extension> <companion archive directory>');
+
+const chromeBrowser = process.env.SECOND_BRAIN_TEST_BROWSER === 'chrome-for-testing' ? 'chrome-for-testing' : 'chrome';
+const temporary = mkdtempSync(path.join(os.tmpdir(), 'second-brain-shared-companion-'));
+const home = path.join(temporary, 'home');
+const config = path.join(home, '.config');
+const env = { ...process.env, HOME: home, XDG_CONFIG_HOME: config, CHROME_CONFIG_HOME: path.join(temporary, 'browser-defaults'),
+  SECOND_BRAIN_DATA_DIR: path.join(home, '.second-brain'), TZ: 'UTC' };
+const host = 'com.second_brain.export_host';
+const date = new Date().toISOString().slice(0, 10);
+const prior = new Date(Date.parse(date) - 86_400_000).toISOString().slice(0, 10);
+const capture = { url: 'https://example.org/map', title: 'Neighborhood map', domain: 'example.org',
+  timestamp: Date.parse(`${date}T12:00:00Z`), source: 'manual' };
+const alternate = { url: 'https://example.org/stops', title: 'Transit stops', domain: 'example.org',
+  timestamp: Date.parse(`${prior}T12:00:00Z`), source: 'manual' };
+const opened = [];
+
+async function launch(browser, executable, configFolder) {
+  const unpacked = path.join(temporary, browser);
+  cpSync(extension, unpacked, { recursive: true });
+  const profile = path.join(config, configFolder);
+  const process = spawn(executable, ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
+    '--disable-background-networking', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',
+    `--user-data-dir=${profile}`, 'about:blank'], { env, stdio: ['ignore', 'ignore', 'inherit', 'pipe', 'pipe'] });
+  const closed = new Promise(resolve => {
+    process.once('close', resolve);
+    process.once('error', resolve);
+  });
+  const cdp = connect(process);
+  opened.push({ cdp, process, closed });
+  const { id } = await cdp('Extensions.loadUnpacked', { path: unpacked });
+  const origin = `chrome-extension://${id}`;
+  const manifest = path.join(profile, 'NativeMessagingHosts', `${host}.json`);
+  execFileSync(path.join(companion, 'install.sh'), ['--browser', browser, '--extension-id', id],
+    { env, stdio: 'inherit', timeout: 90_000 });
+  async function page(location) {
+    const { targetId } = await cdp('Target.createTarget', { url: `${origin}/${location}` });
+    const { sessionId } = await cdp('Target.attachToTarget', { targetId, flatten: true });
+    return async expression => {
+      const { result, exceptionDetails } = await cdp('Runtime.evaluate', {
+        expression, awaitPromise: true, returnByValue: true, userGesture: true,
+      }, sessionId);
+      if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+      return result.value;
+    };
+  }
+  const evaluate = await page('replay.html?sample=1');
+  await until(() => evaluate("Boolean(globalThis.chrome?.storage?.local && document.querySelector('#topic')?.textContent)"),
+    `${browser} sample replay`);
+  const native = message => evaluate(`chrome.runtime.sendNativeMessage(${JSON.stringify(host)}, ${JSON.stringify(message)})`);
+  const write = data => evaluate(`chrome.storage.local.set(${JSON.stringify(data)})`);
+  const read = keys => evaluate(`chrome.storage.local.get(${JSON.stringify(keys)})`);
+  const sync = () => evaluate("chrome.runtime.sendMessage({ action: 'syncCaptures' })");
+  return { id, manifest, page, native, write, read, sync };
+}
+
+async function closeBrowser({ cdp, process, closed }) {
+  if (process.exitCode === null && process.signalCode === null) {
+    void cdp('Browser.close').catch(() => {});
+    await Promise.race([closed, delay(2500, undefined, { ref: false })]);
+    if (process.exitCode === null && process.signalCode === null) process.kill('SIGKILL');
+  }
+  await closed;
+}
+
+try {
+  mkdirSync(home);
+  const chrome = await launch(chromeBrowser, chromeExecutable, chromeBrowser === 'chrome' ? 'google-chrome' : 'google-chrome-for-testing');
+  const edge = await launch('edge', edgeExecutable, 'microsoft-edge');
+  assert.notEqual(chrome.id, edge.id);
+  for (const browser of [chrome, edge]) {
+    const registration = JSON.parse(readFileSync(browser.manifest, 'utf8'));
+    assert.deepEqual(registration.allowed_origins, [`chrome-extension://${browser.id}/`]);
+    assert.deepEqual(await browser.native({ action: 'ping' }), { pong: true });
+  }
+  console.log('PASS both browser registrations reached the same companion with distinct extension IDs');
+
+  const bucket = `captures:${date}`;
+  await chrome.write({ captureLayout: 1, [bucket]: [capture] });
+  assert.equal((await chrome.sync()).success, true);
+  const sharedReplay = await edge.native({ action: 'getReplay', date });
+  assert.equal(sharedReplay.replay.captures[0]?.url, capture.url);
+  console.log('PASS Edge opened a captured item synced from Chrome');
+
+  const recovery = `${edge.manifest}.offline`;
+  renameSync(edge.manifest, recovery);
+  const otherBucket = `captures:${prior}`;
+  const reflection = `reflection:${date}`;
+  await edge.write({ captureLayout: 1, [bucket]: [capture], [otherBucket]: [alternate],
+    [reflection]: { prompt: 'What should I check?', text: 'Review the map.', revision: 'b2f39af2-f486-4dcf-bdd5-c60855d29bbb' } });
+  assert.equal((await edge.sync()).success, false);
+  assert.equal((await edge.read([bucket]))[bucket]?.[0]?.acknowledged, undefined);
+
+  const review = await chrome.page(`replay.html?date=${date}`);
+  await until(() => review("document.querySelector('#primary-source')?.textContent.includes('Neighborhood map')"), 'Chrome’s shared source');
+  await review("document.querySelector('#remove-day').click(); document.querySelector('#remove-confirmation button[value=remove]').click()");
+  await until(async () => (await chrome.read([`removedDay:${date}`]))[`removedDay:${date}`] === 'removed', 'companion removal confirmed in Chrome');
+
+  renameSync(recovery, edge.manifest);
+  assert.equal((await edge.sync()).success, true);
+  const stored = await edge.read([bucket, otherBucket, reflection, `removedDay:${date}`]);
+  assert.equal(stored[`removedDay:${date}`], 'removed');
+  assert.deepEqual(stored[bucket], []);
+  assert.equal(stored[reflection], null);
+  assert.equal(stored[otherBucket]?.[0]?.acknowledged, true);
+  assert.deepEqual(await chrome.native({ action: 'getReplay', date }), { replay: null, removal: 'removed' });
+  assert.equal((await chrome.native({ action: 'getReplay', date: prior })).replay.captures[0]?.url, alternate.url);
+  console.log('PASS Chrome removal cleared Edge’s stale local day on reconnect and preserved the other day');
+} finally {
+  await Promise.all(opened.map(closeBrowser));
+  rmSync(temporary, { recursive: true, force: true });
+}

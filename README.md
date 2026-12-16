@@ -194,7 +194,7 @@ cd second-brain-companion
 ~/.second-brain/bin/second-brain --help
 ```
 
-Use `--browser chromium` for Chromium, `--browser edge` for Microsoft Edge Stable on Linux or macOS, or `--browser comet` for Comet on macOS. Repeat the browser option to register the same extension ID in multiple browsers. The installed companion uses the Node runtime in the archive. The installer keeps the existing local capture database on upgrades. For optional hourly processing, use the automation instructions below from `~/.second-brain/companion/current`. The video renderer has separate Python, font, narration, and encoding dependencies described above.
+Use `--browser chromium` for Chromium, `--browser edge` for Microsoft Edge Stable on Linux or macOS, or `--browser comet` for Comet on macOS. To share the local library between Chrome and Edge, run the setup command shown in each browser so the installer registers each extension ID. If the IDs are identical, you can repeat `--browser` in one command. The installed companion uses the Node runtime in the archive. The installer keeps the existing local capture database on upgrades. For optional hourly processing, use the automation instructions below from `~/.second-brain/companion/current`. The video renderer has separate Python, font, narration, and encoding dependencies described above.
 
 To remove the desktop companion software, run `./install.sh --uninstall` from the extracted archive. It unregisters the companion from the browsers in your current profile configuration and stops hourly runs installed for the companion. The capture database, configuration, and generated files are available after reinstall. Remove the browser extension separately through your browser's extension manager if desired.
 

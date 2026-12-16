@@ -160,6 +160,14 @@ jobs:
             "$BROWSER_EXECUTABLE" release/unpacked release/second-brain-companion \
             release/screenshots/chrome-daily-replay.jpg release/demo/second-brain-sample.html \
             release/screenshots/chrome-recall.jpg release/demo/second-brain-generated-demo.html
+      - name: Verify Chrome and Edge share one local library
+        if: matrix.browser == 'chrome-for-testing'
+        env:
+          BROWSER_EXECUTABLE: ${{ steps.browser.outputs.executable }}
+        run: |
+          edge="$(command -v microsoft-edge || command -v microsoft-edge-stable)"
+          xvfb-run -a node scripts/release/test-shared-companion.mjs \
+            "$BROWSER_EXECUTABLE" "$edge" release/unpacked release/second-brain-companion
       - name: Prepare the generated demo download
         if: matrix.browser == 'chrome-for-testing'
         run: |

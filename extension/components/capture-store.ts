@@ -14,9 +14,10 @@ const LegacySchema = z.record(z.string(), z.array(CaptureEntrySchema));
 export type StoredCapture = z.infer<typeof StoredCaptureSchema>;
 export type DayRemoval = 'pending' | 'removed' | 'archived';
 export const REFLECTION_LIMIT = 4000;
+const replaceLoneSurrogates = (text: string) => text.replace(/[\uD800-\uDFFF]/gu, '\uFFFD');
 const ReflectionDraftSchema = z.object({
-  text: z.string().trim().min(1).max(REFLECTION_LIMIT),
-  prompt: z.string().max(REFLECTION_LIMIT),
+  text: z.string().trim().min(1).max(REFLECTION_LIMIT).transform(replaceLoneSurrogates),
+  prompt: z.string().max(REFLECTION_LIMIT).transform(replaceLoneSurrogates),
 });
 const ReflectionSchema = ReflectionDraftSchema.extend({ revision: z.uuid() });
 const RecallDraftsSchema = z.array(z.object({ url: z.url(), prompt: z.string(), text: z.string().max(REFLECTION_LIMIT) }));

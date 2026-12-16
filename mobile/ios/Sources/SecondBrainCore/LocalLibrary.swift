@@ -312,9 +312,18 @@ public struct LocalLibrary: Sendable {
             let current = try readIfPresent { try JSONDecoder().decode(SavedReflection.self, from: Data(contentsOf: file)) }
             guard current?.revision == revision else { throw LibraryError.reflectionChanged }
             if let content {
+                let question: String
+                if let current {
+                    question = current.prompt
+                } else {
+                    var characters = prompt.utf16.prefix(SavedReflection.characterLimit)
+                    if let last = characters.last, (0xD800...0xDBFF).contains(last) {
+                        characters = characters.dropLast()
+                    }
+                    question = String(decoding: characters, as: UTF16.self)
+                }
                 let note = SavedReflection(
-                    prompt: current?.prompt ?? String(decoding: prompt.utf16.prefix(SavedReflection.characterLimit), as: UTF16.self),
-                    text: content, revision: UUID()
+                    prompt: question, text: content, revision: UUID()
                 )
                 try protectedWrite(try JSONEncoder().encode(note), to: file)
                 written = note

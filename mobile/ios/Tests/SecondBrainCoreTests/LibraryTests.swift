@@ -695,6 +695,23 @@ final class LibraryTests: XCTestCase {
         XCTAssertTrue(try library.reflectionDates().isEmpty)
     }
 
+    func testReflectionBackupKeepsWholeEmojiAtThePromptLimit() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let library = try LocalLibrary(directory: directory.appendingPathComponent("Library"))
+        let prefix = String(repeating: "a", count: SavedReflection.characterLimit - 1)
+        let fits = String(prefix.dropLast()) + "🌳"
+        try library.writeReflection(for: "2026-12-13", prompt: prefix + "🌳", text: "Saved note", replacing: nil)
+        try library.writeReflection(for: "2026-12-14", prompt: fits, text: "Saved note", replacing: nil)
+
+        let archive = directory.appendingPathComponent("backup.json")
+        try library.exportLibraryBackup().write(to: archive)
+        let restored = try LocalLibrary(directory: directory.appendingPathComponent("Recipient"))
+        XCTAssertEqual(try restored.importLibraryBackup(archive).reflections, 2)
+        XCTAssertEqual(try restored.reflection(for: "2026-12-13")?.prompt, prefix)
+        XCTAssertEqual(try restored.reflection(for: "2026-12-14")?.prompt, fits)
+    }
+
     func testShareRecoveryRemovesOnlyStaleTemporaryFiles() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

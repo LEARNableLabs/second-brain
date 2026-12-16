@@ -278,7 +278,12 @@ final class LocalLibrary extends SQLiteOpenHelper {
             if (content == null) {
                 database.delete("reflections", "day = ?", new String[]{day});
             } else {
-                String question = current == null ? prompt.substring(0, Math.min(prompt.length(), REFLECTION_LIMIT)) : current.prompt;
+                String question = current == null ? prompt : current.prompt;
+                if (current == null && question.length() > REFLECTION_LIMIT) {
+                    int end = REFLECTION_LIMIT;
+                    if (Character.isHighSurrogate(question.charAt(end - 1))) end--;
+                    question = question.substring(0, end);
+                }
                 ContentValues values = reflectionValues(day, question, content);
                 if (database.insertWithOnConflict("reflections", null, values, SQLiteDatabase.CONFLICT_REPLACE) < 0) {
                     throw new IllegalStateException("Could not save the reflection.");

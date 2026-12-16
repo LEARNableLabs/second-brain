@@ -128,7 +128,7 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     try {
       const prompt = entry.saved?.prompt || entry.prompt;
       entry.saved = await writeReflection(entry.date, deleting ? null : {
-        text, prompt: prompt.slice(0, REFLECTION_LIMIT),
+        text, prompt: prompt.slice(0, REFLECTION_LIMIT).replace(/[\uD800-\uDBFF]$/u, ''),
       }, entry.saved?.revision);
       if (active !== entry) return;
       field.value = entry.saved?.text ?? '';

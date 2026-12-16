@@ -43,6 +43,16 @@ it('blocks a stale editor and rejects blank entries', async () => {
   expect(await getReflection(day)).toEqual(changed);
 });
 
+it('exports older reflection questions with valid Unicode and retains whole emoji', async () => {
+  const prefix = 'a'.repeat(3999);
+  state['reflection:' + day] = { ...draft, prompt: `${prefix}\ud83c` };
+  state['reflection:' + earlier] = { ...draft, prompt: `${prefix.slice(1)}🌳` };
+  const archive = await createBrowserBackup();
+  expect(archive.reflections[day]).toEqual({ ...draft, prompt: `${prefix}�` });
+  expect(archive.reflections[earlier]).toEqual(state['reflection:' + earlier]);
+  expect(JSON.stringify(archive)).not.toContain('\\ud83c');
+});
+
 it('isolates recall drafts by source and question and discards them when the date is removed', async () => {
   const context = { date: day, url: 'https://example.org/temperature', prompt: draft.prompt };
   const anotherQuestion = { ...context, prompt: 'What would you measure first?' };
@@ -85,6 +95,20 @@ it('merges a recall answer into an unsaved reflection draft and writes only when
     expect(await getReflection(day)).toEqual(saved);
     document.querySelector('#reflection-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(async () => expect(await getReflection(day)).toMatchObject({ prompt: draft.prompt, text: field.value }));
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+it('saves a reflection without cutting an emoji in half at the question limit', async () => {
+  const prefix = 'a'.repeat(3999);
+  document.body.innerHTML = readFileSync('entrypoints/replay/index.html', 'utf8').split('<body>')[1].split('</body>')[0];
+  try {
+    const editor = prepareReflectionEditor(() => {});
+    editor.show(day, `${prefix}🌳`);
+    document.querySelector<HTMLTextAreaElement>('#reflection-text')!.value = draft.text;
+    document.querySelector('#reflection-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(async () => expect(await getReflection(day)).toMatchObject({ text: draft.text, prompt: prefix }));
   } finally {
     document.body.replaceChildren();
   }

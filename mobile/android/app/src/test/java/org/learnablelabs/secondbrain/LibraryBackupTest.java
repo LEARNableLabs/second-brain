@@ -153,6 +153,22 @@ public class LibraryBackupTest {
         }
     }
 
+    @Test public void reflectionCanBeTransferredWhenThePromptLimitFallsInsideAnEmoji() throws Exception {
+        String prefix = "a".repeat(LocalLibrary.REFLECTION_LIMIT - 1);
+        String emoji = "\uD83C\uDF33";
+        String backup;
+        try (LocalLibrary library = new LocalLibrary(phone())) {
+            library.writeReflection(KEPT, prefix + emoji, PASSAGE, null);
+            library.writeReflection(REMOVED, prefix.substring(1) + emoji, PASSAGE, null);
+            backup = library.exportLibraryBackup();
+        }
+        try (LocalLibrary restored = new LocalLibrary(phone())) {
+            assertEquals(2, restored.importLibraryBackup(new ByteArrayInputStream(backup.getBytes(StandardCharsets.UTF_8))).reflections);
+            assertEquals(prefix, restored.reflection(KEPT).prompt);
+            assertEquals(prefix.substring(1) + emoji, restored.reflection(REMOVED).prompt);
+        }
+    }
+
     @Test public void versionFiveLibraryKeepsItsSavedLinkAndCanRememberRemovedDates() throws Exception {
         Context phone = phone();
         File database = new File(phone.getNoBackupFilesDir(), "second-brain.db");

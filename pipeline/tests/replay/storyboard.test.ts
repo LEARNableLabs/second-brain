@@ -100,7 +100,7 @@ it('teaches the quoted conditions before the example and holds the recall answer
   expect(answer.speech.join(' ')).toBe(quote);
 });
 
-it('reveals long review prompts in parts and keeps each final question with its follow-up', () => {
+it('reveals long prompts in parts and restores the whole scenario during practice and recall', () => {
   const context = 'A commuter is comparing two unfamiliar stations with complicated pedestrian connections and intermittent escalator closures.';
   const identifier = 'Northbound_Riverside_Stadium_Connector_WheelchairAccessible_PlatformLevel_Transfer_WeekendReplacement_2026';
   const action = 'Where would you add extra time before relying on the connection? Explain your choice.';
@@ -118,8 +118,10 @@ it('reveals long review prompts in parts and keeps each final question with its 
   expect(practice?.panelCues).toEqual([0, 1, 2]);
   expect(practice?.panels.map(panel => 'text' in panel ? panel.text : '').join(' ')).toBe(exercise);
   expect(practice?.panels.at(-1)).toEqual({ label: 'EXERCISE 3 OF 3', text: action });
+  expect(practice?.pausePanel).toEqual({ label: 'EXERCISE', text: exercise });
   expect(practice?.pause).toBe(45);
   expect(recall?.panels.at(-1)).toMatchObject({ text: `Both stations offer a bus transfer. ${recallQuestion}` });
   expect(recall?.speech.join(' ')).toBe(question);
+  expect(recall?.pausePanel).toEqual({ label: 'QUESTION', text: question });
   expect(recall?.pause).toBe(18);
 });

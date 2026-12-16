@@ -9,6 +9,7 @@ interface Scene {
   speech: string[];
   panelCues?: number[];
   diagram?: 'worked_steps' | 'day_overview';
+  pausePanel?: { label: string; text: string };
   pause?: number;
   timer?: string;
 }
@@ -86,7 +87,7 @@ function textSteps(text: string, singleLabel: string, stepLabel: string) {
   return narratedSteps(parts, singleLabel, stepLabel, 4);
 }
 
-function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diagram' | 'panelCues' | 'speech'> {
+function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diagram' | 'panelCues' | 'speech' | 'pausePanel'> {
   const speech = speechCues(text, true);
   if (speech.length === 1) return { panels: [{ label, text }], speech };
   // Group from the end so a short follow-up stays with the question during the countdown.
@@ -100,7 +101,8 @@ function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diag
       pages.push(part);
     }
   }
-  return narratedSteps(pages.reverse(), label, label, pages.length);
+  const steps = narratedSteps(pages.reverse(), label, label, pages.length);
+  return { ...steps, pausePanel: { label, text } };
 }
 
 function workedExample(example: string): Scene {

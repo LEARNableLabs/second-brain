@@ -153,6 +153,30 @@ class ReplayVideoTest(unittest.TestCase):
                 self.assertNotEqual(setup.crop(card).tobytes(), question.crop(card).tobytes())
                 self.assertEqual(countdown.crop(card).tobytes(), question.crop(card).tobytes())
 
+    def test_countdown_displays_the_full_prompt_after_narrating_each_part(self):
+        context = ("A commuter is comparing two unfamiliar stations with complicated pedestrian connections "
+                   "and intermittent escalator closures. The express bus leaves from a separate building "
+                   "during renovation, so a transfer that looks simple on the map can take longer in practice.")
+        question = "Which part of the transfer would you time before recommending the connection? Explain your choice."
+        panel = {"label": "QUESTION", "text": f"{context} {question}"}
+        scene = {
+            "label": "FROM MEMORY", "title": "Check your understanding", "diagram": "worked_steps",
+            "panels": [{"label": "QUESTION 1 OF 2", "text": context},
+                       {"label": "QUESTION 2 OF 2", "text": question}],
+            "pausePanel": panel, "timer": "Recall before the answer",
+        }
+        with patch("render.fit_text", wraps=render.fit_text) as fit:
+            narrated = render.artwork(scene, 0, 1, 2, 1, None, 18)
+            countdown = render.artwork(scene, 0, 1, 2, 1, 17, 18)
+        body_fit = next(call for call in fit.call_args_list if call.args[1] == panel["text"])
+        self.assertNotEqual(narrated.crop((53, 190, 907, 396)).tobytes(),
+                            countdown.crop((53, 190, 907, 396)).tobytes())
+        _, visible = render.fit_text(*body_fit.args, **body_fit.kwargs)
+        self.assertEqual(" ".join(visible.split()), panel["text"])
+        previous = render.artwork({**scene, "pausePanel": None}, 0, 1, 2, 1, 17, 18)
+        oversized = render.artwork({**scene, "pausePanel": {**panel, "text": "W" * 400}}, 0, 1, 2, 1, 17, 18)
+        self.assertEqual(oversized.tobytes(), previous.tobytes())
+
     def test_target_time_extends_activities_instead_of_static_slides(self):
         story = {
             "minimumDuration": 45,

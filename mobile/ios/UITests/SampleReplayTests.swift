@@ -72,6 +72,41 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertEqual(response.value as? String, "The map measures surfaces.")
     }
 
+    @MainActor func testGuidedReplaySavesAnAnswerToItsSourceQuestion() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_LIBRARY"] = UUID().uuidString
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_GUIDED_REPLAY"] = "1"
+        app.launch()
+
+        let replay = app.staticTexts["Source review"]
+        XCTAssertTrue(replay.waitForExistence(timeout: 10))
+        replay.tap()
+        let start = app.buttons["Start recall"]
+        scrollTo(start, in: app)
+        start.tap()
+        let question = "What did you learn from “What Are Heat Islands?”?"
+        let note = "Measure the air separately."
+        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["replay-answer"].exists)
+        XCTAssertFalse(app.buttons["Reveal the answer"].exists)
+        let response = app.textViews["Your answer (optional)"]
+        scrollTo(response, in: app)
+        response.tap()
+        response.typeText(note)
+        let save = app.buttons["Save answer to reflection"]
+        scrollTo(save, in: app)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
+        let reflection = app.buttons["Your reflection"]
+        scrollTo(reflection, in: app)
+        reflection.tap()
+        XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+        let editor = app.textViews["Your reflection"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, note)
+    }
+
     @MainActor func testReopensSavedRecallAnswerFromSearchAfterRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

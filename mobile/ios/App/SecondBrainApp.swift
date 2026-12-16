@@ -30,7 +30,18 @@ private enum SimulatorLibrary {
                 guard let sample = Bundle.main.url(forResource: "sample-replay", withExtension: "json") else {
                     throw LibraryError.invalidReplay
                 }
-                try library.importReplay(sample)
+                if ProcessInfo.processInfo.environment["SECOND_BRAIN_UI_TEST_GUIDED_REPLAY"] == "1" {
+                    guard var replay = try JSONSerialization.jsonObject(with: Data(contentsOf: sample)) as? [String: Any],
+                          let lesson = replay.removeValue(forKey: "lesson") as? [String: Any],
+                          let source = lesson["sourceUrl"] as? String else { throw LibraryError.invalidReplay }
+                    replay["focusUrl"] = source
+                    let fixture = directory.appendingPathComponent("guided-ui-test.json")
+                    defer { try? files.removeItem(at: fixture) }
+                    try JSONSerialization.data(withJSONObject: replay).write(to: fixture, options: .atomic)
+                    try library.importReplay(fixture)
+                } else {
+                    try library.importReplay(sample)
+                }
             }
             return library
         }
@@ -732,6 +743,11 @@ private struct ReplayView: View {
     @State private var recallStatus = ""
     @State private var savingRecall = false
 
+    private var recallPrompt: String {
+        replay.lesson?.question ?? replay.reviewSource.map { "What did you learn from “\($0.label)”?" }
+            ?? "What did you learn from the source you revisited?"
+    }
+
     private var movieURL: URL? {
         if saved == nil {
             return Bundle.main.url(forResource: "sample_replay_video", withExtension: "mp4")
@@ -793,6 +809,7 @@ private struct ReplayView: View {
             } else {
                 Section("Recall") {
                     Text("In one sentence, say what you wanted to learn from this source.")
+                    Button("Start recall", action: beginRecall)
                 }
                 Section("Check and apply") {
                     if let source = replay.reviewSource, saved != nil, loadedSavedPassage {
@@ -806,11 +823,7 @@ private struct ReplayView: View {
             }
             if saved != nil {
                 NavigationLink("Your reflection") {
-                    ReflectionView(day: replay.date,
-                                   prompt: replay.lesson?.question
-                                       ?? replay.reviewSource.map { "What did you learn from “\($0.label)”?" }
-                                       ?? "What did you learn from the source you revisited?",
-                                   onChanged: onReflectionChanged)
+                    ReflectionView(day: replay.date, prompt: recallPrompt, onChanged: onReflectionChanged)
                 }
             }
             Section(saved == nil ? "Example visits" : "Captured items") {
@@ -889,48 +902,49 @@ private struct ReplayView: View {
             Text(verbatim: replayError ?? "")
         }
         .fullScreenCover(isPresented: $recalling, onDismiss: rememberRecallDraft) {
-            if let lesson = replay.lesson {
-                NavigationStack {
-                    List {
-                        Section("Check your understanding") {
-                            Text(verbatim: lesson.question)
-                            Text("Your answer (optional)")
-                            TextEditor(text: $recallResponse)
-                                .frame(minHeight: 110)
-                                .accessibilityLabel("Your answer (optional)")
-                                .disabled(savingRecall)
-                                .onChange(of: recallResponse) { value in
-                                    if value.utf16.count > SavedReflection.characterLimit {
-                                        var length = 0
-                                        recallResponse = String(value.prefix { character in
-                                            length += String(character).utf16.count
-                                            return length <= SavedReflection.characterLimit
-                                        })
-                                    }
+            NavigationStack {
+                List {
+                    Section("Check your understanding") {
+                        Text(verbatim: recallPrompt)
+                        Text("Your answer (optional)")
+                        TextEditor(text: $recallResponse)
+                            .frame(minHeight: 110)
+                            .accessibilityLabel("Your answer (optional)")
+                            .disabled(savingRecall)
+                            .onChange(of: recallResponse) { value in
+                                if value.utf16.count > SavedReflection.characterLimit {
+                                    var length = 0
+                                    recallResponse = String(value.prefix { character in
+                                        length += String(character).utf16.count
+                                        return length <= SavedReflection.characterLimit
+                                    })
                                 }
+                            }
+                        if let lesson = replay.lesson {
                             DisclosureGroup("Reveal the answer") {
                                 Text(verbatim: lesson.answer)
                                     .accessibilityIdentifier("replay-answer")
                             }
-                            if saved != nil {
-                                Text("Your draft stays on this phone.").foregroundStyle(.secondary)
-                                Button("Save answer to reflection") { Task { await saveRecallResponse(prompt: lesson.question) } }
-                                    .disabled(savingRecall || recallResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                                NavigationLink("Your reflection") {
-                                    ReflectionView(day: replay.date, prompt: lesson.question, onChanged: onReflectionChanged)
-                                }
-                                .disabled(savingRecall)
+                        }
+                        if saved != nil {
+                            Text("Your draft stays on this phone.").foregroundStyle(.secondary)
+                            Button("Save answer to reflection") { Task { await saveRecallResponse(prompt: recallPrompt) } }
+                                .disabled(savingRecall || recallResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            NavigationLink("Your reflection") {
+                                ReflectionView(day: replay.date, prompt: recallPrompt, onChanged: onReflectionChanged)
                             }
-                            if !recallStatus.isEmpty { Text(verbatim: recallStatus) }
+                            .disabled(savingRecall)
                         }
+                        if !recallStatus.isEmpty { Text(verbatim: recallStatus) }
                     }
-                    .scrollDismissesKeyboard(.interactively)
-                    .navigationTitle("Recall")
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Back to lesson") { recalling = false }.disabled(savingRecall)
-                        }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .navigationTitle("Recall")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(replay.lesson == nil ? "Back to replay" : "Back to lesson") { recalling = false }
+                            .disabled(savingRecall)
                     }
                 }
             }
@@ -946,7 +960,7 @@ private struct ReplayView: View {
         }) {
             if let player, let item = player.currentItem {
                 ReplayVideoSheet(player: player, item: item, bookmark: playbackBookmark,
-                                 onRecall: replay.lesson == nil ? nil : { recallAfterVideo = true })
+                                 onRecall: { recallAfterVideo = true })
             }
         }
         .onChange(of: scenePhase) { phase in
@@ -1173,7 +1187,7 @@ private struct ReplayVideoSheet: View {
     let player: AVPlayer
     let item: AVPlayerItem
     let bookmark: ReplayPlaybackBookmark?
-    let onRecall: (() -> Void)?
+    let onRecall: () -> Void
     @State private var chapters: [ReplayVideoChapter] = []
     @State private var itemStatus: AVPlayerItem.Status = .unknown
     @State private var playback: AVPlayer.TimeControlStatus = .paused
@@ -1228,13 +1242,11 @@ private struct ReplayVideoSheet: View {
                         Button("Done") { dismiss() }
                     }
                     ToolbarItem(placement: .bottomBar) {
-                        if let onRecall {
-                            Button("Start recall") {
-                                onRecall()
-                                dismiss()
-                            }
-                            .accessibilityIdentifier("recall-from-video")
+                        Button("Start recall") {
+                            onRecall()
+                            dismiss()
                         }
+                        .accessibilityIdentifier("recall-from-video")
                     }
                 }
         }

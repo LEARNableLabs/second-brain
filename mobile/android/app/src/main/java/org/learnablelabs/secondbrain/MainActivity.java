@@ -909,10 +909,9 @@ public final class MainActivity extends Activity {
         showReplay(id, replay, false, false);
     }
 
-    private void playReplay(String id, boolean canRecall) {
+    private void playReplay(String id) {
         startActivityForResult(new Intent(this, ReplayPlayerActivity.class)
                 .putExtra(ReplayPlayerActivity.PLAY_SAMPLE, id == null)
-                .putExtra(ReplayPlayerActivity.OFFER_RECALL, canRecall)
                 .putExtra("replayId", id), PLAY_REPLAY);
     }
 
@@ -975,8 +974,9 @@ public final class MainActivity extends Activity {
         openedReplay = replayKey;
         JSONObject selectedVisit = replay.captures.optJSONObject(visit);
         reviewedVisit = selectedVisit == null ? -1 : visit;
-        recalling = selectedVisit == null && startRecall && replay.lesson != null;
-        answerRevealed = revealAnswer && recalling;
+        JSONObject lesson = replay.lesson;
+        recalling = selectedVisit == null && startRecall;
+        answerRevealed = revealAnswer && recalling && lesson != null;
         reviewDay = null;
         reviewSource = null;
         body.removeAllViews();
@@ -992,14 +992,13 @@ public final class MainActivity extends Activity {
         button("Back to library", this::showLibrary);
         boolean sample = id == null;
         text(sample ? "Sample day · Fictional activity" : replay.date);
-        JSONObject lesson = replay.lesson;
         if (sample) {
-            button("Watch the five-minute sample", () -> playReplay(null, lesson != null));
+            button("Watch the five-minute sample", () -> playReplay(null));
             if (!recalling) button("Read the video transcript", this::showSampleTranscript);
         } else {
             File video = ReplayVideo.file(this, id);
             if (video.isFile()) {
-                button("Watch replay video", () -> playReplay(id, lesson != null));
+                button("Watch replay video", () -> playReplay(id));
                 if (!recalling) {
                     JSONArray transcript = ReplayVideo.readTranscript(video);
                     if (transcript != null) button("Read the video transcript", () -> showTranscript(transcript));
@@ -1007,7 +1006,8 @@ public final class MainActivity extends Activity {
             }
         }
         String sourceLabel = ReplayFile.captureLabel(replay.reviewSource);
-        if (lesson == null) {
+        String prompt = lesson == null ? "What did you learn from “" + sourceLabel + "”?" : lesson.optString("question");
+        if (lesson == null && !recalling) {
             showReplaySourceReview(id, replay, replay.reviewSource, () -> showReplay(id, replay));
             if (visitResponse != null) visitResponse.setText(visitDraft);
         } else if (!recalling) {
@@ -1026,7 +1026,7 @@ public final class MainActivity extends Activity {
             button("Start recall", () -> showReplay(id, replay, true, false));
         } else {
             heading("Check your understanding");
-            text(lesson.optString("question"));
+            text(prompt);
             EditText response = new EditText(this);
             response.setHint("Your answer (optional)");
             response.setContentDescription("Your answer (optional)");
@@ -1038,28 +1038,29 @@ public final class MainActivity extends Activity {
             recallResponse = response;
             body.addView(response);
             if (!sample) text("Your draft stays on this phone.");
-            Button reveal = button(answerRevealed ? "Hide answer" : "Reveal answer", () -> {});
-            TextView answer = text(lesson.optString("answer"));
-            answer.setVisibility(answerRevealed ? View.VISIBLE : View.GONE);
-            answer.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            reveal.setOnClickListener(view -> {
-                answerRevealed = !answerRevealed;
+            if (lesson != null) {
+                Button reveal = button(answerRevealed ? "Hide answer" : "Reveal answer", () -> {});
+                TextView answer = text(lesson.optString("answer"));
                 answer.setVisibility(answerRevealed ? View.VISIBLE : View.GONE);
-                reveal.setText(answerRevealed ? "Hide answer" : "Reveal answer");
-            });
+                answer.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                reveal.setOnClickListener(view -> {
+                    answerRevealed = !answerRevealed;
+                    answer.setVisibility(answerRevealed ? View.VISIBLE : View.GONE);
+                    reveal.setText(answerRevealed ? "Hide answer" : "Reveal answer");
+                });
+            }
             if (!sample) {
                 TextView status = text("");
                 status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 button("Save answer to reflection", () -> {
                     String draft = response.getText().toString().trim();
                     if (draft.isEmpty()) response.setError("Write an answer first.");
-                    else status.setText(saveRecallResponse(replay.date, lesson.optString("question"), draft));
+                    else status.setText(saveRecallResponse(replay.date, prompt, draft));
                 });
             }
-            button("Back to lesson", () -> showReplay(id, replay));
+            button(lesson == null ? "Back to replay" : "Back to lesson", () -> showReplay(id, replay));
         }
         if (!sample) {
-            String prompt = lesson == null ? "What did you learn from “" + sourceLabel + "”?" : lesson.optString("question");
             button("Your reflection", () -> showReflection(replay.date, prompt));
         }
         if (!recalling) {

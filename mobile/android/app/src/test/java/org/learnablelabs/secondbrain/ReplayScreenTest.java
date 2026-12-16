@@ -483,6 +483,56 @@ public class ReplayScreenTest {
     }
 
     @Test
+    @Config(sdk = {26, 35, 36})
+    public void guidedVideoReturnsToSourceRecallAndSavesItsQuestion() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ReplayFile example = sample();
+        JSONObject guided = new JSONObject(example.json.toString());
+        guided.put("focusUrl", "https://science.nasa.gov/mission/europa-clipper/");
+        guided.remove("lesson");
+        ReplayFile replay = new ReplayFile(guided);
+        String id;
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            id = library.saveReplay(replay);
+        }
+        File movie = ReplayVideo.file(context, id);
+        Files.createDirectories(movie.getParentFile().toPath());
+        try (InputStream sampleVideo = context.getResources().openRawResource(R.raw.sample_replay_video)) {
+            Files.copy(sampleVideo, movie.toPath());
+        }
+        String prompt = "What did you learn from “Europa Clipper”?";
+        String response = "An ocean can be hidden beneath the ice.";
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, replay.date + " · Source review");
+            click(screen, "Watch replay video");
+            IntentForResult launch = Shadows.shadowOf(screen.get()).getNextStartedActivityForResult();
+            try (ActivityController<ReplayPlayerActivity> playback =
+                         Robolectric.buildActivity(ReplayPlayerActivity.class, launch.intent).setup()) {
+                View recall = find(playback.get().findViewById(android.R.id.content), "Start recall");
+                assertNotNull(recall);
+                assertTrue(recall.performClick());
+                screen.get().onActivityResult(launch.requestCode, Shadows.shadowOf(playback.get()).getResultCode(), null);
+            }
+            label(screen, prompt);
+            assertNull(find(screen.get().findViewById(android.R.id.content), "Reveal answer"));
+            ((EditText) ReflectionHelpers.getField(screen.get(), "recallResponse")).setText(response);
+            screen.recreate();
+            label(screen, response);
+            click(screen, "Save answer to reflection");
+            label(screen, "Answer saved to your reflection.");
+            click(screen, "Back to replay");
+            label(screen, "Watch replay video");
+        }
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            LocalLibrary.Reflection saved = library.reflection(replay.date);
+            assertEquals(prompt, saved.prompt);
+            assertEquals(response, saved.text);
+            assertEquals(response, library.recallDraft(id));
+            assertEquals(replay.json.toString(), library.exportReplay(id));
+        }
+    }
+
+    @Test
     @Config(sdk = {26, 36})
     public void importedRecallDraftSurvivesANewActivityAndStaysWithItsLesson() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
@@ -558,8 +608,7 @@ public class ReplayScreenTest {
     @Config(sdk = 36, qualifiers = "land")
     public void playerRecallButtonClearsTheDisplayCutoutAndNavigationBar() {
         Intent intent = new Intent(RuntimeEnvironment.getApplication(), ReplayPlayerActivity.class)
-                .putExtra(ReplayPlayerActivity.PLAY_SAMPLE, true)
-                .putExtra(ReplayPlayerActivity.OFFER_RECALL, true);
+                .putExtra(ReplayPlayerActivity.PLAY_SAMPLE, true);
         try (ActivityController<ReplayPlayerActivity> screen = Robolectric.buildActivity(ReplayPlayerActivity.class, intent).setup()) {
             ViewGroup content = screen.get().findViewById(android.R.id.content);
             ViewGroup root = (ViewGroup) content.getChildAt(0);

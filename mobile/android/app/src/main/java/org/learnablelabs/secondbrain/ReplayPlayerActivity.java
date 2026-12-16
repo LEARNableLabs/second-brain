@@ -24,7 +24,6 @@ import java.util.Locale;
 
 public final class ReplayPlayerActivity extends Activity {
     static final String PLAY_SAMPLE = "playSample";
-    static final String OFFER_RECALL = "offerRecall";
     private VideoView player;
     private MediaController controls;
     private boolean resumed;
@@ -76,16 +75,14 @@ public final class ReplayPlayerActivity extends Activity {
         chaptersButton.setVisibility(View.GONE);
         LinearLayout actions = new LinearLayout(this);
         actions.addView(chaptersButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (getIntent().getBooleanExtra(OFFER_RECALL, false)) {
-            Button recallButton = new Button(this);
-            recallButton.setText("Start recall");
-            recallButton.setAllCaps(false);
-            recallButton.setOnClickListener(view -> {
-                setResult(RESULT_OK);
-                finish();
-            });
-            actions.addView(recallButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        }
+        Button recallButton = new Button(this);
+        recallButton.setText("Start recall");
+        recallButton.setAllCaps(false);
+        recallButton.setOnClickListener(view -> {
+            setResult(RESULT_OK);
+            finish();
+        });
+        actions.addView(recallButton, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         layout.addView(actions);
         frame.addView(layout, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(frame);

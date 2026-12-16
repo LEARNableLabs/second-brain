@@ -1514,7 +1514,7 @@ try {
   assert.equal(reviewReflection.text, reviewAnswer);
   console.log('PASS offline guided video recall kept its playback position and saved a source-specific reflection');
 
-  const busyDate = '2025-10-14';
+  const busyDate = '2025-10-17';
   const busyCaptures = Array.from({ length: 620 }, (_, index) => ({
     url: `https://example.org/archive-${index}`, title: `Archive visit ${index}: ${'🌿'.repeat(430)}`,
     domain: 'example.org', timestamp: index + 1, source: 'live',

@@ -335,6 +335,45 @@ def import_phone_replay(fixture):
     print('PASS imported a desktop phone replay, reopened its video offline through rotation, and kept the recall response after restart', flush=True)
 
 
+def save_visit_takeaway(title, response):
+    tap_text(title, scroll=True)
+    find_text('Source review')
+    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Your takeaway'), 'the visit takeaway field')
+    tap(field)
+    adb('shell', 'input', 'text', response.replace(' ', '%s'), timeout=60)
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_text(response)
+    tap_text('Save takeaway to reflection', scroll=True)
+    find_text('Answer saved to your reflection.')
+
+
+def verify_visit_takeaways(entry, topic):
+    first_visit = 'Europa Clipper'
+    second_visit = 'Streams API concepts'
+    first_answer = 'Check the ice'
+    second_answer = 'Read in chunks'
+    followup = 'Compare the probes'
+    first_question = f'What did you learn from “{first_visit}”?'
+    second_question = f'What did you learn from “{second_visit}”?'
+
+    save_visit_takeaway(first_visit, first_answer)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_text(topic)
+    save_visit_takeaway(second_visit, second_answer)
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
+    tap_text(entry, scroll=True)
+    save_visit_takeaway(first_visit, followup)
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_text(topic)
+    tap_text('Your reflection', scroll=True)
+    find_text(first_question)
+    lines = [first_answer, second_question, second_answer, first_question, followup]
+    find_text(re.compile(r'\s+'.join(map(re.escape, lines))))
+    print('PASS reopened the app offline and kept the question with each saved visit takeaway', flush=True)
+
+
 def run_release(apks, bundletool, replay):
     adb_path = Path(shutil.which('adb')).resolve()
     subprocess.run(['java', '-jar', str(bundletool), 'install-apks', f'--apks={apks}', f'--adb={adb_path}'],
@@ -359,23 +398,7 @@ def run_release(apks, bundletool, replay):
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)
-    tap_text('Europa Clipper', scroll=True)
-    find_text('Source review')
-    find_text('In one sentence, say what you wanted to learn from this source.')
-    takeaway = 'Check the ice'
-    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Your takeaway'), 'the visit takeaway field')
-    tap(field)
-    adb('shell', 'input', 'text', takeaway.replace(' ', '%s'), timeout=60)
-    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
-        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    find_text(takeaway)
-    tap_text('Save takeaway to reflection', scroll=True)
-    find_text('Answer saved to your reflection.')
-    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
-    find_text(lesson['topic'])
-    tap_text('Your reflection', scroll=True)
-    find_text('What did you learn from “Europa Clipper”?')
-    find_text(takeaway)
+    verify_visit_takeaways(entry, lesson['topic'])
     tap_text('Back to library')
     tap_text(entry, scroll=True)
     tap_text('Watch replay video')

@@ -106,6 +106,8 @@ function followsWarning(sentence: string, previous: string): boolean {
 
 const comparisonDirective = /^(?:to |if you (?:plan|want|need) to )(compare [^,?!]{1,150}),\s+(?:use|match|measure|keep|record|hold|take|apply)\s+/iu;
 const calculationDirective = /^to (calculate [^,?!]{1,150}),\s+(?:divide|multiply|add|subtract)\s+/iu;
+const methodFirstComparison = /^use (?:matching|identical|the same|equal) [^.!?]{1,150}?\s+to (compare [^.!?]{1,150})[.!]?$/iu;
+const measurementOrPhotographyDirective = /^to ((?:measure|photograph) [^,?!]{1,150}),\s+(?:use|choose|place|hold|set)\s+/iu;
 
 function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
   const linked = (index: number) => {
@@ -177,11 +179,12 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
 }
 
 export function reviewExplicitProcedure(source: string) {
-  if (!/\bto\s+(?:compare|calculate)\b/iu.test(source)) return;
+  if (!/\bto\s+(?:compare|calculate|measure|photograph)\b/iu.test(source)) return;
   const sentences = sourceSentences(source);
   for (const [index, { text }] of sentences.entries()) {
     const instruction = text.replace(/\s+/gu, ' ');
-    const goal = (comparisonDirective.exec(instruction) ?? calculationDirective.exec(instruction))?.[1];
+    const goal = (comparisonDirective.exec(instruction) ?? calculationDirective.exec(instruction)
+      ?? methodFirstComparison.exec(instruction) ?? measurementOrPhotographyDirective.exec(instruction))?.[1];
     if (!goal) continue;
     const step = index + 1;
     const checked = checkGeneratedLesson(source, {

@@ -28,6 +28,31 @@ it('keeps the scope of an explicit conditional comparison in its worked lesson',
   expect(reviewExplicitProcedure('If you plan to compare bloom times, the display lists dates from three gardens.')).toBeUndefined();
 });
 
+it.each([
+  {
+    instruction: 'Use matching shielded thermometers to compare air temperatures under a tree and in the open.',
+    condition: 'Read them at the same height and at the same time.',
+    topic: 'Compare air temperatures under a tree and in the open',
+  },
+  {
+    instruction: 'To photograph a moving cyclist sharply, use a shorter shutter time.',
+    condition: 'It also lets in less light, so the image can be darker unless another setting changes.',
+    topic: 'Photograph a moving cyclist sharply',
+  },
+])('teaches explicit source guidance about $topic without a model', ({ instruction, condition, topic }) => {
+  const passage = `${instruction} ${condition}`;
+  const source = `Notes from the weekend.\n${passage}\nThe exhibition closes on Sunday.`;
+  const reviewed = reviewExplicitProcedure(source);
+  expect(reviewed?.lesson).toMatchObject({ topic, answer: `“${passage}”` });
+  expect(reviewed?.lesson.example).toContain(`“${passage}”`);
+  expect(source.slice(reviewed?.evidence.start, reviewed?.evidence.end)).toBe(passage);
+});
+
+it('keeps a listing and a lookup tool as ordinary source reviews', () => {
+  expect(reviewExplicitProcedure('To photograph the event, the exhibition lists the approved viewing areas.')).toBeUndefined();
+  expect(reviewExplicitProcedure('Use the visitor directory to compare opening times across exhibitions.')).toBeUndefined();
+});
+
 const lesson = {
   topic: 'Compare air temperatures', why: 'A warm sensor can mislead you.',
   idea: 'Shield both instruments so direct radiation does not skew the comparison.',

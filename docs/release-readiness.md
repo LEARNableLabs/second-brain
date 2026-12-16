@@ -29,6 +29,8 @@ An Android 8 emulator installed a non-debuggable APK generated from the current 
 
 The same Android 8 installation imported an earlier six-visit cycling photography replay, reopened it offline after removing the transfer copy, and displayed its recall chapter from that MP4. The emulator's accessibility scan timed out before the **Start recall** tap. A retry encountered an Android System UI startup dialog and could not read the library screen. Native Android recall and export remain unverified for the cycling replay.
 
+The revised cycling MP4 (`71f13577b018…`) passed a targeted Android app test in a temporary checkout on API 26 and 36 using the actual release file and a simulated media decoder. The test opened the import picker, removed the transfer file, and reopened the app. Android read all seven chapters and the exact question from the transcript. The video activity opened recall with the lighting caveat hidden until reveal, and the app saved the original question with the learner's reflection. Export through the document picker preserved the replay metadata and every movie byte. FFprobe independently verified the H.264 and AAC tracks and 300-second duration. Native playback of this revision remains a device check.
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

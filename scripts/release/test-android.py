@@ -362,8 +362,22 @@ def run_release(apks, bundletool, replay):
     tap_text('Europa Clipper', scroll=True)
     find_text('Source review')
     find_text('In one sentence, say what you wanted to learn from this source.')
-    tap_text('Back to replay')
+    takeaway = 'Check the ice'
+    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Your takeaway'), 'the visit takeaway field')
+    tap(field)
+    adb('shell', 'input', 'text', takeaway.replace(' ', '%s'), timeout=60)
+    if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+    find_text(takeaway)
+    tap_text('Save takeaway to reflection', scroll=True)
+    find_text('Answer saved to your reflection.')
+    adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     find_text(lesson['topic'])
+    tap_text('Your reflection', scroll=True)
+    find_text('What did you learn from “Europa Clipper”?')
+    find_text(takeaway)
+    tap_text('Back to library')
+    tap_text(entry, scroll=True)
     tap_text('Watch replay video')
     wait_for(lambda: focused(PLAYER), 'the release video activity')
     tap_text('Chapters')  # Visible only after Android has prepared the video.

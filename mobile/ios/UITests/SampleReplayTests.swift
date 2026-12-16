@@ -141,10 +141,26 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertTrue(visitNavigation.waitForExistence(timeout: 5))
         XCTAssertTrue(visit.exists)
         XCTAssertTrue(app.staticTexts["In one sentence, say what you wanted to learn from this source."].exists)
+        let takeaway = app.textViews["Your takeaway"]
+        let note = "A moon can have an ocean beneath its ice."
+        scrollTo(takeaway, in: app)
+        takeaway.tap()
+        takeaway.typeText(note)
+        let save = app.buttons["Save takeaway to reflection"]
+        scrollTo(save, in: app)
+        save.tap()
+        XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
         visitNavigation.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         scrollTo(app.buttons["Start recall"], in: app)
         XCTAssertTrue(app.buttons["Start recall"].exists)
+        let reflection = app.buttons["Your reflection"]
+        scrollTo(reflection, in: app)
+        reflection.tap()
+        XCTAssertTrue(app.staticTexts["What did you learn from “Europa Clipper”?"].waitForExistence(timeout: 5))
+        let editor = app.textViews["Your reflection"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        XCTAssertEqual(editor.value as? String, note)
     }
 
     @MainActor private func attachListingScreenshot(_ name: String) {

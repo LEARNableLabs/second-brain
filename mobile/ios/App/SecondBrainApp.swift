@@ -986,20 +986,7 @@ private struct ReplayView: View {
         defer { savingRecall = false }
         do {
             recallStatus = try await Task.detached(priority: .userInitiated) {
-                let library = try appLibrary()
-                let previous = try library.reflection(for: date)
-                let addition = if let previous, !previous.prompt.isEmpty, previous.prompt != prompt {
-                    prompt + "\n\n" + response
-                } else { response }
-                if let previous, previous.text == addition || previous.text.hasSuffix("\n\n" + addition) {
-                    return "This answer is already in your reflection."
-                }
-                let combined = previous.map { $0.text + "\n\n" + addition } ?? response
-                guard combined.utf16.count <= SavedReflection.characterLimit else {
-                    return "Shorten your answer or reflection to keep both within 4,000 characters."
-                }
-                _ = try library.writeReflection(for: date, prompt: prompt, text: combined, replacing: previous?.revision)
-                return "Answer saved to your reflection."
+                try appendReflectionAnswer(day: date, prompt: prompt, response: response)
             }.value
             onReflectionChanged()
         } catch {
@@ -1060,6 +1047,21 @@ private struct ReplayView: View {
     }
 }
 
+private func appendReflectionAnswer(day: String, prompt: String, response: String) throws -> String {
+    let library = try appLibrary()
+    let previous = try library.reflection(for: day)
+    let addition = if let previous, previous.prompt != prompt { prompt + "\n\n" + response } else { response }
+    if let previous, previous.text == addition || previous.text.hasSuffix("\n\n" + addition) {
+        return "This answer is already in your reflection."
+    }
+    let combined = previous.map { $0.text + "\n\n" + addition } ?? response
+    guard combined.utf16.count <= SavedReflection.characterLimit else {
+        return "Shorten your answer or reflection to keep both within 4,000 characters."
+    }
+    try library.writeReflection(for: day, prompt: prompt, text: combined, replacing: previous?.revision)
+    return "Answer saved to your reflection."
+}
+
 private struct ReplayVisitReview: View {
     let source: ReplayCapture
     let day: String
@@ -1068,6 +1070,9 @@ private struct ReplayVisitReview: View {
     @State private var passage: SavedPassage?
     @State private var loadedPassage = false
     @State private var passageError: String?
+    @State private var takeaway = ""
+    @State private var savingTakeaway = false
+    @State private var takeawayStatus = ""
 
     var body: some View {
         List {
@@ -1078,6 +1083,16 @@ private struct ReplayVisitReview: View {
             }
             Section("Recall") {
                 Text("In one sentence, say what you wanted to learn from this source.")
+                if !isSample {
+                    TextEditor(text: $takeaway)
+                        .frame(minHeight: 88)
+                        .accessibilityLabel("Your takeaway")
+                        .disabled(savingTakeaway)
+                    Button("Save takeaway to reflection") { Task { await saveTakeaway() } }
+                        .disabled(savingTakeaway || takeaway.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                  || takeaway.utf16.count > SavedReflection.characterLimit)
+                    if !takeawayStatus.isEmpty { Text(verbatim: takeawayStatus) }
+                }
             }
             Section("Check and apply") {
                 if let url = webLink(source.url) {
@@ -1103,6 +1118,21 @@ private struct ReplayVisitReview: View {
                 loadedPassage = true
             } catch { passageError = error.localizedDescription }
         }
+    }
+
+    @MainActor private func saveTakeaway() async {
+        let answer = takeaway.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isSample, !savingTakeaway, !answer.isEmpty else { return }
+        let date = day
+        let prompt = "What did you learn from “\(source.label)”?"
+        savingTakeaway = true
+        defer { savingTakeaway = false }
+        do {
+            takeawayStatus = try await Task.detached(priority: .userInitiated) {
+                try appendReflectionAnswer(day: date, prompt: prompt, response: answer)
+            }.value
+            onReflectionChanged()
+        } catch { takeawayStatus = error.localizedDescription }
     }
 }
 

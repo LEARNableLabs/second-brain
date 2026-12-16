@@ -270,18 +270,22 @@ public class ReplayScreenTest {
         String id;
         try (LocalLibrary library = new LocalLibrary(context)) {
             id = library.saveReplay(replay);
+            library.writeReflection(replay.date, "", "An earlier observation.", null);
         }
         File video = ReplayVideo.file(context, id);
         byte[] videoBytes = {1, 2, 3};
         Files.createDirectories(video.getParentFile().toPath());
         Files.write(video.toPath(), videoBytes);
         String passage = "Europa Clipper will study whether Europa has conditions that could support life.";
+        String takeaway = "A moon can have an ocean beneath its ice.";
         try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
             click(screen, replay.date + " · " + replay.lesson.getString("topic"));
             click(screen, "Europa Clipper");
             label(screen, "Source review");
             label(screen, "Open source");
             assertNull(find(screen.get().findViewById(android.R.id.content), "Watch replay video"));
+            EditText response = ReflectionHelpers.getField(screen.get(), "visitResponse");
+            response.setText(takeaway);
             screen.recreate();
             label(screen, "Europa Clipper");
             label(screen, "Back to replay");
@@ -295,6 +299,11 @@ public class ReplayScreenTest {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             click(screen, "Show saved passage");
             assertEquals(View.VISIBLE, label(screen, passage).getVisibility());
+            assertEquals(takeaway, label(screen, takeaway).getText().toString());
+            click(screen, "Save takeaway to reflection");
+            label(screen, "Answer saved to your reflection.");
+            click(screen, "Save takeaway to reflection");
+            label(screen, "This answer is already in your reflection.");
             screen.get().onBackPressed();
             label(screen, replay.lesson.getString("topic"));
             label(screen, "Watch replay video");
@@ -302,6 +311,9 @@ public class ReplayScreenTest {
                 assertEquals(passage, library.passageForLink(replay.date, "https://science.nasa.gov/mission/europa-clipper/"));
                 assertEquals(replay.json.toString(), library.exportReplay(id));
                 assertArrayEquals(videoBytes, Files.readAllBytes(video.toPath()));
+                LocalLibrary.Reflection reflection = library.reflection(replay.date);
+                assertEquals("", reflection.prompt);
+                assertEquals("An earlier observation.\n\nWhat did you learn from “Europa Clipper”?\n\n" + takeaway, reflection.text);
             }
         }
     }

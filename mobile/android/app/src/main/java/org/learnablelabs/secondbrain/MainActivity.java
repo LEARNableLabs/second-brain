@@ -81,6 +81,7 @@ public final class MainActivity extends Activity {
     private String recallDraft = "";
     private String savedRecallDraft;
     private EditText recallResponse;
+    private EditText visitResponse;
     private String reviewDay;
     private String reviewSource;
     private String reflectionDay;
@@ -123,6 +124,7 @@ public final class MainActivity extends Activity {
                 recallDraft = state.getString("recallDraft", "");
                 restoreReplay(restoredReplay, state.getBoolean("recalling"), state.getBoolean("answerRevealed"),
                         state.getInt("reviewedVisit", -1));
+                if (visitResponse != null) visitResponse.setText(state.getString("visitResponse", ""));
             } else if (restoredDay != null) {
                 showSavedReview(restoredDay, state.getString("reviewSource"));
             } else {
@@ -440,6 +442,7 @@ public final class MainActivity extends Activity {
         state.putBoolean("recalling", recalling);
         state.putBoolean("answerRevealed", answerRevealed);
         if (openedReplay != null) state.putString("recallDraft", readRecallDraft());
+        if (openedReplay != null && visitResponse != null) state.putString("visitResponse", visitResponse.getText().toString());
         state.putString("reviewDay", reviewDay);
         state.putString("reviewSource", reviewSource);
         state.putString("reflectionSearch", reflectionSearch);
@@ -924,6 +927,23 @@ public final class MainActivity extends Activity {
         heading(title);
         heading("Recall");
         text("In one sentence, say what you wanted to learn from this source.");
+        if (id != null) {
+            String prompt = "What did you learn from “" + title + "”?";
+            EditText response = new EditText(this);
+            response.setHint("Your takeaway");
+            response.setContentDescription("Your takeaway");
+            response.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            response.setFilters(new InputFilter[]{new InputFilter.LengthFilter(LocalLibrary.REFLECTION_LIMIT)});
+            visitResponse = response;
+            body.addView(response);
+            TextView status = text("");
+            status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            button("Save takeaway to reflection", () -> {
+                String draft = response.getText().toString().trim();
+                if (draft.isEmpty()) response.setError("Write a takeaway first.");
+                else status.setText(saveRecallResponse(replay.date, prompt, draft));
+            });
+        }
         heading("Check and apply");
         if (source != null) {
             button("Open source", () -> openLink(source));
@@ -945,6 +965,8 @@ public final class MainActivity extends Activity {
         setReadingReplay(true);
         String replayKey = id == null ? SAMPLE_REPLAY : id;
         boolean sameReplay = replayKey.equals(openedReplay);
+        String visitDraft = sameReplay && reviewedVisit == visit && visitResponse != null ? visitResponse.getText().toString() : "";
+        visitResponse = null;
         if (!sameReplay || savedRecallDraft == null) {
             savedRecallDraft = id == null ? "" : loadRecallDraft(id);
         }
@@ -963,6 +985,7 @@ public final class MainActivity extends Activity {
             button("Back to replay", () -> showReplay(id, replay));
             text(id == null ? "Sample day · Fictional activity" : replay.date);
             showReplaySourceReview(id, replay, selectedVisit, () -> showReplay(id, replay, false, false, visit));
+            if (visitResponse != null) visitResponse.setText(visitDraft);
             namePane("Source review");
             return;
         }
@@ -986,6 +1009,7 @@ public final class MainActivity extends Activity {
         String sourceLabel = ReplayFile.captureLabel(replay.reviewSource);
         if (lesson == null) {
             showReplaySourceReview(id, replay, replay.reviewSource, () -> showReplay(id, replay));
+            if (visitResponse != null) visitResponse.setText(visitDraft);
         } else if (!recalling) {
             heading(lesson.optString("topic"));
             text(lesson.optString("why"));
@@ -1194,6 +1218,7 @@ public final class MainActivity extends Activity {
             recallDraft = "";
             savedRecallDraft = null;
             recallResponse = null;
+            visitResponse = null;
         }
         if (readingReplay == reading) return;
         readingReplay = reading;
@@ -1237,7 +1262,7 @@ public final class MainActivity extends Activity {
     private String saveRecallResponse(String day, String prompt, String response) {
         try (LocalLibrary library = new LocalLibrary(this)) {
             LocalLibrary.Reflection saved = library.reflection(day);
-            String addition = saved != null && !saved.prompt.isEmpty() && !saved.prompt.equals(prompt)
+            String addition = saved != null && !saved.prompt.equals(prompt)
                     ? prompt + "\n\n" + response : response;
             if (saved != null && (saved.text.equals(addition) || saved.text.endsWith("\n\n" + addition))) {
                 return "This answer is already in your reflection.";

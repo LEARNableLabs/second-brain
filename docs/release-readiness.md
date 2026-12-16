@@ -41,6 +41,8 @@ The hosted iPhone and iPad simulator suite now opens both same-title rows and ch
 
 The iOS privacy manifest now declares Apple's `C617.1` reason for reading file metadata in the app and App Group containers. The timestamp reads support replay ordering, playback bookmarks, and cleanup of temporary share files. The hosted archive check requires this entry and compares the embedded manifests of the app and share extension with the source file. Local checks verified the declaration, entitlement configuration, and workflow syntax. A signed Apple archive still needs verification. [Apple's file timestamp API reasons](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitype)
 
+A clean export of `e4b79e0` passed all 371 JavaScript tests, 13 video-renderer tests, and 67 Android tests. Builds, TypeScript, and the extension packaging guard passed. Android lint reported five warnings and zero errors. The Chromium ZIP and Linux companion matched the existing release payloads, including companion file modes. Both Android builds matched the existing app payloads. The rebuilt five-minute demo embedded the same lesson and nine fictional visits as the distribution copy, and portable Swift preserved its metadata, transcript, and movie bytes through re-export. Chrome Stable and Edge Stable each passed all 33 packaged smoke checks and the same-ID upgrade. The Linux installer and the shared Chrome for Testing and Edge library workflow also passed.
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

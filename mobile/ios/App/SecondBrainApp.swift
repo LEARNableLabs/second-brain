@@ -16,7 +16,8 @@ private func appLibrary() throws -> LocalLibrary {
 #if DEBUG && targetEnvironment(simulator)
 private enum SimulatorLibrary {
     static let forUITest: Result<LocalLibrary, Error>? = {
-        guard let value = ProcessInfo.processInfo.environment["SECOND_BRAIN_UI_TEST_LIBRARY"],
+        let environment = ProcessInfo.processInfo.environment
+        guard let value = environment["SECOND_BRAIN_UI_TEST_LIBRARY"],
               let id = UUID(uuidString: value) else { return nil }
         return Result {
             let files = FileManager.default
@@ -30,17 +31,28 @@ private enum SimulatorLibrary {
                 guard let sample = Bundle.main.url(forResource: "sample-replay", withExtension: "json") else {
                     throw LibraryError.invalidReplay
                 }
-                if ProcessInfo.processInfo.environment["SECOND_BRAIN_UI_TEST_GUIDED_REPLAY"] == "1" {
+                let guided = environment["SECOND_BRAIN_UI_TEST_GUIDED_REPLAY"] == "1"
+                let revisedQuestion = environment["SECOND_BRAIN_UI_TEST_REVISED_QUESTION"]
+                if !guided { try library.importReplay(sample) }
+                if guided || revisedQuestion != nil {
                     guard var replay = try JSONSerialization.jsonObject(with: Data(contentsOf: sample)) as? [String: Any],
-                          let lesson = replay.removeValue(forKey: "lesson") as? [String: Any],
-                          let source = lesson["sourceUrl"] as? String else { throw LibraryError.invalidReplay }
-                    replay["focusUrl"] = source
-                    let fixture = directory.appendingPathComponent("guided-ui-test.json")
+                          var lesson = replay["lesson"] as? [String: Any] else { throw LibraryError.invalidReplay }
+                    if guided {
+                        guard let source = lesson["sourceUrl"] as? String else { throw LibraryError.invalidReplay }
+                        replay.removeValue(forKey: "lesson")
+                        replay["focusUrl"] = source
+                    } else if let revisedQuestion {
+                        guard let earlier = try library.replays().first else { throw LibraryError.invalidReplay }
+                        let earlierFile = directory.appendingPathComponent("Replays/\(earlier.id).json")
+                        try files.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)],
+                                                ofItemAtPath: earlierFile.path)
+                        lesson["question"] = revisedQuestion
+                        replay["lesson"] = lesson
+                    }
+                    let fixture = directory.appendingPathComponent("additional-ui-test.json")
                     defer { try? files.removeItem(at: fixture) }
                     try JSONSerialization.data(withJSONObject: replay).write(to: fixture, options: .atomic)
                     try library.importReplay(fixture)
-                } else {
-                    try library.importReplay(sample)
                 }
             }
             return library

@@ -33,6 +33,8 @@ The revised cycling MP4 (`71f13577b018…`) passed a targeted Android app test i
 
 Phone library entries that share a date and title now show a copy number and that copy's recall question or source. Android tests on API 26 and 36 opened each copy's own question, removed one, and verified the single-copy label returned. The rebuilt APK and App Bundle retained their bundled replay, privacy policy, manifest, and resources. Lint reported five warnings and zero errors. The debug APK retains the previous local signer. Portable Swift checked the copy labels using the two actual cycling exports, and the SwiftUI source and new test parsed locally. The iPhone library screen still needs its runtime check.
 
+The hosted iPhone and iPad simulator suite now opens both same-title rows and checks that each reaches its own recall question with the answer hidden. Its debug-only fixture imports two versions with different questions. A portable run exercised the fixture setup and relaunch and also checked the existing single-lesson and guided-review fixtures. The Swift sources parsed locally. The Apple UI test awaits a hosted simulator run.
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

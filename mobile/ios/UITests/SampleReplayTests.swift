@@ -107,6 +107,38 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertEqual(editor.value as? String, note)
     }
 
+    @MainActor func testSameTitleCopiesOpenTheirOwnRecallQuestions() {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .portrait
+        let earlier = "A satellite map shows a parking lot 15°C warmer than a nearby park. Can you conclude the air in the lot is 15°C warmer too?"
+        let revised = "How would you check whether the air is warmer in the parking lot?"
+        let app = XCUIApplication()
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_LIBRARY"] = UUID().uuidString
+        app.launchEnvironment["SECOND_BRAIN_UI_TEST_REVISED_QUESTION"] = revised
+        app.launch()
+
+        func verifyRecall(copy: Int, question: String) {
+            let prefix = "Copy \(copy) of 2 · \(question.prefix(24))"
+            let row = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+            scrollTo(row, in: app)
+            row.tap()
+            let startRecall = app.buttons["Start recall"]
+            scrollTo(startRecall, in: app)
+            startRecall.tap()
+            XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
+            XCTAssertFalse(app.staticTexts["replay-answer"].exists)
+        }
+
+        verifyRecall(copy: 2, question: revised)
+        let backToLesson = app.buttons["Back to lesson"]
+        scrollTo(backToLesson, in: app)
+        backToLesson.tap()
+        let lesson = app.navigationBars["Daily Replay"]
+        XCTAssertTrue(lesson.waitForExistence(timeout: 5))
+        lesson.buttons.element(boundBy: 0).tap()
+        verifyRecall(copy: 1, question: earlier)
+    }
+
     @MainActor func testReopensSavedRecallAnswerFromSearchAfterRelaunch() {
         continueAfterFailure = false
         let app = XCUIApplication()

@@ -1,6 +1,6 @@
 import browser from 'webextension-polyfill';
 import { sampleChapters, sampleReplay, sampleTranscript } from '@second-brain/shared/sample-replay';
-import { replaySource, type ReplayBundle, type ReplayCapture, type ReplayChapter } from '@second-brain/shared/schemas';
+import { lessonQuotesMatchPassage, replaySource, type ReplayBundle, type ReplayCapture, type ReplayChapter } from '@second-brain/shared/schemas';
 import { chooseSourcePassage, focusReplay, loadDailyReplay, loadSourceReview, type ReplayPassage, type SourceEvidence } from '../../components/replay';
 import { loadReplayVideo, ReplayChanged, VideoToolsUnavailable, type TranscriptSection } from '../../components/replay-video';
 import { prepareReflectionEditor } from './reflection-editor';
@@ -393,7 +393,18 @@ async function openSource(prepare: boolean) {
     if (freshPassage) {
       day.passages = [freshPassage, ...passages.filter(passage => passage.url !== source.url)];
     }
-    const lesson = prepare || !active.lesson ? review.lesson : undefined;
+    const unsupportedLesson = Boolean(freshPassage && active.lesson
+      && !lessonQuotesMatchPassage(active.lesson, freshPassage.text));
+    const changedVideoEvidence = unsupportedLesson || Boolean(!active.lesson && freshPassage && freshPassage.text !== current?.text);
+    if (unsupportedLesson) {
+      displayed = focusReplay(active, source.url);
+      if (active === day.bundle) {
+        day.bundle = displayed;
+        focusSource.options[0].textContent = 'Suggested source';
+      }
+    }
+    if (changedVideoEvidence && !focusSource.value) day.video = false;
+    const lesson = prepare || !displayed.lesson ? review.lesson : undefined;
     const sameCachedLesson = review.lesson && !review.passage && JSON.stringify(review.lesson) === JSON.stringify(active.lesson);
     prepareSource.hidden = Boolean(lesson) || sameCachedLesson || (!review.canPrepare && !review.lesson);
     prepareSource.textContent = review.lesson ? review.passage ? 'Open saved-passage lesson' : 'Open cached-page lesson'
@@ -401,16 +412,17 @@ async function openSource(prepare: boolean) {
     if (lesson) {
       setActionsPending(false, prepareSource);
       sourceLessonActive = true;
-      displayed = { ...active, focusUrl: undefined, lesson };
+      displayed = { ...displayed, focusUrl: undefined, lesson };
       backToSuggested.hidden = focusSource.value !== '' || !day.bundle.lesson;
-      refreshReplayMedia();
     }
+    if (lesson || changedVideoEvidence) refreshReplayMedia();
     if (lesson || freshPassage) {
       const question = show(displayed, day.passages ?? [], lesson ? review.evidence : undefined);
       editor?.updateContext(question);
     }
     if (hadPrepareFocus && lesson) document.getElementById('topic')!.focus();
-    setSourceLessonStatus(prepare && lesson ? 'Deep dive ready.' : '');
+    setSourceLessonStatus(prepare && lesson ? 'Deep dive ready.'
+      : unsupportedLesson && !lesson ? 'The saved passage changed. The review now uses the updated text.' : '');
   } catch (error) {
     if (displayed === active && prepare) {
       setSourceLessonStatus(error instanceof Error ? error.message : 'Could not prepare a lesson.');

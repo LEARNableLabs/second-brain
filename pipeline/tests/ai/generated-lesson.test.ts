@@ -57,6 +57,17 @@ it('keeps a listing and a lookup tool as ordinary source reviews', () => {
   expect(reviewExplicitProcedure('Use the visitor directory to compare opening times across exhibitions.')).toBeUndefined();
 });
 
+it('asks about the effect of shorter exposure in dimmer light when the lesson teaches that trade-off', () => {
+  const instruction = 'To photograph a moving cyclist sharply, use a shorter shutter time.';
+  const tradeoff = 'It also lets in less light, so the image can be darker unless another setting changes.';
+  const exercise = reviewExplicitProcedure(`${instruction} ${tradeoff}`)?.lesson.exercise;
+  expect(exercise).toBe('You are taking the same kind of photo in dimmer light and still want the subject to look sharp. '
+    + 'If you follow the source’s advice, what might happen to the brightness of the image?');
+  expect(reviewExplicitProcedure(instruction)?.lesson.exercise).not.toContain('dimmer light');
+  expect(reviewExplicitProcedure(`${instruction} It can make fine details easier to see. ${tradeoff}`)?.lesson.exercise)
+    .not.toContain('dimmer light');
+});
+
 const lesson = {
   topic: 'Compare air temperatures', why: 'A warm sensor can mislead you.',
   idea: 'Shield both instruments so direct radiation does not skew the comparison.',

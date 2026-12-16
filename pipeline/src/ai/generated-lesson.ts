@@ -108,6 +108,8 @@ const comparisonDirective = /^(?:to |if you (?:plan|want|need) to )(compare [^,?
 const calculationDirective = /^to (calculate [^,?!]{1,150}),\s+(?:divide|multiply|add|subtract)\s+/iu;
 const methodFirstComparison = /^use (?:matching|identical|the same|equal) [^.!?]{1,150}?\s+to (compare [^.!?]{1,150})[.!]?$/iu;
 const measurementOrPhotographyDirective = /^to ((?:measure|photograph) [^,?!]{1,150}),\s+(?:use|choose|place|hold|set)\s+/iu;
+const shorterExposure = /^to photograph [^,?!]+,\s+(?:use|choose|set) a shorter (?:shutter|exposure) time[.!]$/iu;
+const darkerImage = /^it (?:also )?lets in less light, so the (?:image|photo) (?:can|may) be darker\b/iu;
 
 function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
   const linked = (index: number) => {
@@ -195,6 +197,12 @@ export function reviewExplicitProcedure(source: string) {
     if (checked?.lesson.example) {
       const recallGoal = goal[0].toLowerCase() + goal.slice(1);
       checked.lesson.question = `How would you ${recallGoal}? Include any conditions or trade-offs from the source.`;
+      const next = sentences[index + 1];
+      if (shorterExposure.test(instruction) && next && next.end <= checked.evidence.end
+        && darkerImage.test(next.text.replace(/\s+/gu, ' '))) {
+        checked.lesson.exercise = 'You are taking the same kind of photo in dimmer light and still want the subject to look sharp. '
+          + 'If you follow the source’s advice, what might happen to the brightness of the image?';
+      }
       return checked;
     }
   }

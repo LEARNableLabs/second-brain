@@ -250,10 +250,11 @@ public final class MainActivity extends Activity {
         dialog.show();
     }
 
-    private void pickImport(int request, String type) {
+    private void pickImport(int request) {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType(type);
+        // Some document providers report JSON backups as a generic file type.
+        intent.setType("*/*");
         try { startActivityForResult(intent, request); }
         catch (ActivityNotFoundException error) { notice("A file picker is unavailable."); }
     }
@@ -471,7 +472,7 @@ public final class MainActivity extends Activity {
         }
         text("Save links from your browser’s Share menu to review them here.");
         button("Save a link", this::addLink);
-        button("Import replay", () -> pickImport(PICK_REPLAY, "*/*"));
+        button("Import replay", () -> pickImport(PICK_REPLAY));
         button("Try the five-minute sample", this::showSample);
         button("Privacy policy", this::showPrivacyPolicy);
         try (LocalLibrary library = new LocalLibrary(this); Cursor replays = library.replays()) {
@@ -493,7 +494,7 @@ public final class MainActivity extends Activity {
                 String title = replay.lesson == null ? "Source review" : replay.lesson.getString("topic");
                 button(replay.date + " · " + title, () -> showReplay(id, replay));
             }
-            button("Restore library backup", () -> pickImport(IMPORT_BACKUP, "application/json"));
+            button("Restore library backup", () -> pickImport(IMPORT_BACKUP));
             button("Export library backup", () -> createExport(EXPORT_BACKUP, "second-brain-library-backup.json", "application/json"));
             button("Export a date range", () -> {
                 backupStart = null;

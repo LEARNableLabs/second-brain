@@ -698,6 +698,24 @@ public class ReplayScreenTest {
         }
     }
 
+    @Test
+    @Config(sdk = {26, 35})
+    public void backupPickerAllowsGenericFileTypesAndValidatesContents() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        File transfer = File.createTempFile("library-backup", ".json", context.getCacheDir());
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            Files.write(transfer.toPath(), "Not a backup".getBytes(StandardCharsets.UTF_8));
+            click(screen, "Restore library backup");
+            IntentForResult picker = Shadows.shadowOf(screen.get()).getNextStartedActivityForResult();
+            assertEquals(Intent.ACTION_OPEN_DOCUMENT, picker.intent.getAction());
+            assertEquals("*/*", picker.intent.getType());
+            screen.get().onActivityResult(picker.requestCode, Activity.RESULT_OK, new Intent().setData(Uri.fromFile(transfer)));
+            awaitUi(() -> "Choose a valid Second Brain library backup up to 16 MB.".equals(ShadowToast.getTextOfLatestToast()));
+        } finally {
+            Files.deleteIfExists(transfer.toPath());
+        }
+    }
+
     @Test public void backupRangeSurvivesRecreationInTheDatePickerAndTheFilePicker() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         File destination = File.createTempFile("range-backup", ".json", context.getCacheDir());

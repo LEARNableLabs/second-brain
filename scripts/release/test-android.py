@@ -580,6 +580,20 @@ def run_minimum(apk):
     tap_text('Back to library')
     run_sample(verify_rotation=False)
 
+    date = '2024-04-10'
+    with tempfile.TemporaryDirectory() as temporary:
+        fixture = Path(temporary) / 'minimum-library.second-brain.json'
+        fixture.write_text(json.dumps({'captures': {date: [{
+            'url': 'https://example.org/route-notebook', 'title': 'Route notebook', 'timestamp': 1,
+        }]}, 'exportedAt': 2}), encoding='utf-8')
+        staged = stage_import_file(fixture, fixture.name)
+    tap_text('Restore library backup', scroll=True)
+    select_import_file('minimum-library', 'json')
+    tap_text(f'{date} · 1 saved link', scroll=True)
+    find_text('Route notebook')
+    adb('shell', 'rm', staged)
+    print('PASS Android 8 restored a JSON backup through its file picker offline', flush=True)
+
 
 def run(apk, phone_replay, listing_screenshots=None):
     assert 'Success' in adb('install', apk, timeout=120)
@@ -675,14 +689,14 @@ if __name__ == '__main__':
     parser.add_argument('--upgrade-from', type=Path, help='Exercise an in-place update from an earlier compatible debug APK instead of a fresh install')
     parser.add_argument('--diagnostics', type=Path, required=True)
     parser.add_argument('--listing-screenshots', type=Path, help='Save portrait screenshots of the bundled lesson and recall prompt')
-    parser.add_argument('--minimum-sdk', action='store_true', help='Check the offline sample and link sharing on Android API 26')
+    parser.add_argument('--minimum-sdk', action='store_true', help='Check the offline sample, sharing, and backup restore on Android API 26')
     options = parser.parse_args()
     if options.upgrade_from and not options.phone_replay:
         parser.error('--upgrade-from requires --phone-replay')
     if options.upgrade_from and options.listing_screenshots:
         parser.error('--listing-screenshots requires a fresh install')
     if options.minimum_sdk and (options.upgrade_from or options.phone_replay or options.listing_screenshots):
-        parser.error('--minimum-sdk runs the offline sample and share checks only')
+        parser.error('--minimum-sdk runs the offline sample, share, and backup restore checks only')
     emulator = adb('shell', 'getprop', 'ro.boot.qemu').strip() or adb('shell', 'getprop', 'ro.kernel.qemu').strip()
     if emulator != '1' or adb('shell', 'pm', 'path', PACKAGE, check=False).startswith('package:'):
         parser.error('Use an Android emulator without an existing Second Brain installation')

@@ -87,10 +87,10 @@ function textSteps(text: string, singleLabel: string, stepLabel: string) {
   return narratedSteps(parts, singleLabel, stepLabel, 4);
 }
 
-function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diagram' | 'panelCues' | 'speech' | 'pausePanel'> {
+function pagedText(text: string, label: string): Pick<Scene, 'panels' | 'diagram' | 'panelCues' | 'speech'> {
   const speech = speechCues(text, true);
   if (speech.length === 1) return { panels: [{ label, text }], speech };
-  // Group from the end so a short follow-up stays with the question during the countdown.
+  // Group from the end so a short concluding sentence stays with its context.
   const parts = Array.from(sentenceBoundaries.segment(text)).flatMap(({ segment }) => speechCues(segment, true));
   const pages: string[] = [];
   for (const part of parts.reverse()) {
@@ -101,8 +101,12 @@ function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diag
       pages.push(part);
     }
   }
-  const steps = narratedSteps(pages.reverse(), label, label, pages.length);
-  return { ...steps, pausePanel: { label, text } };
+  return narratedSteps(pages.reverse(), label, label, pages.length);
+}
+
+function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diagram' | 'panelCues' | 'speech' | 'pausePanel'> {
+  const steps = pagedText(text, label);
+  return steps.diagram ? { ...steps, pausePanel: { label, text } } : steps;
 }
 
 function workedExample(example: string): Scene {
@@ -237,8 +241,7 @@ export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: Rep
       },
       {
         label: 'ANSWER', title: 'Compare your reasoning',
-        panels: [{ label: 'ANSWER', text: lesson.answer }],
-        speech: speechCues(lesson.answer),
+        ...pagedText(lesson.answer, 'ANSWER'),
       },
       {
         label: 'REVISIT THE SOURCE', title: 'Keep exploring',

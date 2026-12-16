@@ -100,6 +100,27 @@ it('teaches the quoted conditions before the example and holds the recall answer
   expect(answer.speech.join(' ')).toBe(quote);
 });
 
+it('reveals a long answer in full as successive cards after the recall pause', () => {
+  const first = '“To compare water absorption across paving materials, use equally sized samples and give each sample an identical initial moisture condition.';
+  const second = 'Keep the water volume, pouring speed, measurement interval, and test surface angle constant.';
+  const third = 'If a sample cracks or water spills beyond the container, repeat the measurement before drawing a conclusion.';
+  const last = 'Record the final difference only after both samples have stopped dripping.”';
+  const quote = [first, second, third, last].join(' ');
+  const { scenes } = buildReplayStoryboard({ ...replay([main]), focusUrl: undefined, lesson: {
+    sourceUrl: main.url, topic: 'Compare paving materials', why: 'Keep the test conditions consistent.',
+    idea: quote, exercise: 'Plan a comparison.', question: 'When should you record the difference?', answer: quote,
+  } });
+
+  const answerIndex = scenes.findIndex(scene => scene.label === 'ANSWER');
+  const answer = scenes[answerIndex];
+  expect(scenes[answerIndex - 1]).toMatchObject({ speech: ['When should you record the difference?'], pause: 18 });
+  expect(answer.diagram).toBe('worked_steps');
+  expect(answer.panelCues).toEqual([0, 1, 2, 3]);
+  expect(answer.panels).toEqual([first, second, third, last]
+    .map((text, index) => ({ label: `ANSWER ${index + 1} OF 4`, text })));
+  expect(answer.speech.join(' ')).toBe(quote);
+});
+
 it('reveals long prompts in parts and restores the whole scenario during practice and recall', () => {
   const context = 'A commuter is comparing two unfamiliar stations with complicated pedestrian connections and intermittent escalator closures.';
   const identifier = 'Northbound_Riverside_Stadium_Connector_WheelchairAccessible_PlatformLevel_Transfer_WeekendReplacement_2026';

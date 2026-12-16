@@ -20,7 +20,7 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
   const searchStatus = document.querySelector<HTMLElement>('#reflection-search-status')!;
   field.maxLength = REFLECTION_LIMIT;
 
-  let active: { date: string; prompt: string; saved?: ReplayReflection; writing: boolean } | undefined;
+  let active: { date: string; prompt: string; draftPrompt?: string; saved?: ReplayReflection; writing: boolean } | undefined;
   let historyRequest = 0;
   let reflections: (Pick<ReflectionHistoryEntry, 'date' | 'prompt'> & { searchable: string })[] = [];
 
@@ -28,7 +28,7 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     const text = field.value.trim();
     const writing = Boolean(active?.writing);
     field.readOnly = writing;
-    save.disabled = writing || !text || text === active?.saved?.text;
+    save.disabled = writing || !text || text.length > REFLECTION_LIMIT || text === active?.saved?.text;
     remove.hidden = download.hidden = !active?.saved;
     remove.disabled = download.disabled = writing;
   }
@@ -46,7 +46,7 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     if (!active) return;
     active.prompt = prompt;
     const savedPrompt = active.saved?.prompt;
-    const question = savedPrompt || prompt;
+    const question = savedPrompt ?? active.draftPrompt ?? prompt;
     context.hidden = !question;
     context.textContent = question ? `${savedPrompt ? 'Original question' : 'Reflection question'}: ${question}` : '';
   }
@@ -62,12 +62,14 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
   function addRecallResponse(response: string) {
     if (!active || active.writing) return 'The reflection is still opening or saving. Try again.';
     const existing = field.value.trim();
-    const originalPrompt = active.saved?.prompt;
-    const addition = originalPrompt && originalPrompt !== active.prompt ? `${active.prompt}\n\n${response}` : response;
+    const originalPrompt = active.saved?.prompt ?? active.draftPrompt ?? active.prompt;
+    const addition = originalPrompt !== active.prompt ? `${active.prompt}\n\n${response}` : response;
     const combined = existing === addition || existing.endsWith(`\n\n${addition}`)
       ? existing : existing ? `${existing}\n\n${addition}` : addition;
     if (combined.length > REFLECTION_LIMIT) return 'Shorten your answer or reflection to keep both within 4,000 characters.';
+    if (!active.saved) active.draftPrompt ??= originalPrompt;
     field.value = combined;
+    updateContext(active.prompt);
     status.textContent = 'Review the draft and choose Save reflection to keep it.';
     updateControls();
     return '';
@@ -121,16 +123,17 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     const entry = active;
     if (!entry || entry.writing) return;
     const text = field.value.trim();
-    if (deleting ? !entry.saved : !text || text === entry.saved?.text) return;
+    if (deleting ? !entry.saved : !text || text.length > REFLECTION_LIMIT || text === entry.saved?.text) return;
     entry.writing = true;
     updateControls();
     status.textContent = '';
     try {
-      const prompt = entry.saved?.prompt || entry.prompt;
+      const prompt = entry.saved?.prompt ?? entry.draftPrompt ?? entry.prompt;
       entry.saved = await writeReflection(entry.date, deleting ? null : {
         text, prompt: prompt.slice(0, REFLECTION_LIMIT).replace(/[\uD800-\uDBFF]$/u, ''),
       }, entry.saved?.revision);
       if (active !== entry) return;
+      entry.draftPrompt = undefined;
       field.value = entry.saved?.text ?? '';
       updateContext(entry.prompt);
       status.textContent = deleting ? 'Reflection removed.' : 'Reflection saved in this browser.';
@@ -143,6 +146,10 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
   }
 
   field.addEventListener('input', () => {
+    if (active && !active.saved) {
+      active.draftPrompt = field.value.trim() ? active.draftPrompt ?? active.prompt : undefined;
+      updateContext(active.prompt);
+    }
     status.textContent = '';
     updateControls();
   });

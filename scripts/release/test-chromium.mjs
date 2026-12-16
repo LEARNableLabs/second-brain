@@ -1363,6 +1363,9 @@ try {
   const cachedVisit = { url: 'https://example.org/route-guide', title: 'Route guide', domain: 'example.org', source: 'live', timestamp: 2 };
   const cachedRule = 'To compare route lengths, use the same map scale for both routes.';
   const unquotedBackground = 'The map stand opens at noon.';
+  const firstQuestion = 'What makes two planters comparable?';
+  const firstAnswer = 'Choose planters of the same size.';
+  const secondAnswer = 'Use the same scale for both routes.';
   const cachedCaptureBatch = { action: 'syncCaptures', exportedAt: 2, captures: { [cachedDate]: [savedVisit, cachedVisit] } };
   await evaluate(replay, `chrome.runtime.sendNativeMessage('com.second_brain.export_host', ${JSON.stringify(cachedCaptureBatch)})`);
   const fixtureDatabase = new DatabaseSync(database);
@@ -1370,9 +1373,26 @@ try {
     fixtureDatabase.prepare(`INSERT INTO content (url, date, body, content_type, word_count, extracted_at)
       VALUES (?, ?, ?, 'article', 20, 2)`).run(cachedVisit.url, cachedDate, cachedRule + '\n' + unquotedBackground);
   } finally { fixtureDatabase.close(); }
+  writeFileSync(path.join(notes, `${cachedDate}.md`), [
+    '## Highlights', '### Deep Dive', '- Topic: Compare drainage', `- Source: ${savedVisit.url}`,
+    '- Why: Keep the comparison fair.', `- Idea: ${savedVisit.passage.text}`, '- Exercise: Choose two planters.',
+    `- Question: ${firstQuestion}`, `- Answer: ${firstAnswer}`,
+  ].join('\n'));
   await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(cachedDate)};
     document.querySelector('#day-form').requestSubmit()`);
   await until(() => evaluate(replay, "document.querySelector('#topic').textContent === 'Compare drainage'"), 'saved passage remains the suggested lesson');
+  async function stageRecall(control, answer) {
+    return evaluate(replay, `(() => {
+      document.querySelector(${JSON.stringify(control)}).click();
+      const prompt = document.querySelector('#question').textContent;
+      const response = document.querySelector('#recall-response');
+      response.value = ${JSON.stringify(answer)};
+      response.dispatchEvent(new Event('input'));
+      document.querySelector('#recall-reflection').click();
+      return prompt;
+    })()`);
+  }
+  assert.equal(await stageRecall('#start-recall', firstAnswer), firstQuestion);
   await evaluate(replay, `document.querySelector('#sources-button').click();
     document.querySelector('[aria-label="Review Route guide"]').click();`);
   await until(() => evaluate(replay, `document.querySelector('#topic').textContent === 'Compare route lengths'
@@ -1388,6 +1408,21 @@ try {
   assert.equal(await evaluate(replay, `document.querySelector('#transcript-text').textContent.includes(${JSON.stringify(cachedRule)})
     && !document.querySelector('#transcript-text').textContent.includes(${JSON.stringify(unquotedBackground)})`), true);
   console.log('PASS chose a cached visit and watched its own locally generated five-minute lesson');
+  const secondQuestion = await stageRecall('#recall-from-video', secondAnswer);
+  assert.notEqual(secondQuestion, firstQuestion);
+  const expectedReflection = `${firstAnswer}\n\n${secondQuestion}\n\n${secondAnswer}`;
+  assert.deepEqual(await evaluate(replay, `({
+    text: document.querySelector('#reflection-text').value,
+    context: document.querySelector('#reflection-context').textContent,
+  })`), { text: expectedReflection, context: `Reflection question: ${firstQuestion}` });
+  await evaluate(replay, "document.querySelector('#reflection-form').requestSubmit()");
+  await until(() => evaluate(replay, "document.querySelector('#reflection-status').textContent.includes('Reflection saved')"), 'the combined reflection saved locally');
+  const reflectionBucket = `reflection:${cachedDate}`;
+  const verifiedReflection = await evaluate(replay, `chrome.storage.local.get(${JSON.stringify(reflectionBucket)})
+    .then(entries => entries[${JSON.stringify(reflectionBucket)}])`);
+  assert.equal(verifiedReflection.prompt, firstQuestion);
+  assert.equal(verifiedReflection.text, expectedReflection);
+  console.log('PASS a saved browser reflection kept both recall answers with their original questions');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     void cdp?.('Browser.close').catch(() => {});

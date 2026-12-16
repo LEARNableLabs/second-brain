@@ -97,7 +97,7 @@ When the current lesson has a local WebM, **Watch replay video** appears on that
 
 Use **Continue with text** while a video is rendering to jump to the saved passage or lesson. When it is ready, choose **Play replay video** to start watching.
 
-In the browser extension, a recall draft stays with its source and question when you reopen the day. **Use in reflection** copies your answer to the reflection editor. Choose **Save reflection** to keep that copy with the day’s notes. Clear the answer field to erase the draft, or remove the entire day to erase its drafts together.
+In the browser extension, a recall draft stays with its source and question when you reopen the day. **Use in reflection** copies your answer to the reflection editor. If you add another answer with a different question, it appears below the earlier notes with its own question. Choose **Save reflection** to keep those answers with the day’s notes. Clear the answer field to erase the draft, or remove the entire day to erase its drafts together.
 
 A guided review that has a saved passage shows and reads its opening excerpt in the desktop WebM and captions. After the recall prompt, jump back to the **Saved passage** chapter to compare your answer with the text while offline. The text and narration are included when you copy or share the WebM or its captions. Guided reviews exported as phone MP4s use a prompt to open the source and find evidence. In an imported guided review, choose **Add saved passage** to paste evidence from the source. The passage is saved on that phone for the replay's date and also appears in that day's saved-link review.
 

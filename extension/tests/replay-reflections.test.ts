@@ -114,6 +114,43 @@ it('saves a reflection without cutting an emoji in half at the question limit', 
   }
 });
 
+it('keeps the first takeaway question when a second visit is added before saving', async () => {
+  document.body.innerHTML = readFileSync('entrypoints/replay/index.html', 'utf8').split('<body>')[1].split('</body>')[0];
+  try {
+    const editor = prepareReflectionEditor(() => {});
+    const first = 'What did you learn from the shade map?';
+    const next = 'What did you learn from the route guide?';
+    editor.show(day, first);
+    expect(editor.addRecallResponse('Compare shaded and open routes.')).toBe('');
+    editor.updateContext(next);
+    expect(editor.addRecallResponse('Use one scale for both routes.')).toBe('');
+    expect(document.querySelector('#reflection-context')?.textContent).toBe(`Reflection question: ${first}`);
+    expect(await getReflection(day)).toBeUndefined();
+    document.querySelector('#reflection-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(async () => expect(await getReflection(day)).toMatchObject({
+      prompt: first, text: `Compare shaded and open routes.\n\n${next}\n\nUse one scale for both routes.`,
+    }));
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
+it('keeps an unlabeled restored note when adding a sourced answer', async () => {
+  const saved = await writeReflection(day, { text: 'An observation from my phone.', prompt: '' });
+  document.body.innerHTML = readFileSync('entrypoints/replay/index.html', 'utf8').split('<body>')[1].split('</body>')[0];
+  try {
+    const editor = prepareReflectionEditor(() => {});
+    editor.show(day, draft.prompt, saved);
+    expect(editor.addRecallResponse(draft.text)).toBe('');
+    document.querySelector('#reflection-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(async () => expect(await getReflection(day)).toMatchObject({
+      prompt: '', text: `An observation from my phone.\n\n${draft.prompt}\n\n${draft.text}`,
+    }));
+  } finally {
+    document.body.replaceChildren();
+  }
+});
+
 it('finds a saved reflection by its original question and note even after the captures are pruned', async () => {
   const capture = { url: 'https://example.org/cafe', title: 'Field notes', domain: 'example.org',
     timestamp: 1, source: 'manual', acknowledged: true };

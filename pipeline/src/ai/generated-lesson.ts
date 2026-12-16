@@ -192,6 +192,10 @@ export function reviewExplicitProcedure(source: string) {
       evidenceStart: step, evidenceEnd: step, exampleGoal: goal, exampleStep: step,
       exerciseSituation: '', recallSituation: '',
     });
-    if (checked?.lesson.example) return checked;
+    if (checked?.lesson.example) {
+      const recallGoal = goal[0].toLowerCase() + goal.slice(1);
+      checked.lesson.question = `How would you ${recallGoal}? Include any conditions or trade-offs from the source.`;
+      return checked;
+    }
   }
 }

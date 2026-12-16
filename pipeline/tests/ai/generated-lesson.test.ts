@@ -43,7 +43,11 @@ it.each([
   const passage = `${instruction} ${condition}`;
   const source = `Notes from the weekend.\n${passage}\nThe exhibition closes on Sunday.`;
   const reviewed = reviewExplicitProcedure(source);
-  expect(reviewed?.lesson).toMatchObject({ topic, answer: `“${passage}”` });
+  expect(reviewed?.lesson).toMatchObject({
+    topic,
+    question: `How would you ${topic[0].toLowerCase() + topic.slice(1)}? Include any conditions or trade-offs from the source.`,
+    answer: `“${passage}”`,
+  });
   expect(reviewed?.lesson.example).toContain(`“${passage}”`);
   expect(source.slice(reviewed?.evidence.start, reviewed?.evidence.end)).toBe(passage);
 });

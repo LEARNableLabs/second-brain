@@ -6,6 +6,7 @@ import { getDatabase, closeDatabase } from '../db/connection.js';
 import { migrate } from '../db/migrate.js';
 import { getByDate, getSavedPassages, updateStatus } from '../db/operations.js';
 import { getContentByDate } from '../db/content-operations.js';
+import { isRecapRevisionCurrent, readRecapRevision } from '../db/recap-revisions.js';
 import { readReplayLesson } from '../generators/recap.js';
 import { saveDayNote } from '../generators/writer.js';
 import { loadConfig, getOutputDir } from '../config/reader.js';
@@ -50,8 +51,15 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
       console.error(`Applied ${applied} migration(s).`);
     }
 
-    // Get all captures for the date (any status — we want the full picture for curation)
-    const allCaptures = getByDate(db, date);
+    const { allCaptures, content, passages, revision } = db.transaction(() => ({
+      allCaptures: getByDate(db, date),
+      content: getContentByDate(db, date),
+      passages: localOnly ? getSavedPassages(db, date) : [],
+      revision: options.scheduled && !options.isCurrent ? readRecapRevision(db, date) : undefined,
+    }))();
+    // The hourly runner also curates today's note directly, outside the recap job.
+    const isCurrent: DayPublishCheck | undefined = options.isCurrent
+      ?? (revision ? database => isRecapRevisionCurrent(database, revision) : undefined);
     // Get captures ready for curation (content_fetched status)
     const readyCaptures = allCaptures.filter(c => c.status === 'content_fetched');
 
@@ -60,15 +68,12 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
       return true;
     }
 
-    // Get extracted content for all captures
-    const content = getContentByDate(db, date);
     console.error(`Found ${allCaptures.length} captures, ${content.length} with extracted content`);
 
     // Scan vault for existing note titles (for wikilink matching)
     const vaultNotes = await scanVaultNotes(outputDir);
     console.error(`Found ${vaultNotes.length} vault notes for wikilink matching`);
 
-    const passages = localOnly ? getSavedPassages(db, date) : [];
     const { prompt, lessonSources } = buildCurationPrompt(
       date,
       allCaptures,
@@ -116,7 +121,10 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
       return true;
     }
 
-    if (!await saveDayNote(date, filepath, markdown, options.isCurrent)) return false;
+    if (!await saveDayNote(date, filepath, markdown, isCurrent)) {
+      if (options.scheduled) console.error('The captured material changed during curation. The scheduler will retry.');
+      return false;
+    }
     console.error(`Wrote ${filepath}`);
 
     // Update status for curated captures

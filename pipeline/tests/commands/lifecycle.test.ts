@@ -299,6 +299,33 @@ describe('pipeline lifecycle', () => {
     expect(takeOlderRecap('2026-04-11')).toBeUndefined();
   });
 
+  it('keeps the current note when a passage changes during direct scheduled curation', async () => {
+    const date = '2026-04-10';
+    const entry = { url: 'https://example.org/guide', title: 'Field guide', domain: 'example.org',
+      timestamp: 1, source: 'manual' };
+    const sync = (text: string, savedAt: number) => handleMessage({
+      action: 'syncCaptures', captures: { [date]: [{ ...entry, passage: { text, savedAt } }] }, exportedAt: savedAt,
+    });
+    const initial = 'Record the reading before opening the cover.';
+    const edited = 'Let the sensor settle before recording the reading.';
+    await sync(initial, 1);
+    await generateCommand({ date, localOnly: true });
+    const note = path.join(outputDir, `${date}.md`);
+    const previous = fs.readFileSync(note, 'utf8');
+
+    complete.mockImplementationOnce(async () => {
+      await sync(edited, 2);
+      return scheduledSummary(initial);
+    }).mockResolvedValueOnce(scheduledSummary(edited));
+
+    await expect(curateCommand({ date, scheduled: true })).resolves.toBe(false);
+    expect(fs.readFileSync(note, 'utf8')).toBe(previous);
+    await expect(curateCommand({ date, scheduled: true })).resolves.toBe(true);
+    expect(complete.mock.calls[1][0]).toContain(edited);
+    expect(fs.readFileSync(note, 'utf8')).toContain(edited);
+    expect(fs.readFileSync(note, 'utf8')).not.toContain(initial);
+  });
+
   it('refreshes yesterday’s lesson after late passage sync and skips unchanged scheduled prompts', async () => {
     const date = '2026-04-10';
     const url = 'https://example.com/shade';

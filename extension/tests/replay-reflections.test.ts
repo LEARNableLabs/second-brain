@@ -114,21 +114,27 @@ it('saves a reflection without cutting an emoji in half at the question limit', 
   }
 });
 
-it('keeps the first takeaway question when a second visit is added before saving', async () => {
+it('preserves each new takeaway question and skips an earlier question-and-answer pair', async () => {
   document.body.innerHTML = readFileSync('entrypoints/replay/index.html', 'utf8').split('<body>')[1].split('</body>')[0];
   try {
     const editor = prepareReflectionEditor(() => {});
     const first = 'What did you learn from the shade map?';
     const next = 'What did you learn from the route guide?';
+    const another = 'What did you learn from the sensor guide?';
     editor.show(day, first);
     expect(editor.addRecallResponse('Compare shaded and open routes.')).toBe('');
+    editor.updateContext(next);
+    expect(editor.addRecallResponse('Use one scale for both routes.')).toBe('');
+    editor.updateContext(another);
+    expect(editor.addRecallResponse('Use one scale for both routes.')).toBe('');
     editor.updateContext(next);
     expect(editor.addRecallResponse('Use one scale for both routes.')).toBe('');
     expect(document.querySelector('#reflection-context')?.textContent).toBe(`Reflection question: ${first}`);
     expect(await getReflection(day)).toBeUndefined();
     document.querySelector('#reflection-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(async () => expect(await getReflection(day)).toMatchObject({
-      prompt: first, text: `Compare shaded and open routes.\n\n${next}\n\nUse one scale for both routes.`,
+      prompt: first,
+      text: `Compare shaded and open routes.\n\n${next}\n\nUse one scale for both routes.\n\n${another}\n\nUse one scale for both routes.`,
     }));
   } finally {
     document.body.replaceChildren();

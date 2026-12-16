@@ -1109,7 +1109,7 @@ private func appendReflectionAnswer(day: String, prompt: String, response: Strin
     let previous = try library.reflection(for: day)
     let addition = prompt + "\n\n" + response
     if let previous, (previous.prompt == prompt && previous.text == response)
-        || previous.text == addition || previous.text.hasSuffix("\n\n" + addition) {
+        || ("\n\n" + previous.text + "\n\n").contains("\n\n" + addition + "\n\n") {
         return "This answer is already in your reflection."
     }
     let combined = previous.map { $0.text + "\n\n" + addition } ?? response

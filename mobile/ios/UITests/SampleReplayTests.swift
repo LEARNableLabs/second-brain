@@ -210,7 +210,7 @@ final class SampleReplayTests: XCTestCase {
         let lessonTitle = app.staticTexts["What a heat map can’t tell you"]
         XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
         lessonTitle.tap()
-        func saveTakeaway(from source: String, answer: String) {
+        func saveTakeaway(from source: String, answer: String, alreadySaved: Bool = false) {
             let visit = app.staticTexts[source]
             scrollTo(visit, in: app)
             visit.tap()
@@ -224,7 +224,8 @@ final class SampleReplayTests: XCTestCase {
             let save = app.buttons["Save takeaway to reflection"]
             scrollTo(save, in: app)
             save.tap()
-            XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
+            let result = alreadySaved ? "This answer is already in your reflection." : "Answer saved to your reflection."
+            XCTAssertTrue(app.staticTexts[result].waitForExistence(timeout: 5))
             visitNavigation.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         }
@@ -239,6 +240,7 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
         lessonTitle.tap()
         saveTakeaway(from: "Europa Clipper", answer: followUp)
+        saveTakeaway(from: "Streams API concepts", answer: streamNote, alreadySaved: true)
         scrollTo(app.buttons["Start recall"], in: app, towardStart: true)
         XCTAssertTrue(app.buttons["Start recall"].exists)
         let reflection = app.buttons["Your reflection"]

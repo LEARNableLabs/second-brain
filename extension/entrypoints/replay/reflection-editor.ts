@@ -63,9 +63,17 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     if (!active || active.writing) return 'The reflection is still opening or saving. Try again.';
     const existing = field.value.trim();
     const originalPrompt = active.saved?.prompt ?? active.draftPrompt ?? active.prompt;
-    const addition = originalPrompt !== active.prompt ? `${active.prompt}\n\n${response}` : response;
-    const combined = existing === addition || existing.endsWith(`\n\n${addition}`)
-      ? existing : existing ? `${existing}\n\n${addition}` : addition;
+    const includeQuestion = originalPrompt !== active.prompt;
+    const addition = includeQuestion ? `${active.prompt}\n\n${response}` : response;
+    const alreadyPresent = includeQuestion
+      ? `\n\n${existing}\n\n`.includes(`\n\n${addition}\n\n`)
+      : existing === addition || existing.endsWith(`\n\n${addition}`);
+    if (alreadyPresent) {
+      status.textContent = existing === active.saved?.text
+        ? 'This answer is already in your reflection.' : 'This answer is already in the draft.';
+      return '';
+    }
+    const combined = existing ? `${existing}\n\n${addition}` : addition;
     if (combined.length > REFLECTION_LIMIT) return 'Shorten your answer or reflection to keep both within 4,000 characters.';
     if (!active.saved) active.draftPrompt ??= originalPrompt;
     field.value = combined;

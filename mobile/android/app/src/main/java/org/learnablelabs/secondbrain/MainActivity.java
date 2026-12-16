@@ -1315,7 +1315,7 @@ public final class MainActivity extends Activity {
             LocalLibrary.Reflection saved = library.reflection(day);
             String addition = prompt + "\n\n" + response;
             if (saved != null && ((saved.prompt.equals(prompt) && saved.text.equals(response))
-                    || saved.text.equals(addition) || saved.text.endsWith("\n\n" + addition))) {
+                    || ("\n\n" + saved.text + "\n\n").contains("\n\n" + addition + "\n\n"))) {
                 return "This answer is already in your reflection.";
             }
             String combined = saved == null ? response : saved.text + "\n\n" + addition;

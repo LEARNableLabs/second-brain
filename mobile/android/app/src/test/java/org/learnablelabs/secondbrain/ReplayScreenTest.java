@@ -346,6 +346,11 @@ public class ReplayScreenTest {
             label(reopened, "Answer saved to your reflection.");
             click(reopened, "Save takeaway to reflection");
             label(reopened, "This answer is already in your reflection.");
+            click(reopened, "Back to replay");
+            click(reopened, "Streams API concepts");
+            ((EditText) ReflectionHelpers.getField(reopened.get(), "visitResponse")).setText("A stream can transform data in chunks.");
+            click(reopened, "Save takeaway to reflection");
+            label(reopened, "This answer is already in your reflection.");
         }
         try (LocalLibrary library = new LocalLibrary(context)) {
             LocalLibrary.Reflection saved = library.reflection(replay.date);

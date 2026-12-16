@@ -8,12 +8,22 @@ The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extrac
 
 | Platform | Verified locally | Still required for release |
 | --- | --- | --- |
-| Chrome and Edge | The current extension and companion passed the full Chrome Stable and Edge Stable workflows, including offline recall from guided videos. Chrome Stable passed a disposable-profile upgrade to the current ZIP. | Run the hosted workflows and verify native registration with the published extension ID. |
+| Chrome and Edge | The current extension and companion passed the full Chrome Stable and Edge Stable workflows, including offline recall from guided videos and a disposable-profile upgrade to the current ZIP. | Run the hosted workflows and verify native registration with the published extension ID. |
 | Desktop companion | Linux installer, update, and scheduled five-minute replay generation. | Run the macOS packaging job, sign and notarize installers, and test a clean Mac install. |
 | Android | All 65 tests, including playback-to-recall coverage for guided videos on API 26, 35, and 36. The current Android 16 ARM64 and x86-64 APK sets passed local package checks. Android 8 verified offline guided-video recall from the release bundle and a full browser-backup round trip from the debug APK. | Run the packaged Android 16 emulator checks, test a production-signed build on a device, and verify current store disclosures. |
 | iPhone | Portable Swift replay parsing, export, and cross-platform backup restore. | Run the iPhone and iPad simulator suites, verify the provisioned share extension on a device, and check the signed archive. |
 
 **Verify Second Brain** and **Package Second Brain** are configured to run on a push to `release/second-brain-candidate`. Both still need a hosted run from the release source. The publisher also needs to approve the public privacy URL, signing identities, and store submissions. [Store submission notes](store-submission.md)
+
+The clean release audit started from `452e6a2` and installed dependencies offline from the lockfile. All 371 JavaScript tests, 13 renderer tests, workspace builds, TypeScript checks, and the extension packaging guard passed. The rebuilt extension matched all 24 files in the existing ZIP. The companion packager now sets the systemd installer to mode `0755` regardless of the source checkout's file mode. The rebuilt companion matched the existing release across all 6,044 files and links, including their modes. Its Linux installer, update, scheduler, backup, restore, and removal checks passed.
+
+Chrome Stable and Edge Stable each passed all 33 packaged browser smoke checks and the same-ID upgrade workflow. The workflows covered offline playback and recall, keyboard download of the embedded MP4, refusal to play a stale lesson's video, and removal after reconnecting. The upgrade fixture assigned the earlier build version `0.9.0` and verified that the passage and reflection survived the upgrade and restart, capture stayed off, and a queued removal applied on reconnect. Both release workflows passed local syntax validation.
+
+Chrome for Testing and Edge Stable passed the shared-library workflow with both a direct path and a symlink to the unpacked extension. The smoke test now resolves that symlink before copying the extension so each browser gets its own unpacked ID. Both reached the same local companion, removed a stale copy of a day after reconnecting, and kept the mixed-browser capture order and suggested source after syncing.
+
+The Android build passed all 65 tests and produced both packages. Lint reported five warnings and zero errors. The APK and App Bundle matched the existing release payloads. The APK declares API 26 as the minimum and targets API 36. The packaged manifest has no Internet permission and disables app backup. Its data extraction rules exclude local data from both cloud backup and device transfer.
+
+The rebuilt five-minute preview retained all seven chapter boundaries, the exact decoded narration, and the phone replay metadata. The H.264 bytes differed from the existing preview. Comparing one decoded frame per second yielded a structural similarity of 0.999991. Portable Swift imported and re-exported the rebuilt movie with all nine visits, seven transcript sections, and identical movie bytes. The existing preview remains the distribution copy.
 
 ## Independent review
 

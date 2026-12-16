@@ -176,6 +176,7 @@ function packageCompanion() {
     cpSync(nodeLicense, path.join(bundle, 'runtime/LICENSE'));
     for (const name of ['install.mjs', 'install.sh', 'uninstall.mjs']) cpSync(path.join(root, 'scripts/release', name), path.join(bundle, name));
     chmodSync(path.join(bundle, 'install.sh'), 0o755);
+    chmodSync(path.join(bundle, 'pipeline/systemd/install.sh'), 0o755);
     if (id) writeFileSync(path.join(bundle, 'extension-id.txt'), id + '\n');
     return publishArchive(`second-brain-companion-${version}-${process.platform}-${process.arch}.tar.gz`, archive => {
       run('tar', ['-czf', archive, '-C', staging, folder], root);

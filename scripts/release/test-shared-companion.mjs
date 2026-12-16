@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -9,6 +9,7 @@ import { connect, until } from './chromium-devtools.mjs';
 const [chromeExecutable, edgeExecutable, extension, companion] = process.argv.slice(2).map(argument => path.resolve(argument));
 assert.ok(chromeExecutable && edgeExecutable && extension && companion,
   'Usage: node scripts/release/test-shared-companion.mjs <Chrome executable> <Edge executable> <unpacked extension> <companion archive directory>');
+const extensionDirectory = realpathSync(extension);
 
 const chromeBrowser = process.env.SECOND_BRAIN_TEST_BROWSER === 'chrome-for-testing' ? 'chrome-for-testing' : 'chrome';
 const temporary = mkdtempSync(path.join(os.tmpdir(), 'second-brain-shared-companion-'));
@@ -27,7 +28,7 @@ const opened = [];
 
 async function launch(browser, executable, configFolder) {
   const unpacked = path.join(temporary, browser);
-  cpSync(extension, unpacked, { recursive: true });
+  cpSync(extensionDirectory, unpacked, { recursive: true });
   const profile = path.join(config, configFolder);
   const process = spawn(executable, ['--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--remote-debugging-pipe', '--enable-unsafe-extension-debugging',

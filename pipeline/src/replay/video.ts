@@ -10,7 +10,7 @@ import { saveDayNote } from '../generators/writer.js';
 import { replayStagingPrefix } from '../privacy/day-files.js';
 import { publishForDay, type DayPublishCheck } from '../privacy/publish-day.js';
 import { embedPhoneReplay, phoneReplayBox } from './phone-video.js';
-import { sourceRecallQuestion, type buildReplayStoryboard } from './storyboard.js';
+import { capturedPageChapter, savedPassageChapter, sourceRecallQuestion, type buildReplayStoryboard } from './storyboard.js';
 import { renderVideo } from './video-tools.js';
 import { openReplayFiles, replayFilesReady, type ReplayVideoFormat } from './media-files.js';
 import { renderOnce } from './render-lock.js';
@@ -164,7 +164,9 @@ export async function saveReplayVideo(
   const chapterPicker = renderVideoChapters(chapters);
   const { captures, lesson } = replay;
   const question = lesson?.question ?? (phoneVideo ? undefined : sourceRecallQuestion);
-  const evidenceStart = !lesson && !phoneVideo ? chapters.find(({ title }) => title === 'Saved passage')?.start : undefined;
+  const evidenceChapter = !lesson && !phoneVideo ? chapters.find(({ title }) =>
+    title === savedPassageChapter || title === capturedPageChapter) : undefined;
+  const checkEvidence = evidenceChapter?.title === capturedPageChapter ? 'Check the captured excerpt' : 'Check the saved passage';
   const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : '',
     captures.length ? `${visitReviewScript}\n${videoVisitsScript}` : '',
   ].filter(Boolean).join('\n');
@@ -219,8 +221,8 @@ ${visitReviewStyles}
     <label for="recall-response">Your answer (optional)</label>
     <textarea id="recall-response" aria-describedby="recall-question" rows="3" maxlength="4000" autocomplete="off"></textarea>
     ${lesson ? `<details id="recall-answer"><summary>Reveal the answer</summary><p>${escapeHtml(lesson.answer)}</p></details>`
-      : evidenceStart === undefined ? '<p>Check your answer against the original source in Daily Replay.</p>'
-        : `<p><button id="review-passage" type="button" data-chapter-start="${evidenceStart}" disabled>Check the saved passage</button></p>`}
+      : evidenceChapter ? `<p><button id="review-passage" type="button" data-chapter-start="${evidenceChapter.start}" disabled>${checkEvidence}</button></p>`
+        : '<p>Check your answer against the original source in Daily Replay.</p>'}
     <button type="button" id="back-to-video">Back to video</button>
   </dialog>` : ''}
   ${captures.length ? `<button type="button" id="view-visits">${captures.length} captured ${captures.length === 1 ? 'item' : 'items'}</button>

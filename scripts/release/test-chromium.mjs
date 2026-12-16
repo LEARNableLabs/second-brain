@@ -1495,6 +1495,49 @@ try {
   assert.equal(reviewReflection.prompt, reviewQuestion);
   assert.equal(reviewReflection.text, reviewAnswer);
   console.log('PASS offline guided video recall kept its playback position and saved a source-specific reflection');
+
+  const standaloneSourceReview = path.join(notes, 'recaps', `${sourceReviewDate}-video.html`);
+  const { targetId: guidedTarget } = await cdp('Target.createTarget', { url: pathToFileURL(standaloneSourceReview).href });
+  try {
+    const guided = await attach(guidedTarget);
+    await cdp('Page.bringToFront', {}, guided);
+    await cdp('Network.enable', {}, guided);
+    await cdp('Network.emulateNetworkConditions', {
+      offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    }, guided);
+    await until(() => evaluate(guided, `document.querySelector('video')?.readyState >= 2
+      && document.querySelector('#review-passage')?.disabled === false`), 'the standalone video and its excerpt chapter');
+    const excerptStart = await evaluate(guided, `(() => {
+      const player = document.querySelector('video');
+      const select = document.querySelector('#video-chapter');
+      const excerpt = [...select.options].find(option => option.textContent === 'From the captured page');
+      const recall = [...select.options].find(option => option.textContent === 'Check your reasoning');
+      if (!excerpt || !recall) throw new Error('Missing the excerpt or recall chapter');
+      player.currentTime = Number(recall.value);
+      document.querySelector('#start-recall').click();
+      document.querySelector('#recall-response').value = ${JSON.stringify(reviewAnswer)};
+      const check = document.querySelector('#review-passage');
+      if (check.textContent !== 'Check the captured excerpt') throw new Error('Incorrect excerpt label');
+      check.focus();
+      return Number(excerpt.value);
+    })()`);
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+    }, guided);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, guided);
+    await until(() => evaluate(guided, `(() => {
+      const player = document.querySelector('video');
+      return !document.querySelector('#video-recall').open && document.activeElement === player
+        && player.paused && !player.seeking && Math.abs(player.currentTime - ${excerptStart}) < 0.1;
+    })()`), 'seek to the cached excerpt from recall without networking');
+    assert.equal(await evaluate(guided, `(() => {
+      document.querySelector('#start-recall').click();
+      return document.querySelector('#recall-response').value;
+    })()`), reviewAnswer);
+    console.log('PASS the standalone guided video returned to its captured excerpt and kept the draft offline');
+  } finally {
+    await cdp('Target.closeTarget', { targetId: guidedTarget });
+  }
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     void cdp?.('Browser.close').catch(() => {});

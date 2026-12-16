@@ -94,7 +94,7 @@ it('shares a render between simultaneous requests and retries after a failure', 
   expect(render).toHaveBeenCalledTimes(2);
 });
 
-it('lets a guided desktop video start recall and return to a saved passage when available', async () => {
+it('lets a guided desktop video return to the evidence available for recall', async () => {
   const recaps = path.join(process.env.SECOND_BRAIN_DATA_DIR!, 'recaps');
   const replay: ReplayBundle = { format: 'second-brain-replay', version: 1, date, captures: [source] };
   vi.mocked(renderVideo).mockImplementation(async ([, input, video]) => {
@@ -118,6 +118,11 @@ it('lets a guided desktop video start recall and return to a saved passage when 
   expect(annotated).toContain('id="start-recall"');
   expect(annotated).toContain('id="review-passage" type="button" data-chapter-start="30" disabled>Check the saved passage');
   expect(annotated).not.toContain('id="recall-answer"');
+
+  await saveReplayVideo(page, date, buildReplayStoryboard(replay, { url: source.url, text, cached: true }), replay);
+  const cached = await fs.readFile(page, 'utf8');
+  expect(cached).toContain('id="review-passage" type="button" data-chapter-start="30" disabled>Check the captured excerpt');
+  expect(cached).not.toContain('id="recall-answer"');
 });
 
 it('discards video output when the selected passage changes during rendering', async () => {

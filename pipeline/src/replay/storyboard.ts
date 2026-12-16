@@ -127,6 +127,8 @@ function openingExcerpt(text: string): string {
 }
 
 export const sourceRecallQuestion = 'What backs up your idea? What remains uncertain?';
+export const savedPassageChapter = 'Saved passage';
+export const capturedPageChapter = 'From the captured page';
 
 export type ReplayVideoEvidence = { url: string; text: string; cached?: true };
 
@@ -164,7 +166,7 @@ export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: Rep
   if (!lesson) {
     const excerpt = sourceEvidence?.url === source.url ? openingExcerpt(sourceEvidence.text) : '';
     const fromCache = sourceEvidence?.cached === true;
-    const evidenceTitle = fromCache ? 'From the captured page' : 'Saved passage';
+    const evidenceTitle = fromCache ? capturedPageChapter : savedPassageChapter;
     const evidence = excerpt ? textSteps(excerpt, fromCache ? 'SOURCE EXCERPT' : 'SAVED EXCERPT', 'EXCERPT') : undefined;
     return {
       title: 'Source review',

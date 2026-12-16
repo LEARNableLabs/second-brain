@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { lessonQuotesMatchPassage, rankReviewSources, ReplayBundleSchema, type ReplayBundle, type ReplayCapture } from '@second-brain/shared/schemas';
+import { lessonQuotesMatchPassage, rankReviewSources, ReplayBundleSchema, type ReplayBundle } from '@second-brain/shared/schemas';
 import { parseDate } from '../config/date.js';
 import { reviewExplicitProcedure } from '../ai/generated-lesson.js';
 import { closeDatabase, getDatabase } from '../db/connection.js';
@@ -10,12 +10,14 @@ import { getByDate, getSavedPassages } from '../db/operations.js';
 import { isRecapRevisionCurrent, readRecapRevision } from '../db/recap-revisions.js';
 import { readReplayLesson, type ReplayLesson } from '../generators/recap.js';
 import type { DayPublishCheck } from '../privacy/publish-day.js';
+import type { ReplayVideoEvidence } from './storyboard.js';
 
 export async function readReplay(date: string, outputDir: string): Promise<{
   bundle: ReplayBundle;
   lesson: ReplayLesson | undefined;
   passages: ReturnType<typeof getSavedPassages>;
   passage?: ReturnType<typeof getSavedPassages>[number];
+  videoEvidence?: ReplayVideoEvidence;
   isCurrent?: DayPublishCheck;
 } | undefined> {
   const day = parseDate(date);
@@ -51,15 +53,15 @@ export async function readReplay(date: string, outputDir: string): Promise<{
           }
         }
       }
-      let extractedSource: ReplayCapture | undefined;
+      let cachedEvidence: ReplayVideoEvidence | undefined;
       if (!lesson) {
         const savedSources = new Set(passages.map(passage => passage.url));
         const reviewable = getReviewableContentUrls(db, day);
         // Edited passages are the evidence for their own sources. Other captures can still support a lesson.
         const candidates = rankReviewSources(captures.filter(capture => !savedSources.has(capture.url) && reviewable.has(capture.url)));
-        extractedSource = candidates[0];
         for (const source of candidates) {
           const text = getContentBody(db, day, source.url);
+          if (text && !cachedEvidence) cachedEvidence = { url: source.url, text, cached: true };
           const procedure = text && reviewExplicitProcedure(text);
           if (procedure) {
             lesson = { ...procedure.lesson, source };
@@ -67,16 +69,17 @@ export async function readReplay(date: string, outputDir: string): Promise<{
           }
         }
       }
-      return { captures, passages, extractedSource, lesson, revision: readRecapRevision(db, day) };
+      return { captures, passages, cachedEvidence, lesson, revision: readRecapRevision(db, day) };
     })();
   } finally {
     closeDatabase(db);
   }
-  const { captures, passages, extractedSource, lesson, revision } = inputs;
+  const { captures, passages, cachedEvidence, lesson, revision } = inputs;
   if (!captures.length) return;
 
   const passage = lesson ? passages.find(item => item.url === lesson.source.url) : passages[0];
-  const focusUrl = !lesson ? passage?.url ?? extractedSource?.url : undefined;
+  const videoEvidence = !lesson ? passage ?? cachedEvidence : undefined;
+  const focusUrl = videoEvidence?.url;
   const bundle = ReplayBundleSchema.parse({
     format: 'second-brain-replay',
     version: 1,
@@ -87,6 +90,7 @@ export async function readReplay(date: string, outputDir: string): Promise<{
   });
   const isCurrent: DayPublishCheck | undefined = revision ? db => isRecapRevisionCurrent(db, revision) : undefined;
   return { bundle, lesson, passages, ...(passage ? { passage } : {}),
+    ...(videoEvidence ? { videoEvidence } : {}),
     ...(isCurrent ? { isCurrent } : {}),
   };
 }

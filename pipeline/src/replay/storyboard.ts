@@ -128,7 +128,9 @@ function openingExcerpt(text: string): string {
 
 export const sourceRecallQuestion = 'What backs up your idea? What remains uncertain?';
 
-export function buildReplayStoryboard(bundle: ReplayBundle, passage?: { url: string; text: string }): {
+export type ReplayVideoEvidence = { url: string; text: string; cached?: true };
+
+export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: ReplayVideoEvidence): {
   title: string; minimumDuration: number; scenes: Scene[];
 } {
   const { lesson } = bundle;
@@ -160,18 +162,20 @@ export function buildReplayStoryboard(bundle: ReplayBundle, passage?: { url: str
     ...(!lesson ? { pause: 20, timer: 'Pick a question' } : {}),
   };
   if (!lesson) {
-    const excerpt = passage?.url === source.url ? openingExcerpt(passage.text) : '';
-    const evidence = excerpt ? textSteps(excerpt, 'SAVED EXCERPT', 'EXCERPT') : undefined;
+    const excerpt = sourceEvidence?.url === source.url ? openingExcerpt(sourceEvidence.text) : '';
+    const fromCache = sourceEvidence?.cached === true;
+    const evidenceTitle = fromCache ? 'From the captured page' : 'Saved passage';
+    const evidence = excerpt ? textSteps(excerpt, fromCache ? 'SOURCE EXCERPT' : 'SAVED EXCERPT', 'EXCERPT') : undefined;
     return {
       title: 'Source review',
       minimumDuration,
       scenes: [
         opening,
         evidence ? {
-          label: 'FIND EVIDENCE', title: 'Saved passage',
+          label: 'FIND EVIDENCE', title: evidenceTitle,
           ...evidence,
           panelCues: (evidence.panelCues ?? [0]).map(cue => cue + 1),
-          speech: ['Here is an excerpt from the passage you saved.', ...evidence.speech,
+          speech: [fromCache ? 'Here is an excerpt from the captured page.' : 'Here is an excerpt from the passage you saved.', ...evidence.speech,
             'Pick one detail that answers your question, or name what you still need to know.'],
           pause: 40, timer: 'Find evidence',
         } : {
@@ -194,7 +198,7 @@ export function buildReplayStoryboard(bundle: ReplayBundle, passage?: { url: str
           label: 'FROM MEMORY', title: 'Check your reasoning',
           panels: [{ label: 'RECALL', text: sourceRecallQuestion }],
           speech: ['Without looking back, name the detail that supports your idea and one thing you’re still unsure about.',
-            evidence ? 'Use the Saved Passage chapter to check your answer. Record the detail or open question in Daily Replay.'
+            evidence ? `Use the ${fromCache ? evidenceTitle : 'Saved Passage'} chapter to check your answer. Record the detail or open question in Daily Replay.`
               : 'Check your answer against the source. Save the detail or open question you want to remember in Daily Replay.'],
           pause: 25, timer: 'Recall and reflect',
         },

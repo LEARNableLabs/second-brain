@@ -102,7 +102,7 @@ async function writeReplay(date: string, config: Config, options: RecapOptions, 
   const isReplayCurrent = isCurrent ?? replay.isCurrent;
 
   if (options.video || options.mp4) {
-    const storyboard = buildReplayStoryboard(replay.bundle, options.mp4 ? undefined : replay.passage);
+    const storyboard = buildReplayStoryboard(replay.bundle, options.mp4 ? undefined : replay.videoEvidence);
     if (options.dry) process.stdout.write(JSON.stringify(storyboard, null, 2) + '\n');
     else await saveReplayVideo(filepath, date, storyboard, replay.bundle, options.mp4 ? 'mp4' : 'webm', isReplayCurrent);
     return true;
@@ -129,7 +129,7 @@ async function writeReplay(date: string, config: Config, options: RecapOptions, 
   }
   if (options.scheduled && await dailyVideoEnabled(config.dailyVideo)) {
     await saveReplayVideo(path.join(outputDir, 'recaps', date + '-video.html'), date,
-      buildReplayStoryboard(replay.bundle, replay.passage), replay.bundle, 'webm', isReplayCurrent);
+      buildReplayStoryboard(replay.bundle, replay.videoEvidence), replay.bundle, 'webm', isReplayCurrent);
   }
   return curationReady;
 }

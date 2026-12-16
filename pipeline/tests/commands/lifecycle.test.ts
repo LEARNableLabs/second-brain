@@ -176,7 +176,10 @@ describe('pipeline lifecycle', () => {
     const cutoff = '2026-04-11';
     expect(takeOlderRecap(cutoff)).toBeUndefined();
 
-    const body = 'Take the soil reading before watering and use the same sensor depth for each sample.';
+    const excerpt = 'A soil-moisture reading describes the soil around a probe at one point in time.';
+    const later = 'A separate appendix lists older probe models and where they were manufactured.';
+    const end = 'The appendix also includes maintenance records for the field station.';
+    const body = [excerpt, ...Array<string>(6).fill(later), end].join(' ');
     const content = { title: article.title, body, contentType: 'article' as const, wordCount: 15, extractedAt: 2 };
     const db = getDatabase();
     try {
@@ -185,15 +188,30 @@ describe('pipeline lifecycle', () => {
       saveContent(db, article.url, date, content);
     } finally { closeDatabase(db); }
     await recapCommand({ scheduled: true });
-    const replay = await bundle();
+    const { bundle: replay, videoEvidence } = (await readReplay(date, outputDir))!;
     expect(replay.focusUrl).toBe(article.url);
+    expect(replay.lesson).toBeUndefined();
     expect(replay.captures.map(capture => capture.url)).toEqual([article.url, map.url, listing.url]);
-    expect(buildReplayStoryboard(replay).scenes[0].panels).toContainEqual({ label: 'TODAY’S FOCUS', text: article.title });
+    const storyboard = buildReplayStoryboard(replay, videoEvidence);
+    expect(storyboard.scenes[0].panels).toContainEqual({ label: 'TODAY’S FOCUS', text: article.title });
+    expect(storyboard.scenes[1]).toMatchObject({ title: 'From the captured page', speech: expect.arrayContaining([excerpt]) });
+    expect(JSON.stringify(storyboard)).not.toContain(end);
+    expect(storyboard.scenes.at(-1)?.speech.join(' ')).not.toContain(excerpt);
+    expect(JSON.stringify(await handleMessage({ action: 'getReplay', date }))).not.toContain(excerpt);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    try {
+      await recapCommand({ date, video: true, dry: true });
+      expect(output.mock.lastCall?.[0]).toContain(excerpt);
+      await recapCommand({ date, mp4: true, dry: true });
+      expect(output.mock.lastCall?.[0]).not.toContain(excerpt);
+    } finally {
+      output.mockRestore();
+    }
     const slideshow = fs.readFileSync(path.join(outputDir, 'recaps', `${date}.html`), 'utf8');
     expect(slideshow).toContain(`<summary>Check against the source</summary><p><a href="${article.url}"`);
-    expect(slideshow).not.toContain(body);
+    expect(slideshow).not.toContain(excerpt);
     await recapCommand({ date, bundle: true });
-    expect(fs.readFileSync(path.join(outputDir, 'recaps', `${date}.second-brain.json`), 'utf8')).not.toContain(body);
+    expect(fs.readFileSync(path.join(outputDir, 'recaps', `${date}.second-brain.json`), 'utf8')).not.toContain(excerpt);
     const check = getDatabase();
     try { saveContent(check, article.url, date, { ...content, extractedAt: 3 }); }
     finally { closeDatabase(check); }

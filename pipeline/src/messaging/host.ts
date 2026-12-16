@@ -69,7 +69,7 @@ async function getReplay(date: unknown, onDemand: unknown) {
   const outputDir = getOutputDir(await loadConfig());
   const replay = await readReplay(day, outputDir);
   const removal = !replay ? readDayRemoval(day) : undefined;
-  const video = replay && await hasReplayVideo(replay.bundle, outputDir, 'webm', buildReplayStoryboard(replay.bundle, replay.passage));
+  const video = replay && await hasReplayVideo(replay.bundle, outputDir, 'webm', buildReplayStoryboard(replay.bundle, replay.videoEvidence));
   const result = { replay: replay?.bundle ?? null, ...(replay?.passage ? { passage: replay.passage } : {}),
     ...(removal ? { removal } : {}), ...(video ? { video: true } : {}),
     ...(replay && onDemand === true ? { videoOnDemand: true, phoneVideo: true, sourceLessons: true } : {}) };
@@ -239,7 +239,8 @@ export async function runHost(): Promise<void> {
       const passage = format === 'webm' && !bundle.lesson
         ? replay.passages.find(item => item.url === replaySource(bundle)?.url) : undefined;
       if (expected?.passage !== undefined && expected.passage !== passage?.text) throw new ReplayChanged();
-      const storyboard = buildReplayStoryboard(bundle, passage);
+      const sourceEvidence = format === 'webm' && !bundle.lesson ? passage ?? replay.videoEvidence : undefined;
+      const storyboard = buildReplayStoryboard(bundle, sourceEvidence);
       const isLessonCurrent = sourceReview?.isLessonCurrent;
       const isCurrent = isLessonCurrent
         ? (db: Parameters<typeof isLessonCurrent>[0]) => replay.isCurrent?.(db) !== false && isLessonCurrent(db)

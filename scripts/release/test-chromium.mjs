@@ -1423,6 +1423,49 @@ try {
   assert.equal(verifiedReflection.prompt, firstQuestion);
   assert.equal(verifiedReflection.text, expectedReflection);
   console.log('PASS a saved browser reflection kept both recall answers with their original questions');
+
+  const sourceReviewDate = '2025-10-16';
+  const replayExcerpt = 'A route map can show where a path goes while leaving out what the walk feels like.';
+  const nativeReview = message => evaluate(replay, `chrome.runtime.sendNativeMessage('com.second_brain.export_host', ${JSON.stringify(message)})`);
+  const sourceReviewBatch = { action: 'syncCaptures', exportedAt: 2, captures: { [sourceReviewDate]: [cachedVisit] } };
+  assert.equal((await nativeReview(sourceReviewBatch)).success, true);
+  const sourceReviewDatabase = new DatabaseSync(database);
+  try {
+    sourceReviewDatabase.prepare(`INSERT INTO content (url, date, body, content_type, word_count, extracted_at)
+      VALUES (?, ?, ?, 'article', 17, 2)`).run(cachedVisit.url, sourceReviewDate, replayExcerpt);
+  } finally { sourceReviewDatabase.close(); }
+  assert.deepEqual(await nativeReview({ action: 'setDailyVideoEnabled', enabled: true }), { enabled: true });
+  execFileSync(cli, ['recap', '--date', sourceReviewDate, '--scheduled'], { env, stdio: 'inherit', timeout: 180_000 });
+  assert.deepEqual(await nativeReview({ action: 'setDailyVideoEnabled', enabled: false }), { enabled: false });
+  const readyReview = await nativeReview({ action: 'getReplay', date: sourceReviewDate });
+  assert.equal(readyReview.video, true);
+  assert.equal(readyReview.replay.focusUrl, cachedVisit.url);
+  assert.equal(readyReview.replay.lesson, undefined);
+  assert.ok(!JSON.stringify(readyReview).includes(replayExcerpt));
+  await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(sourceReviewDate)};
+    document.querySelector('#day-form').requestSubmit()`);
+  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Source review'
+    && document.querySelector('#primary-source').textContent.includes('Route guide')
+    && !document.querySelector('#watch-video').hidden`), 'the source review has a rendered local video');
+  await cdp('Network.enable', {}, replay);
+  await cdp('Network.emulateNetworkConditions', {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+  }, replay);
+  await evaluate(replay, "document.querySelector('#watch-video').click()");
+  await until(() => evaluate(replay, `(() => {
+    const player = document.querySelector('#video-player');
+    const status = document.querySelector('#video-status').textContent;
+    if (/could not|reopen/i.test(status)) throw new Error(status);
+    return player.readyState >= 2 && Math.abs(player.duration - 300) < 1
+      && document.querySelector('#transcript-text').textContent.includes(${JSON.stringify(replayExcerpt)});
+  })()`), 'the five-minute source review used a cached excerpt', 35_000);
+  await evaluate(replay, `(() => {
+    const player = document.querySelector('#video-player');
+    player.muted = true;
+    return player.play();
+  })()`);
+  await until(() => evaluate(replay, "document.querySelector('#video-player').currentTime > 0"), 'the local source review played offline');
+  console.log('PASS the generic source review video played offline with its cached excerpt from the local companion');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     void cdp?.('Browser.close').catch(() => {});

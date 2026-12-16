@@ -621,13 +621,13 @@ try {
     link.focus();
     link.click();
   })()`);
-  await until(() => evaluate(replay, `document.activeElement.id === 'reflection-heading'
+  await until(() => evaluate(replay, `document.activeElement?.id === 'reflection-heading'
     && document.querySelector('#reflection-text').value.startsWith('I will compare')
     && document.querySelector('#reflection-context').textContent.startsWith('Original question:')`), 'reopened reflection and original question');
   const reflectionTab = await cdp('Target.createTarget', { url: reflectionLink });
   try {
     const detachedReflection = await attach(reflectionTab.targetId);
-    await until(() => evaluate(detachedReflection, `document.activeElement.id === 'reflection-heading'
+    await until(() => evaluate(detachedReflection, `document.activeElement?.id === 'reflection-heading'
       && document.querySelector('#reflection-text').value.startsWith('I will compare')`), 'direct reflection link');
   } finally {
     await cdp('Target.closeTarget', { targetId: reflectionTab.targetId });

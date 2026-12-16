@@ -139,7 +139,8 @@ try {
   const pendingKey = `removedDay:${pendingDay}`;
   const removedKey = `removedDay:${removedDay}`;
   const olderReflection = { prompt: 'How could you compare the café terrace and courtyard?',
-    text: 'Record the evening shade before making a decision.', revision: '3067244d-2978-4ec0-8b99-ba3d725a6c3d' };
+    text: 'Record the evening shade before making a decision.\n\nWhat would you check on the route map?\n\nUse the same scale for both routes.',
+    revision: '3067244d-2978-4ec0-8b99-ba3d725a6c3d' };
   if (!legacy) {
     captures[0].passage = { text: passage, savedAt: timestamp };
     captures[1].acknowledged = true;

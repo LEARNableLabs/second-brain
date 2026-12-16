@@ -3,6 +3,41 @@ import SecondBrainCore
 import XCTest
 
 final class LibraryTests: XCTestCase {
+    func testImportedReplaysWithTheSameTitleHaveDistinctCopyDetails() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = try LocalLibrary(directory: root)
+        let file = root.appendingPathComponent("incoming.json")
+        let original = try fixture()
+        try original.write(to: file)
+        try library.importReplay(file)
+        let earlier = try XCTUnwrap(library.replays().first)
+        let earlierQuestion = try XCTUnwrap(earlier.replay.lesson?.question)
+        let earlierFile = root.appendingPathComponent("Replays/\(earlier.id).json")
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 100)],
+                                              ofItemAtPath: earlierFile.path)
+
+        var edited = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        var lesson = try XCTUnwrap(edited["lesson"] as? [String: Any])
+        let revisedQuestion = "How would you compare temperatures on two streets?"
+        lesson["question"] = revisedQuestion
+        edited["lesson"] = lesson
+        try JSONSerialization.data(withJSONObject: edited).write(to: file)
+        try library.importReplay(file)
+        let stored = try library.replays()
+        let later = try XCTUnwrap(stored.first { $0.id != earlier.id })
+
+        XCTAssertEqual(later.libraryTitle, earlier.libraryTitle)
+        XCTAssertEqual(stored.map(\.id), [later.id, earlier.id])
+        XCTAssertEqual(SavedReplay.libraryCopyDetails(stored), [
+            later.id: "Copy 2 of 2 · \(revisedQuestion)",
+            earlier.id: "Copy 1 of 2 · \(earlierQuestion)",
+        ])
+
+        try library.remove(earlier)
+        XCTAssertTrue(SavedReplay.libraryCopyDetails(try library.replays()).isEmpty)
+    }
+
     func testRecallDraftStaysWithItsReplayAndIsRemovedWithIt() throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)

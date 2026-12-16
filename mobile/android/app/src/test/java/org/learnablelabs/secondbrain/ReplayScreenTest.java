@@ -534,6 +534,39 @@ public class ReplayScreenTest {
 
     @Test
     @Config(sdk = {26, 36})
+    public void importedReplaysWithTheSameTitleOpenTheirOwnRecallQuestions() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        ReplayFile original = sample();
+        String originalQuestion = original.lesson.getString("question");
+        String revisedQuestion = "How would you compare temperatures on two streets?";
+        JSONObject edited = new JSONObject(original.json.toString());
+        edited.getJSONObject("lesson").put("question", revisedQuestion);
+        String id;
+        try (LocalLibrary library = new LocalLibrary(context)) {
+            id = library.saveReplay(original);
+            library.saveReplay(new ReplayFile(edited));
+        }
+        String title = original.date + " · " + original.lesson.getString("topic");
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, title + "\nCopy 2 of 2 · " + revisedQuestion);
+            click(screen, "Start recall");
+            label(screen, revisedQuestion);
+            click(screen, "Back to library");
+            click(screen, title + "\nCopy 1 of 2 · " + originalQuestion);
+            click(screen, "Start recall");
+            label(screen, originalQuestion);
+            try (LocalLibrary library = new LocalLibrary(context)) {
+                library.removeReplay(id);
+            }
+            click(screen, "Back to library");
+            click(screen, title);
+            click(screen, "Start recall");
+            label(screen, revisedQuestion);
+        }
+    }
+
+    @Test
+    @Config(sdk = {26, 36})
     public void importedRecallDraftSurvivesANewActivityAndStaysWithItsLesson() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         ReplayFile original = sample();

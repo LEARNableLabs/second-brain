@@ -170,6 +170,7 @@ private struct LibraryView: View {
                     }
                 }
                 Section("Imported replays") {
+                    let copyDetails = SavedReplay.libraryCopyDetails(replays)
                     if replays.isEmpty && !loading {
                         Text("Import a replay from your desktop to study it offline.")
                             .foregroundStyle(.secondary)
@@ -180,8 +181,11 @@ private struct LibraryView: View {
                                        onReflectionChanged: refreshLibrary)
                         } label: {
                             VStack(alignment: .leading) {
-                                Text(verbatim: saved.replay.lesson?.topic ?? "Source review").font(.headline)
+                                Text(verbatim: saved.libraryTitle).font(.headline)
                                 Text(verbatim: saved.replay.date).foregroundStyle(.secondary)
+                                if let detail = copyDetails[saved.id] {
+                                    Text(verbatim: detail).foregroundStyle(.secondary).lineLimit(2)
+                                }
                             }
                         }
                         .swipeActions(allowsFullSwipe: false) {

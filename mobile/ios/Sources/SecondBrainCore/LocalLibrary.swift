@@ -28,6 +28,22 @@ public struct SavedPassage: Codable, Equatable, Sendable {
 public struct SavedReplay: Identifiable, Sendable {
     public let id: String
     public let replay: Replay
+
+    public var libraryTitle: String { replay.lesson?.topic ?? "Source review" }
+
+    // Library order puts the latest import first within each date.
+    public static func libraryCopyDetails(_ replays: [Self]) -> [String: String] {
+        let groups = Dictionary(grouping: replays) { "\($0.replay.date) · \($0.libraryTitle)" }
+        var details: [String: String] = [:]
+        for group in groups.values where group.count > 1 {
+            for (offset, saved) in group.enumerated() {
+                let copy = group.count - offset
+                let preview = saved.replay.lesson?.question ?? saved.replay.reviewSource?.label ?? ""
+                details[saved.id] = "Copy \(copy) of \(group.count) · \(preview)"
+            }
+        }
+        return details
+    }
 }
 
 public struct SavedReflection: Codable, Sendable {

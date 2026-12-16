@@ -44,8 +44,11 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
@@ -492,14 +495,7 @@ public final class MainActivity extends Activity {
                 }
             }
             showReflectionSearch(library);
-            heading("Imported replays");
-            if (replays.getCount() == 0) text("No replays imported.");
-            while (replays.moveToNext()) {
-                String id = replays.getString(0);
-                ReplayFile replay = new ReplayFile(new JSONObject(replays.getString(2)));
-                String title = replay.lesson == null ? "Source review" : replay.lesson.getString("topic");
-                button(replay.date + " · " + title, () -> showReplay(id, replay));
-            }
+            showImportedReplays(replays);
             button("Restore library backup", () -> pickImport(IMPORT_BACKUP));
             button("Export library backup", () -> createExport(EXPORT_BACKUP, "second-brain-library-backup.json", "application/json"));
             button("Export a date range", () -> {
@@ -538,6 +534,43 @@ public final class MainActivity extends Activity {
             notice("Could not read the local library.");
         }
         namePane("Second Brain library");
+    }
+
+    private void showImportedReplays(Cursor rows) throws JSONException {
+        heading("Imported replays");
+        if (rows.getCount() == 0) text("No replays imported.");
+        Map<String, ReplayFile> replays = new LinkedHashMap<>();
+        Map<String, Integer> totals = new HashMap<>();
+        boolean unreadable = false;
+        while (rows.moveToNext()) {
+            try {
+                ReplayFile replay = new ReplayFile(new JSONObject(rows.getString(2)));
+                totals.merge(importedReplayTitle(replay), 1, Integer::sum);
+                replays.put(rows.getString(0), replay);
+            } catch (JSONException error) {
+                unreadable = true;
+            }
+        }
+        if (unreadable) notice("Could not read some imported replays.");
+        Map<String, Integer> remaining = new HashMap<>(totals);
+        for (Map.Entry<String, ReplayFile> entry : replays.entrySet()) {
+            ReplayFile replay = entry.getValue();
+            String label = importedReplayTitle(replay);
+            int total = totals.get(label);
+            if (total > 1) {
+                int copy = remaining.get(label);
+                remaining.put(label, copy - 1);
+                String detail = replay.lesson == null ? ReplayFile.captureLabel(replay.reviewSource)
+                        : replay.lesson.getString("question");
+                label += "\nCopy " + copy + " of " + total + " · " + detail;
+            }
+            button(label, () -> showReplay(entry.getKey(), replay));
+        }
+    }
+
+    private static String importedReplayTitle(ReplayFile replay) throws JSONException {
+        String title = replay.lesson == null ? "Source review" : replay.lesson.getString("topic");
+        return replay.date + " · " + title;
     }
 
     private static final Pattern SEARCH_MARKS = Pattern.compile("\\p{M}+");

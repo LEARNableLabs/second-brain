@@ -27,6 +27,8 @@ The rebuilt five-minute preview retained all seven chapter boundaries, the exact
 
 An Android 8 emulator installed a non-debuggable APK generated from the current release bundle with a disposable test key. With airplane mode on, it imported the exact distribution preview through Android Files, removed the transfer copy, relaunched the app, and reopened the replay. The displayed recall chapter matched frames from the release movie. **Start recall** opened the original question with its answer hidden, and **Reveal answer** showed the original answer. An export through Android Files preserved the replay metadata and movie bytes. The frame comparison and recall verification continued on the same offline installation after correcting the reference frame aspect ratio.
 
+The same Android 8 installation imported the six-visit cycling photography replay, reopened it offline after removing the transfer copy, and displayed its recall chapter from the original MP4. The emulator's accessibility scan timed out before the **Start recall** tap. A retry encountered an Android System UI startup dialog and could not read the library screen. Native Android recall and export remain unverified for the cycling replay.
+
 ## Independent review
 
 | Lens and model | Finding | Current state |

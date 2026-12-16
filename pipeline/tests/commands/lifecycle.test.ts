@@ -102,6 +102,26 @@ describe('pipeline lifecycle', () => {
     expect(provider).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    'I could not finish the lesson.',
+    JSON.stringify({ lesson: { topic: 'An unsupported idea', why: '', evidenceStart: 4, evidenceEnd: 4,
+      exampleGoal: 'compare two planters', exampleStep: 4, exerciseSituation: '', recallSituation: '' } }),
+  ])('keeps a passage-backed lesson after an unusable local model response', async response => {
+    const date = '2026-04-10';
+    const text = 'To compare drainage in two planters, use pots of the same size. Add the same volume of water.';
+    const sourceUrl = 'https://soil.example/guide';
+    await handleMessage({ action: 'syncCaptures', captures: { [date]: [{
+      url: sourceUrl, title: 'Comparing drainage', domain: 'soil.example', timestamp: 1, source: 'manual',
+      passage: { text, savedAt: 1 },
+    }] }, exportedAt: 1 });
+    complete.mockResolvedValueOnce(response);
+    await expect(handleMessage({ action: 'getSourceReview', date, sourceUrl, prepare: true })).resolves.toMatchObject({
+      lesson: { sourceUrl, answer: `“${text}”` }, evidence: { start: 0, end: text.length },
+    });
+    expect(provider).toHaveBeenCalledWith({ provider: 'ollama' }, true);
+    expect(complete).toHaveBeenCalledOnce();
+  });
+
   it('keeps saved evidence and diverse browsing context when a day has many captures', async () => {
     const date = '2026-04-10';
     const raw = 'Apply the same number of coats to both samples. Let both samples dry before comparing them.';
@@ -207,8 +227,15 @@ describe('pipeline lifecycle', () => {
 
     const passage = { text: 'The map’s dashed line marks a staircase.', savedAt: 6 };
     handleMessage({ action: 'syncCaptures', captures: { [date]: [{ ...map, passage }] }, exportedAt: 6 });
-    expect((await bundle()).focusUrl).toBe(map.url);
-    expect((await bundle()).lesson).toBeUndefined();
+    expect((await bundle()).lesson).toMatchObject({ sourceUrl: article.url, answer: `“${approach}”` });
+    expect((await readReplay(date, outputDir))?.passages).toContainEqual({ url: map.url, ...passage });
+
+    const revised = getDatabase();
+    try { saveContent(revised, article.url, date, { ...content, body: background, extractedAt: 7 }); }
+    finally { closeDatabase(revised); }
+    const guided = await bundle();
+    expect(guided.focusUrl).toBe(map.url);
+    expect(guided.lesson).toBeUndefined();
   });
 
   it('catches up one older day per scheduled run and refreshes a completed day after a late capture', async () => {

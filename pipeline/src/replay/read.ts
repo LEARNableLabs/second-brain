@@ -52,9 +52,11 @@ export async function readReplay(date: string, outputDir: string): Promise<{
         }
       }
       let extractedSource: ReplayCapture | undefined;
-      if (!lesson && !passages.length) {
+      if (!lesson) {
+        const savedSources = new Set(passages.map(passage => passage.url));
         const reviewable = getReviewableContentUrls(db, day);
-        const candidates = rankReviewSources(captures.filter(capture => reviewable.has(capture.url)));
+        // Edited passages are the evidence for their own sources. Other captures can still support a lesson.
+        const candidates = rankReviewSources(captures.filter(capture => !savedSources.has(capture.url) && reviewable.has(capture.url)));
         extractedSource = candidates[0];
         for (const source of candidates) {
           const text = getContentBody(db, day, source.url);

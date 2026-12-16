@@ -107,7 +107,7 @@ export async function prepareSourceLesson(date: string, url: string, config?: LL
   try {
     if (config) {
       const generated = await requestSourceLesson(capture, passage.text, config);
-      checked = generated === null ? procedure : generated && checkGeneratedLesson(passage.text, generated);
+      checked = (generated && checkGeneratedLesson(passage.text, generated)) || procedure;
     }
   } catch (error) {
     if (!(error instanceof LocalCurationUnavailable) || !procedure) throw error;

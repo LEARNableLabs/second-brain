@@ -412,7 +412,7 @@ def verify_guided_video_recall(fixture):
     start_activity()
     tap_text('Import replay')
     select_import_file(name)
-    find_text(entry)
+    scroll_to_text(entry)
     adb('shell', 'rm', destination)
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()

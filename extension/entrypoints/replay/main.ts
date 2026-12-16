@@ -21,6 +21,7 @@ const startRecall = document.querySelector<HTMLButtonElement>('#start-recall')!;
 const lessonRecall = document.querySelector<HTMLDialogElement>('#lesson-recall')!;
 const recallResponse = document.querySelector<HTMLTextAreaElement>('#recall-response')!;
 const recallReflection = document.querySelector<HTMLButtonElement>('#recall-reflection')!;
+const closeRecall = lessonRecall.querySelector<HTMLButtonElement>('button[type="submit"]')!;
 const answerBox = document.querySelector<HTMLDetailsElement>('#answer-box')!;
 const answerLabel = answerBox.querySelector('summary')!;
 const reviewSlides = document.querySelector<HTMLButtonElement>('#review-slides')!;
@@ -92,10 +93,11 @@ recallResponse.maxLength = REFLECTION_LIMIT;
 recallReflection.hidden = sampleMode;
 document.getElementById('recall-draft-help')!.hidden = sampleMode;
 if (sampleMode) recallResponse.removeAttribute('aria-describedby');
-function openRecall(fromSlides = false) {
+function openRecall(from: 'lesson' | 'slides' | 'video' = 'lesson') {
   player.pause();
   answerBox.open = false;
-  document.getElementById('recall-step')!.hidden = !fromSlides;
+  document.getElementById('recall-step')!.hidden = from !== 'slides';
+  closeRecall.textContent = from === 'video' ? 'Back to video' : 'Back to replay';
   text('recall-status', '');
   lessonRecall.showModal();
   const draft = activeRecall;
@@ -111,7 +113,7 @@ function openRecall(fromSlides = false) {
   });
 }
 startRecall.addEventListener('click', () => openRecall());
-recallFromVideo.addEventListener('click', () => openRecall());
+recallFromVideo.addEventListener('click', () => openRecall('video'));
 function openSources(fromVideo: boolean) {
   player.pause();
   closeSources.textContent = fromVideo ? 'Back to video' : 'Back to replay';
@@ -212,7 +214,7 @@ slideNext.addEventListener('click', () => {
   else {
     slides.close();
     reviewSlides.focus();
-    openRecall(true);
+    openRecall('slides');
   }
 });
 
@@ -532,7 +534,7 @@ function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapte
     ...chapters.map(chapter => new Option(chapter.title, String(chapter.start))));
   player.src = videoURL;
   player.hidden = false;
-  recallFromVideo.hidden = !displayed?.lesson;
+  recallFromVideo.hidden = !displayed || !replaySource(displayed);
   sourcesFromVideo.hidden = !displayed?.captures.length;
   videoActions.hidden = chapterControls.hidden && recallFromVideo.hidden && sourcesFromVideo.hidden;
   watchVideo.hidden = true;

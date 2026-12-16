@@ -1086,7 +1086,7 @@ try {
     const player = document.querySelector('#video-player');
     return player.readyState >= 2 && Math.abs(player.duration - 300) < 1;
   })()`), 'generated alternate-source video', 180_000);
-  assert.equal(await evaluate(replay, "document.querySelector('#recall-from-video').hidden"), true);
+  assert.equal(await evaluate(replay, "document.querySelector('#recall-from-video').hidden"), false);
   assert.match(await evaluate(replay, "document.querySelector('#primary-source').textContent"), /Compare readings/);
   await evaluate(replay, "document.querySelector('#video-player').textTracks[0].mode = 'hidden'");
   const openingCues = await until(() => evaluate(replay, `(() => {
@@ -1466,6 +1466,35 @@ try {
   })()`);
   await until(() => evaluate(replay, "document.querySelector('#video-player').currentTime > 0"), 'the local source review played offline');
   console.log('PASS the generic source review video played offline with its cached excerpt from the local companion');
+  const reviewAnswer = 'The map shows where the path goes. I would walk it to check how it feels.';
+  const reviewQuestion = await evaluate(replay, `(() => {
+    const recall = document.querySelector('#recall-from-video');
+    if (recall.hidden) throw new Error('Source review video has no recall button');
+    recall.focus();
+    recall.click();
+    return document.querySelector('#question').textContent;
+  })()`);
+  assert.match(reviewQuestion, /Route guide/);
+  const pausedAt = await evaluate(replay, `(() => {
+    const player = document.querySelector('#video-player');
+    if (!document.querySelector('#lesson-recall').matches(':modal') || !player.paused
+        || !document.querySelector('#answer-box').hidden) throw new Error('Guided recall did not open over the paused video');
+    const close = document.querySelector('#lesson-recall button[type="submit"]');
+    if (close.textContent !== 'Back to video') throw new Error('Guided recall did not offer a return to the video');
+    close.click();
+    return player.currentTime;
+  })()`);
+  await until(() => evaluate(replay, `document.activeElement?.id === 'recall-from-video'
+    && document.querySelector('#video-player').paused
+    && document.querySelector('#video-player').currentTime === ${pausedAt}`), 'return to the paused source review');
+  assert.equal(await stageRecall('#recall-from-video', reviewAnswer), reviewQuestion);
+  await evaluate(replay, "document.querySelector('#reflection-form').requestSubmit()");
+  await until(() => evaluate(replay, "document.querySelector('#reflection-status').textContent.includes('Reflection saved')"), 'the guided video takeaway saved');
+  const reviewReflection = await evaluate(replay, `chrome.storage.local.get(${JSON.stringify(`reflection:${sourceReviewDate}`)})
+    .then(entries => entries[${JSON.stringify(`reflection:${sourceReviewDate}`)}])`);
+  assert.equal(reviewReflection.prompt, reviewQuestion);
+  assert.equal(reviewReflection.text, reviewAnswer);
+  console.log('PASS offline guided video recall kept its playback position and saved a source-specific reflection');
 } finally {
   if (chrome && chrome.exitCode === null && chrome.signalCode === null) {
     void cdp?.('Browser.close').catch(() => {});

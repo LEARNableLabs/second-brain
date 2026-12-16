@@ -115,7 +115,7 @@ def capture_screenshot(directory, name):
     (directory / name).write_bytes(image)
 
 
-def scroll_to_text(text, attribute='text'):
+def scroll_to_text(text, attribute='text', *, backwards=False):
     for _ in range(5):
         tree = wait_for(screen, 'a readable screen')
         node = find_node(tree, attribute, text)
@@ -127,7 +127,10 @@ def scroll_to_text(text, attribute='text'):
         left, top, right, bottom = bounds(scroll_view)
         x = (left + right) // 2
         height = bottom - top
-        adb('shell', 'input', 'swipe', x, top + height * 4 // 5, x, top + height // 5, 350)
+        start, end = top + height * 4 // 5, top + height // 5
+        if backwards:
+            start, end = end, start
+        adb('shell', 'input', 'swipe', x, start, x, end, 350)
     raise AssertionError(f'Could not find {text!r} after scrolling')
 
 
@@ -541,8 +544,7 @@ def restore_browser_backup_offline():
             staged[name] = stage_import_file(fixture, f'{name}.second-brain.json')
     tap_text('Restore library backup', scroll=True)
     select_import_file('browser-library', 'json')
-    find_text('Save a link')
-    scroll_to_text(day + ' · 2 saved links')
+    scroll_to_text(day + ' · 2 saved links', backwards=True)
     adb('shell', 'rm', staged['browser-library'])
 
     adb('shell', 'am', 'force-stop', PACKAGE)
@@ -561,7 +563,7 @@ def restore_browser_backup_offline():
 
     tap_text('Restore library backup', scroll=True)
     select_import_file('older-browser-library', 'json')
-    find_text('Save a link')
+    # Android returns to the same scroll position. The app queues export after the restore.
     tap_text('Export library backup', scroll=True)
     save = re.compile('Save', re.IGNORECASE)
     tap(wait_for(lambda: find_node(screen(), 'text', save, PICKER_PACKAGE), 'save the library backup in Downloads'))
@@ -734,6 +736,7 @@ def run_minimum(apk):
     find_text('Route notebook')
     adb('shell', 'rm', staged)
     print('PASS Android 8 restored a JSON backup through its file picker offline', flush=True)
+    restore_browser_backup_offline()
 
 
 def run(apk, phone_replay, listing_screenshots=None):

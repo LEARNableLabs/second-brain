@@ -196,6 +196,24 @@ try {
       if (sources.hidden || document.activeElement !== sources.querySelector('h2') || !sources.querySelector('details').open
         || visits.length !== 9 || focus.length !== 1 || focus[0].querySelector('a').textContent !== 'What Are Heat Islands?'
         || !differentSites.every(site => visits.some(item => item.querySelector('small').textContent.startsWith(site)))) return false;
+      const europa = sources.querySelector('[aria-label="Review Europa Clipper"]');
+      const response = sources.querySelector('#visit-response');
+      const review = sources.querySelector('#visit-review');
+      const checkSource = sources.querySelector('#visit-source');
+      const back = sources.querySelector('#back-to-visit-list');
+      europa.click();
+      if (review.hidden || document.activeElement.id !== 'visit-title' || document.activeElement.textContent !== 'Europa Clipper'
+        || checkSource.open || checkSource.querySelector('a').hostname !== 'science.nasa.gov') return false;
+      response.value = 'Look for conditions that could support life.';
+      back.click();
+      if (!review.hidden || document.activeElement !== europa) return false;
+      sources.querySelector('[aria-label="Review Sketching a shade map for my walk home"]').click();
+      if (response.value || !checkSource.hidden) return false;
+      back.click();
+      europa.click();
+      if (response.value !== 'Look for conditions that could support life.' || document.querySelector('#recall-response').value) {
+        return false;
+      }
       sources.querySelector('#return-to-lesson').click();
       if (cover.hidden || document.activeElement !== cover.querySelector('h1') || !player.paused
         || Math.abs(player.currentTime - ${transcriptStart}) >= 0.1) return false;
@@ -242,9 +260,11 @@ try {
         });
         document.querySelector('#browse-captures').click();
         const capturesFit = fits() && document.querySelectorAll('.sources li').length === 9;
+        document.querySelector('[aria-label="Review Europa Clipper"]').click();
+        const visitFits = fits() && !document.querySelector('#visit-review').hidden;
         document.querySelector('#return-to-lesson').click();
         document.querySelector('#recall-from-video').click();
-        return coverFits && capturesFit && fits() && !document.querySelector('.recall').hidden;
+        return coverFits && capturesFit && visitFits && fits() && !document.querySelector('.recall').hidden;
       })()`), true);
       console.log('PASS the generated demo, source list, and recall fit a 320px mobile browser viewport');
     }

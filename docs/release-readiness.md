@@ -4,7 +4,7 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
-The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extract it and open `second-brain-generated-demo.html` to play the lesson, browse nine fictional visits, and answer the recall question. The ZIP includes the same video as an MP4 that can also be imported into Second Brain on a phone.
+The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extract it and open `second-brain-generated-demo.html` to play the lesson, browse and review nine fictional visits, and answer the recall question. The ZIP includes the same video as an MP4 that can also be imported into Second Brain on a phone.
 
 | Platform | Verified locally | Still required for release |
 | --- | --- | --- |
@@ -367,5 +367,7 @@ The Chromium extension's captured items list can now open a guided review for an
 The phone apps now open a guided review when a reader taps a visit in an imported lesson or the bundled sample. For an imported web visit, the reader can save a passage to the local library for the replay date. Android tests on API 26 and 35 opened Europa Clipper, restored the selected visit on activity recreation, saved and revealed its passage, and returned to the original lesson with its video and replay bytes intact. All 57 Android tests passed, and lint reported five warnings and zero errors. The refreshed debug APK and unsigned App Bundle are in `dist/release`. The iOS view and its navigation test parsed with Swift. The UI test requires Xcode, and the Swift package on Linux could not load CryptoKit.
 
 The updated Android 8 release-bundle smoke test imported the five-minute preview offline, opened the Europa Clipper review, returned to the heat-map lesson, and reached its hidden-answer recall screen from the video. ADB reached its input timeout while the screen was changing. The diagnostics showed the recall screen and an empty crash log. After rebooting the same installation, the remaining recall and export checks passed. The exported lesson metadata and video bytes matched the original preview.
+
+The standalone HTML now offers an individual review from each visit. Responses stay separate from the video recall answer and from other visits for the life of the page. Chrome Stable tested the exact ZIP offline at a 320-pixel viewport, verified the response was still present after reviewing a different visit, and returned to the paused video at the same time. The ZIP retains the phone-verified MP4 byte for byte. All 229 pipeline tests, the TypeScript check, the Linux companion installer smoke test, and the full packaged Chrome Stable workflow passed. The refreshed preview and Linux companion are in `dist/release`.
 
 Platform references: [Chrome optional permissions](https://developer.chrome.com/docs/extensions/reference/api/permissions), [Chrome Web Store Limited Use](https://developer.chrome.com/docs/webstore/program-policies/limited-use), [Chrome native messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging), [Android share-sheet receiving](https://developer.android.com/training/sharing/receive), and [Android Auto Backup](https://developer.android.com/identity/data/autobackup).

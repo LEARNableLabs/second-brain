@@ -132,8 +132,8 @@ function packageDemo() {
     writeFileSync(path.join(directory, 'Open the demo.txt'), `Second Brain Daily Replay
 
 For the interactive demo, open second-brain-generated-demo.html in a browser.
-Use Chapters to jump ahead, Browse 9 captured items to see the fictional browsing day,
-and Start recall to try the question before revealing the answer.
+Use Chapters to jump ahead. Choose Browse 9 captured items and select Review beside a visit
+to practice recalling it. Use Start recall to try the video’s question before revealing its answer.
 
 For video playback, open second-brain-five-minute-recap.mp4 in a video player.
 The video includes narration and captions. Both files work offline.

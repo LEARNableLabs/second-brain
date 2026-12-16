@@ -25,6 +25,7 @@ it('embeds the generated movie, chapter times, and escaped transcript in the off
   expect(html).toContain('id="browse-captures" type="button">Browse 9 captured items');
   expect(html).toContain('<small>epa.gov · Saved · Deep-dive source</small>');
   expect(html.match(/<small>[^<]*Deep-dive source/g)).toHaveLength(1);
+  expect(html).toContain('data-review-visit aria-label="Review Europa Clipper"');
   expect(html).toContain('id="return-to-lesson" type="button">Back to the video');
   expect(html).not.toContain('A fifteen-degree gap');
 });

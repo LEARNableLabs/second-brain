@@ -6,7 +6,6 @@ export interface Frontmatter {
   captures: number;
   manual: number;
   top_domains: string[];
-  browsers: string[];
 }
 
 export function buildFrontmatter(date: string, entries: CaptureRow[]): Frontmatter {
@@ -19,7 +18,6 @@ export function buildFrontmatter(date: string, entries: CaptureRow[]): Frontmatt
     captures: entries.length,
     manual: manualCount,
     top_domains: topDomains,
-    browsers: ['Chrome', 'Comet'],
   };
 }
 

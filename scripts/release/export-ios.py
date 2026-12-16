@@ -80,6 +80,8 @@ def main():
     parser.add_argument("--app-profile", required=True, help="Installed provisioning profile name or UUID")
     parser.add_argument("--share-profile", required=True, help="Installed share target profile name or UUID")
     parser.add_argument("--method", choices=("app-store-connect", "release-testing"), default="app-store-connect")
+    parser.add_argument("--device-udid", action="append", default=[],
+                        help="Require this device in both release-testing profiles. May be repeated.")
     args = parser.parse_args()
     if not args.archive.is_dir() or args.archive.suffix != ".xcarchive":
         parser.error("Choose an Xcode archive")
@@ -87,6 +89,11 @@ def main():
         parser.error("Enter a 10-character Apple Developer team ID")
     if args.ipa.suffix != ".ipa" or args.ipa.exists() or args.ipa.is_symlink():
         parser.error("Choose a new .ipa output path")
+    if args.device_udid and args.method != "release-testing":
+        parser.error("--device-udid requires --method release-testing")
+    requested_devices = {udid.strip().upper() for udid in args.device_udid}
+    if "" in requested_devices:
+        parser.error("Enter hardware UDIDs from Xcode's device list")
 
     try:
         with TemporaryDirectory(prefix=".second-brain-export-", dir=args.ipa.parent) as directory:
@@ -120,7 +127,10 @@ def main():
             if args.method == "release-testing":
                 app_devices = provisioned_devices(app, APP, args.team, app_id)
                 share_devices = provisioned_devices(share_bundle, SHARE, args.team, share_id)
-                if app_devices.isdisjoint(share_devices):
+                for bundle_id, devices in ((APP, app_devices), (SHARE, share_devices)):
+                    if not requested_devices <= devices:
+                        raise ValueError(f"The profile for {bundle_id} is missing a requested test device")
+                if not app_devices & share_devices:
                     raise ValueError("The app and share extension profiles have no registered device in common")
             for key in ("CFBundleVersion", "CFBundleShortVersionString"):
                 if not info.get(key) or share.get(key) != info[key]:

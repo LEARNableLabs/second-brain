@@ -263,7 +263,7 @@ public class ReplayScreenTest {
     }
 
     @Test
-    @Config(sdk = {26, 35})
+    @Config(sdk = {26, 35, 36})
     public void reviewingAnotherVisitKeepsTheImportedLessonAndVideo() throws Exception {
         Context context = RuntimeEnvironment.getApplication();
         ReplayFile replay = sample();
@@ -410,7 +410,7 @@ public class ReplayScreenTest {
     }
 
     @Test
-    @Config(sdk = {26, 35})
+    @Config(sdk = {26, 35, 36})
     public void replayVideoReturnsToHiddenRecallAndRetainsTheDraftAfterRecreation() throws Exception {
         String answer = sample().lesson.getString("answer");
         try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {

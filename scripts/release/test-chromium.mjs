@@ -247,6 +247,43 @@ try {
       return !recall.hidden && !answer.open && response.value === 'Measure the air along both routes.';
     })()`), true);
     if (demo === generatedDemo) {
+      const reflectionDir = path.join(temporary, 'offline-demo-reflection');
+      mkdirSync(reflectionDir);
+      const reflection = await evaluate(session, `(() => {
+        const response = document.querySelector('#recall-response');
+        const download = document.querySelector('#download-reflection');
+        const type = value => {
+          response.value = value;
+          response.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+        type('  ');
+        if (!download.disabled) throw new Error('A blank reflection can be downloaded');
+        const text = 'Compare “air temperature” along both routes.';
+        type('  ' + text + '  ');
+        if (download.disabled) throw new Error('A written reflection cannot be downloaded');
+        download.focus();
+        return {
+          text,
+          date: document.querySelector('.cover time').dateTime,
+          topic: document.querySelector('.cover h1').textContent,
+          question: document.querySelector('#recall-question').textContent,
+        };
+      })()`);
+      const reflectionPath = path.join(reflectionDir, reflection.date + '.second-brain-reflection.txt');
+      const expectedReflection = [reflection.topic, reflection.date, reflection.question, reflection.text].join('\n\n') + '\n';
+      await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: reflectionDir });
+      try {
+        await cdp('Input.dispatchKeyEvent', {
+          type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+        }, session);
+        await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, session);
+        await until(() => existsSync(reflectionPath) && readFileSync(reflectionPath, 'utf8') === expectedReflection,
+          'download the lesson question and reflection without networking');
+      } finally {
+        await cdp('Browser.setDownloadBehavior', { behavior: 'default' });
+      }
+      console.log('PASS the offline demo downloaded the exact question and typed reflection by keyboard');
+
       await cdp('Emulation.setDeviceMetricsOverride', { width: 320, height: 732, deviceScaleFactor: 2, mobile: true }, session);
       await cdp('Page.reload', {}, session);
       await until(() => evaluate(session, `document.documentElement?.clientWidth === 320

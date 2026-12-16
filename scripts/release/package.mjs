@@ -135,6 +135,7 @@ function packageDemo() {
 Extract the ZIP to a folder first. Open second-brain-generated-demo.html in a browser.
 Use Chapters to jump ahead. Choose Browse 9 captured items and select Review beside a visit
 to practice recalling it. Use Start recall to try the video’s question before revealing its answer.
+Choose Download reflection to keep the question and your answer in a local text file.
 
 Open second-brain-five-minute-recap.mp4 in a video player, or choose Download MP4 in the demo
 to save a copy. Both files work offline.${phoneReplay ? ' You can import the MP4 into Second Brain on a phone.' : ''}

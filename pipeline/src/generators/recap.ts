@@ -77,6 +77,7 @@ const styles = `
   .recall-response { display: grid; gap: .4rem; width: min(100%, 36rem); margin-top: 1rem }
   .recall-response textarea { width: 100%; min-height: 6rem; resize: vertical; color: inherit;
     background: #271e23; border: 1px solid #ab8386; border-radius: .65rem; padding: .65rem; font: inherit }
+  #download-reflection { align-self: start; margin-top: .65rem }
   .eyebrow, small { color: #e0c6dc }
   .eyebrow { font-weight: 600; letter-spacing: .13em; text-transform: uppercase }
   h1, h2 { font-family: Georgia, serif; line-height: 1.02; font-weight: 400; margin: 0 0 .4em }
@@ -104,6 +105,8 @@ const controls = `
   const position = nav.querySelector('output');
   const video = document.querySelector('.sample-video');
   const answer = document.querySelector('#recall-answer');
+  const response = document.querySelector('#recall-response');
+  const downloadReflection = document.querySelector('#download-reflection');
   const closeVisit = setupVisitReview();
   let index = 0;
   function show(page, focus = false) {
@@ -131,11 +134,30 @@ const controls = `
   document.querySelector('#recall-from-video')?.addEventListener('click', () => {
     show(slides.findIndex(slide => slide.matches('.recall')), true);
   });
-  document.querySelector('#download-mp4')?.addEventListener('click', () => {
+  function downloadFile(url, name) {
     const download = document.createElement('a');
-    download.href = video.src;
-    download.download = 'second-brain-five-minute-recap.mp4';
+    download.href = url;
+    download.download = name;
     download.click();
+  }
+  document.querySelector('#download-mp4')?.addEventListener('click', () => {
+    downloadFile(video.src, 'second-brain-five-minute-recap.mp4');
+  });
+  function updateReflectionDownload() {
+    downloadReflection.disabled = !response.value.trim();
+  }
+  response.addEventListener('input', updateReflectionDownload);
+  window.addEventListener('pageshow', updateReflectionDownload);
+  downloadReflection.addEventListener('click', () => {
+    const text = response.value.trim();
+    if (!text) return;
+    const date = slides[0].querySelector('time').dateTime;
+    const topic = slides[0].querySelector('h1').textContent;
+    const question = document.querySelector('#recall-question').textContent;
+    const reflection = [topic, date, question, text].join('\\n\\n') + '\\n';
+    const url = URL.createObjectURL(new Blob([reflection], { type: 'text/plain;charset=utf-8' }));
+    downloadFile(url, date + '.second-brain-reflection.txt');
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
   });
   document.querySelector('#browse-captures')?.addEventListener('click', () => {
     const sources = slides.findIndex(slide => slide.matches('.sources'));
@@ -227,6 +249,7 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
     <label class="recall-response">Your answer (optional)
       <textarea id="recall-response" maxlength="4000" aria-describedby="recall-question" autocomplete="off"></textarea>
     </label>
+    <button id="download-reflection" type="button" disabled>Download reflection</button>
     ${lesson ? `<details id="recall-answer"><summary>Reveal the answer</summary><p>${escapeHtml(lesson.answer)}</p></details>`
       : source ? `<details><summary>Check against the source</summary><p>${sourceLink(source)}</p></details>` : ''}
   </section>

@@ -25,6 +25,7 @@ it('embeds the generated movie, chapter times, and escaped transcript in the off
   expect(html).toContain('id="download-mp4" type="button">Download MP4');
   expect(html.match(/data:video\/mp4;base64,/g)).toHaveLength(1);
   expect(html).toContain('id="recall-from-video"');
+  expect(html).toContain('id="download-reflection" type="button" disabled>Download reflection');
   expect(html).toContain('id="slides-from-cover"');
   expect(html).toContain('id="browse-captures" type="button">Browse 9 captured items');
   expect(html).toContain('<small>epa.gov · Saved · Deep-dive source</small>');

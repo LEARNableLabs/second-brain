@@ -4,7 +4,7 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
-The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extract it and open `second-brain-generated-demo.html` to play the lesson, browse and review nine fictional visits, and answer the recall question. Use **Download MP4** on the demo page or open the MP4 included in the ZIP. The video can also be imported into Second Brain on a phone.
+The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extract it and open `second-brain-generated-demo.html` to play the lesson, browse and review nine fictional visits, and answer the recall question. Use **Download reflection** to keep the question and answer in a local text file. Use **Download MP4** on the demo page or open the MP4 included in the ZIP. The video can also be imported into Second Brain on a phone.
 
 | Platform | Verified locally | Still required for release |
 | --- | --- | --- |

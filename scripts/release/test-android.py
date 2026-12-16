@@ -396,6 +396,20 @@ def verify_guided_video_recall(fixture):
     destination = stage_import_file(fixture, f'{name}.mp4')
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
+    captured = {**source, 'source': 'manual', 'timestamp': 1, 'passage': {'text': passage, 'savedAt': 2}}
+    backup = {
+        'format': 'second-brain-browser-backup', 'version': 1, 'exportedAt': 3,
+        'captures': {replay['date']: [captured]}, 'reflections': {}, 'removedDates': [],
+    }
+    with tempfile.TemporaryDirectory() as temporary:
+        backup_file = Path(temporary) / 'guided-library.second-brain.json'
+        backup_file.write_text(json.dumps(backup), encoding='utf-8')
+        backup_path = stage_import_file(backup_file, backup_file.name)
+        tap_text('Restore library backup', scroll=True)
+        select_import_file('guided-library', 'json')
+        adb('shell', 'rm', backup_path)
+    adb('shell', 'am', 'force-stop', PACKAGE)
+    start_activity()
     tap_text('Import replay')
     select_import_file(name)
     find_text(entry)
@@ -403,11 +417,6 @@ def verify_guided_video_recall(fixture):
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)
-    tap_text('Add saved passage', scroll=True)
-    field = wait_for(lambda: find_node(screen(), 'content-desc', 'Saved passage'), 'the passage editor')
-    tap(field)
-    adb('shell', 'input', 'text', passage.replace(' ', '%s'), timeout=60)
-    tap_text('Save passage')
     tap_text('Watch replay video')
     wait_for(lambda: focused(PLAYER), 'the guided video activity')
     tap_text('Chapters')

@@ -471,6 +471,7 @@ def run_release(apks, bundletool, replay, guided_replay=None):
     tap_text('Import replay')
     select_import_file(name)
     find_text(entry)
+    print('PASS imported the release phone replay through Android Files', flush=True)
     adb('shell', 'rm', destination)
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()

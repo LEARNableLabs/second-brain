@@ -2,6 +2,27 @@ import XCTest
 import UIKit
 
 final class SampleReplayTests: XCTestCase {
+    @MainActor func testBundledPrivacyPolicyOpensFromTheLibrary() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launch()
+
+        let unavailable = app.alerts.containing(.staticText, identifier: "The app’s local library is unavailable.").firstMatch
+        if unavailable.waitForExistence(timeout: 3) {
+            unavailable.buttons["OK"].tap()
+        }
+
+        let menu = app.buttons["Library actions"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        menu.tap()
+        app.buttons["Privacy policy"].tap()
+        let policy = app.navigationBars["Privacy policy"]
+        XCTAssertTrue(policy.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.webViews.firstMatch.staticTexts["Second Brain Privacy Policy"].waitForExistence(timeout: 10))
+        policy.buttons["Done"].tap()
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+    }
+
     @MainActor func testBundledSamplePlaysAndRevealsTheAnswer() {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait

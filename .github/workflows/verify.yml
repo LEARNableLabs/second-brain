@@ -416,16 +416,19 @@ jobs:
           ditto -c -k --keepParent "$app" .build/SecondBrain-iOS-Simulator.zip
       - name: Build the unsigned iOS Release app and check both device binaries
         if: matrix.device == 'iphone'
+        env:
+          PRIVACY_POLICY_FIXTURE: https://example.org/second-brain/privacy
         run: |
           xcodebuild -project SecondBrain.xcodeproj -scheme SecondBrain -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath .build/device \
-            CODE_SIGNING_ALLOWED=NO build
+            CODE_SIGNING_ALLOWED=NO SECOND_BRAIN_PRIVACY_POLICY_URL="$PRIVACY_POLICY_FIXTURE" build
           app='.build/device/Build/Products/Release-iphoneos/SecondBrain.app'
-          python3 - "$app" <<'PY'
+          python3 - "$app" "$PRIVACY_POLICY_FIXTURE" <<'PY'
           from pathlib import Path
           import plistlib, subprocess, sys
           app = Path(sys.argv[1])
           share = app / 'PlugIns' / 'SecondBrainShare.appex'
+          assert plistlib.loads((app / 'Info.plist').read_bytes())['SecondBrainPrivacyPolicyURL'] == sys.argv[2]
           policy = plistlib.loads(Path('PrivacyInfo.xcprivacy').read_bytes())
           assert any(entry['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryFileTimestamp'
                      and 'C617.1' in entry['NSPrivacyAccessedAPITypeReasons']

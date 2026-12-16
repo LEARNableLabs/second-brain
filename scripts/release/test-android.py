@@ -122,11 +122,14 @@ def capture_screenshot(directory, name):
 
 
 def scroll_to_text(text, attribute='text', *, backwards=False):
-    for _ in range(5):
+    max_swipes = 5
+    for swipe in range(max_swipes + 1):
         tree = wait_for(screen, 'a readable screen')
         node = find_node(tree, attribute, text)
         if node is not None:
             return node
+        if swipe == max_swipes:
+            break
         scroll_view = find_node(tree, 'class', 'android.widget.ScrollView')
         if scroll_view is None:
             raise AssertionError(f'No scroll view while looking for {text!r}')

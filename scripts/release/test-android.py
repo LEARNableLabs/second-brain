@@ -277,6 +277,19 @@ def verify_replay_export(video, lesson):
     adb('shell', 'rm', exported)
 
 
+def verify_replay_transcript(video):
+    if not video.endswith(b'SBTXTV01'):
+        return []
+    size, = struct.unpack('>I', video[-12:-8])
+    transcript = json.loads(video[-12 - size:-12])
+    tap_text('Read the video transcript', scroll=True)
+    find_text('Video transcript')
+    find_text(transcript[0]['title'])
+    find_text(transcript[0]['speech'][0])
+    tap_text(re.compile('Done', re.IGNORECASE))
+    return transcript
+
+
 def import_phone_replay(fixture):
     original = fixture.read_bytes()
     original_video, sample = phone_replay_contents(original)
@@ -288,15 +301,9 @@ def import_phone_replay(fixture):
     select_import_file(name)
     tap_text(entry, scroll=True)
     find_text('Watch replay video')
-    if original_video.endswith(b'SBTXTV01'):
-        size, = struct.unpack('>I', original_video[-12:-8])
-        transcript = json.loads(original_video[-12 - size:-12])
-        recall_title = next((scene['title'] for scene in transcript
-                             if sample['lesson']['question'] in scene['speech']), recall_title)
-        tap_text('Read the video transcript', scroll=True)
-        find_text('Video transcript')
-        find_text(transcript[0]['title'])
-        tap_text(re.compile('Done', re.IGNORECASE))
+    transcript = verify_replay_transcript(original_video)
+    recall_title = next((scene['title'] for scene in transcript
+                         if sample['lesson']['question'] in scene['speech']), recall_title)
 
     video_directory = 'no_backup/replay-videos'
     before = private_movies(video_directory)
@@ -551,6 +558,8 @@ def run_release(apks, bundletool, replay, guided_replay=None, *, device_spec=Non
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)
+    if verify_replay_transcript(original_video):
+        print('PASS reopened the embedded narration transcript from the release APK', flush=True)
     verify_visit_takeaways(entry, lesson['topic'])
     tap_text('Back to library')
     tap_text(entry, scroll=True)

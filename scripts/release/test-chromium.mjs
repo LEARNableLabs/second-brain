@@ -143,6 +143,7 @@ try {
     writeFileSync(filename, Buffer.from(data, 'base64'));
   }
 
+  const sampleAnswer = JSON.parse(readFileSync(new URL('../../shared/src/demo/sample-replay.json', import.meta.url), 'utf8')).lesson.answer;
   for (const demo of [standaloneDemo, generatedDemo].filter(Boolean)) {
     const recallChapter = demo === generatedDemo ? 'Check your understanding' : 'Can you explain the gap?';
     const { targetId } = await cdp('Target.createTarget', { url: 'about:blank' });
@@ -265,7 +266,7 @@ try {
       response.dispatchEvent(moveCaret);
       if (moveCaret.defaultPrevented || recall.hidden) return false;
       answer.querySelector('summary').click();
-      if (!answer.open) return false;
+      if (!answer.open || answer.querySelector('p').textContent !== ${JSON.stringify(sampleAnswer)}) return false;
       document.querySelector('#next').click();
       document.querySelector('#previous').click();
       return !recall.hidden && !answer.open && response.value === 'Measure the air along both routes.';

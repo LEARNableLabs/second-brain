@@ -32,6 +32,10 @@ try {
   const transcript = JSON.parse(video.subarray(boxOffset - 12 - transcriptLength, boxOffset - 12).toString('utf8'));
   const rationale = replay.lesson.why.trim().replace(/\s+/gu, ' ');
   assert.ok(transcript[0].speech.join(' ').startsWith(rationale), 'The demo MP4 opens with the reason to explore its lesson');
+  const recallIndex = transcript.findIndex(scene => scene.speech.join(' ') === replay.lesson.question);
+  assert.ok(recallIndex > 0, 'The demo MP4 narrates the recall question');
+  assert.equal(transcript[recallIndex + 1]?.speech.join(' '), replay.lesson.answer,
+    'The demo MP4 narrates the complete answer in the chapter after recall');
   const corrupt = Buffer.from(video);
   corrupt[boxOffset + 24] = 0;
   for (const badVideo of [video.subarray(0, boxOffset), corrupt]) {

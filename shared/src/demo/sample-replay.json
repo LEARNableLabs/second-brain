@@ -66,6 +66,6 @@
     "example": "Imagine the parking lot’s surface reads 45°C and the park’s reads 30°C. That’s a 15°C surface difference. To compare the air, take readings at both places at the same time and height, with the sensors shielded from direct sun.",
     "exercise": "Sketch two routes to somewhere you walk. Mark a sunny stretch and a shaded one, then label what a satellite could measure and what you’d need to check at street level.",
     "question": "A satellite map shows a parking lot 15°C warmer than a nearby park. Can you conclude the air in the lot is 15°C warmer too?",
-    "answer": "No. The map compares surfaces. To find the difference in air temperature, you’d need comparable air measurements at both locations, taken at the same time and height."
+    "answer": "No. The map compares surfaces. Measure the air in both places at the same time and height, with both sensors shielded from direct sun."
   }
 }

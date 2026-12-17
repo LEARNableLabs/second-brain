@@ -400,8 +400,13 @@ def enter_recall_text(description, response):
     find_text(response)
 
 
-def open_replay_visit(title):
+def open_replay_visit(title, *, site=None):
     tap_text(re.compile(r'Browse \d+ captured items?'), scroll=True)
+    if site:
+        search = wait_for(lambda: find_node(screen(), 'content-desc', 'Search titles and sites'), 'capture search field')
+        tap(search)
+        adb('shell', 'input', 'text', site)
+        find_text(site)
     tap_text(re.compile(re.escape(title) + r'(?:\s+[^\n]+)?'), scroll=True)
     find_text('Source review')
     find_text(title)
@@ -770,7 +775,7 @@ def run_sample(listing_screenshots=None, *, verify_rotation=True):
     find_text(sample_lesson['topic'])
     capture_screenshot(listing_screenshots, '01-daily-replay.png')
     scroll_to_text(f"Browse {len(sample['captures'])} captured items")
-    open_replay_visit('Europa Clipper')
+    open_replay_visit('Europa Clipper', site='NASA.GOV')
     tap_text('Back to replay')
     find_text(sample_lesson['topic'])
     print('PASS reopened the offline sample lesson after reviewing a captured visit', flush=True)

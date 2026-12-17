@@ -1150,6 +1150,34 @@ public class ReplayScreenTest {
         assertTrue(label(screen, text).performClick());
     }
 
+    @Test
+    @Config(sdk = {26, 36})
+    public void capturedItemSearchFindsTheOriginalVisitBySiteOrTitle() throws Exception {
+        ReplayFile replay = sample();
+        try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
+            click(screen, "Try the five-minute sample");
+            click(screen, "Browse " + replay.captures.length() + " captured items");
+            AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+            EditText search = dialog.findViewById(android.R.id.input);
+            android.widget.ListView visits = dialog.getListView();
+            ListAdapter adapter = visits.getAdapter();
+            search.setText("no-such-capture");
+            assertEquals(0, adapter.getCount());
+            assertEquals(View.VISIBLE, find(dialog.getWindow().getDecorView(), "No matching captures.").getVisibility());
+            search.setText(" NASA.GOV ");
+            assertEquals(1, adapter.getCount());
+            assertEquals("Europa Clipper\nscience.nasa.gov", adapter.getItem(0).toString());
+            search.setText("");
+            assertEquals(replay.captures.length(), adapter.getCount());
+            search.setText("api CONCEPTS");
+            assertEquals(1, adapter.getCount());
+            assertTrue(visits.performItemClick(null, 0, adapter.getItemId(0)));
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            label(screen, "Source review");
+            label(screen, "Streams API concepts");
+        }
+    }
+
     private static void chooseVisit(ActivityController<MainActivity> screen, ReplayFile replay, String title) {
         click(screen, "Browse " + replay.captures.length() + " captured items");
         android.widget.ListView visits = ShadowAlertDialog.getLatestAlertDialog().getListView();

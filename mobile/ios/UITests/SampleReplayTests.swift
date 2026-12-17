@@ -252,12 +252,18 @@ final class SampleReplayTests: XCTestCase {
         let lessonTitle = app.staticTexts["What a heat map can’t tell you"]
         XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
         lessonTitle.tap()
-        func saveTakeaway(from source: String, answer: String, alreadySaved: Bool = false) {
+        func saveTakeaway(from source: String, answer: String, searchSite: String? = nil, alreadySaved: Bool = false) {
             let browse = app.descendants(matching: .any)["browse-replay-captures"].firstMatch
             scrollTo(browse, in: app)
             browse.tap()
             let capturesNavigation = app.navigationBars["Captured items"]
             XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
+            if let searchSite {
+                let search = app.searchFields.firstMatch
+                XCTAssertTrue(search.waitForExistence(timeout: 5))
+                search.tap()
+                search.typeText(searchSite)
+            }
             let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", source)).firstMatch
             scrollTo(visit, in: app)
             visit.tap()
@@ -275,6 +281,8 @@ final class SampleReplayTests: XCTestCase {
             XCTAssertTrue(app.staticTexts[result].waitForExistence(timeout: 5))
             visitNavigation.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
+            let cancelSearch = app.buttons["Cancel"]
+            if searchSite != nil && cancelSearch.isHittable { cancelSearch.tap() }
             capturesNavigation.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         }
@@ -282,7 +290,7 @@ final class SampleReplayTests: XCTestCase {
         let note = "A moon can have an ocean beneath its ice."
         let streamNote = "A stream can transform data in chunks."
         let followUp = "Check how instruments look beneath the ice."
-        saveTakeaway(from: "Europa Clipper", answer: note)
+        saveTakeaway(from: "Europa Clipper", answer: note, searchSite: "NASA.GOV")
         saveTakeaway(from: "Streams API concepts", answer: streamNote)
         app.terminate()
         app.launch()

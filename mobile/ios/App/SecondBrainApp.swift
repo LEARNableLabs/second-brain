@@ -1013,23 +1013,7 @@ private struct ReplayView: View {
 
     private var capturedItemsLink: some View {
         NavigationLink {
-            List(Array(replay.captures.enumerated()), id: \.offset) { _, capture in
-                NavigationLink {
-                    ReplayVisitReview(source: capture, day: replay.date, isSample: saved == nil,
-                                      onReflectionChanged: onReflectionChanged)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(verbatim: capture.label)
-                        if !capture.domain.isEmpty && capture.domain != capture.label {
-                            Text(verbatim: capture.domain)
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
-            }
-            .navigationTitle(saved == nil ? "Example visits" : "Captured items")
-            .navigationBarTitleDisplayMode(.inline)
+            ReplayCapturedItemsView(replay: replay, isSample: saved == nil, onReflectionChanged: onReflectionChanged)
         } label: {
             Text(replay.captures.count == 1 ? "Browse 1 captured item" : "Browse \(replay.captures.count) captured items")
         }
@@ -1144,6 +1128,44 @@ private func appendReflectionAnswer(day: String, prompt: String, response: Strin
     }
     try library.writeReflection(for: day, prompt: prompt, text: combined, replacing: previous?.revision)
     return "Answer saved to your reflection."
+}
+
+private struct ReplayCapturedItemsView: View {
+    let replay: Replay
+    let isSample: Bool
+    let onReflectionChanged: () -> Void
+    @State private var search = ""
+
+    var body: some View {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches = replay.captures.indices.filter { index in
+            let capture = replay.captures[index]
+            return query.isEmpty || capture.label.localizedStandardContains(query)
+                || capture.domain.localizedStandardContains(query)
+        }
+        List {
+            if matches.isEmpty { Text("No matching captures.") }
+            ForEach(matches, id: \.self) { index in
+                let capture = replay.captures[index]
+                NavigationLink {
+                    ReplayVisitReview(source: capture, day: replay.date, isSample: isSample,
+                                      onReflectionChanged: onReflectionChanged)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: capture.label)
+                        if !capture.domain.isEmpty && capture.domain != capture.label {
+                            Text(verbatim: capture.domain)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .navigationTitle(isSample ? "Example visits" : "Captured items")
+        .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search titles and sites")
+    }
 }
 
 private struct ReplayVisitReview: View {

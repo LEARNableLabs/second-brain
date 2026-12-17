@@ -20,10 +20,12 @@ import android.text.InputFilter;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -1141,19 +1143,75 @@ public final class MainActivity extends Activity {
         }));
     }
 
-    private void chooseReplayVisit(String id, ReplayFile replay) {
-        String[] choices = new String[replay.captures.length()];
-        for (int index = 0; index < choices.length; index++) {
-            JSONObject capture = replay.captures.optJSONObject(index);
+    private static final class ReplayVisitChoice {
+        final int index;
+        final String label;
+        final String searchable;
+
+        ReplayVisitChoice(int index, JSONObject capture) {
+            this.index = index;
             String title = ReplayFile.captureLabel(capture);
             String domain = capture.optString("domain");
-            choices[index] = domain.isEmpty() || domain.equals(title) ? title : title + "\n" + domain;
+            label = domain.isEmpty() || domain.equals(title) ? title : title + "\n" + domain;
+            searchable = searchText(label);
         }
-        new AlertDialog.Builder(this)
-                .setTitle(id == null ? "Example visits" : "Captured items")
-                .setItems(choices, (dialog, position) -> showReplay(id, replay, false, false, position))
+
+        @Override public String toString() { return label; }
+    }
+
+    private void chooseReplayVisit(String id, ReplayFile replay) {
+        List<ReplayVisitChoice> choices = new ArrayList<>(replay.captures.length());
+        for (int index = 0; index < replay.captures.length(); index++) {
+            JSONObject capture = replay.captures.optJSONObject(index);
+            choices.add(new ReplayVisitChoice(index, capture));
+        }
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(24), dp(12), dp(24), 0);
+        header.setFocusableInTouchMode(true);
+        TextView title = text(header, id == null ? "Example visits" : "Captured items");
+        title.setTextSize(22);
+        if (Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+        EditText search = new EditText(this);
+        search.setId(android.R.id.input);
+        search.setHint("Search titles and sites");
+        search.setContentDescription("Search titles and sites");
+        search.setSingleLine(true);
+        search.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        search.setFilters(new InputFilter[]{new InputFilter.LengthFilter(200)});
+        header.addView(search);
+        TextView empty = text(header, "No matching captures.");
+        empty.setVisibility(View.GONE);
+        empty.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+
+        ArrayAdapter<ReplayVisitChoice> adapter = new ArrayAdapter<>(this, android.R.layout.select_dialog_item,
+                new ArrayList<>(choices));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setCustomTitle(header)
+                .setAdapter(adapter, (picker, position) -> showReplay(id, replay, false, false, adapter.getItem(position).index))
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        search.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                String query = searchText(value.toString().trim());
+                adapter.setNotifyOnChange(false);
+                adapter.clear();
+                for (ReplayVisitChoice choice : choices) {
+                    if (choice.searchable.contains(query)) adapter.add(choice);
+                }
+                adapter.notifyDataSetChanged();
+                empty.setVisibility(adapter.isEmpty() ? View.VISIBLE : View.GONE);
+                dialog.getListView().setSelection(0);
+            }
+            @Override public void afterTextChanged(Editable value) {}
+        });
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        dialog.show();
+        dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+        header.requestFocus();
     }
 
     private void showRecallEvidence(String content, boolean passage) {

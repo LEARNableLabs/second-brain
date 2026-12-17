@@ -91,6 +91,7 @@ def build_image(source, output, identity):
 
         (payload / "Install Second Brain.txt").write_text(
             "Install the Second Brain companion\n\n"
+            "The bundled Node runtime requires macOS 13.5 or later.\n\n"
             "Open Terminal. Drag install.sh from the second-brain-companion folder on this disk image "
             "into the Terminal window, then press Return.\n\n"
             "If the installer asks for an extension ID, add --extension-id followed by the ID "

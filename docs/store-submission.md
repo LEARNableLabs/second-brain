@@ -4,7 +4,7 @@ The [privacy policy](privacy/privacy.html) ships with the Chromium extension, An
 
 ## macOS companion
 
-From the package workflow, download and extract the companion archive for Apple silicon or Intel. Use a Mac that can run the archive’s Node binary and a Developer ID Application identity in its Keychain. From the repository root, build the disk image from the extracted companion folder.
+From the package workflow, download and extract the companion archive for Apple silicon or Intel. The bundled Node 24 runtime requires macOS 13.5 or later. Use a Mac that can run the archive’s Node binary and a Developer ID Application identity in its Keychain. From the repository root, build the disk image from the extracted companion folder. [Node.js supported platforms](https://github.com/nodejs/node/blob/v24.24.0/BUILDING.md#platform-list)
 
 ```sh
 mkdir -p dist/release

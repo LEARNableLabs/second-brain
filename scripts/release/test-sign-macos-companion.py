@@ -53,7 +53,8 @@ class DiskImageTests(unittest.TestCase):
             self.assertEqual(args[-1].name, "node")
         if (executable, action) == ("hdiutil", "create"):
             self.payload = args[args.index("-srcfolder") + 1]
-            self.assertTrue((self.payload / "Install Second Brain.txt").is_file())
+            instructions = (self.payload / "Install Second Brain.txt").read_text(encoding="utf-8")
+            self.assertIn("macOS 13.5 or later", instructions)
             args[-1].write_bytes(b"simulated disk image")
         if (executable, action) == ("hdiutil", "attach"):
             self.assertIn("-readonly", args)

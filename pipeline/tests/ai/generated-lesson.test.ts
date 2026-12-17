@@ -28,6 +28,31 @@ it('keeps the scope of an explicit conditional comparison in its worked lesson',
   expect(reviewExplicitProcedure('If you plan to compare bloom times, the display lists dates from three gardens.')).toBeUndefined();
 });
 
+it('keeps both outcomes of a conditional procedure with its setup', () => {
+  const setup = 'To measure the rain from a storm, use a straight-sided container.';
+  const condition = 'If the container already holds water, mark the starting level and subtract it from the final level.';
+  const alternative = 'Otherwise, read the depth directly after the storm.';
+  const passage = `${setup} ${condition} ${alternative}`;
+  const source = `${passage} A weather station can publish rainfall for a larger area.`;
+  const automatic = reviewExplicitProcedure(source);
+  expect(automatic?.lesson.answer).toBe(`“${passage}”`);
+  expect(automatic?.lesson.example).toContain(`“${passage}”`);
+  expect(source.slice(automatic?.evidence.start, automatic?.evidence.end)).toBe(passage);
+
+  for (const sentence of [1, 2, 3]) {
+    const checked = checkGeneratedLesson(source, {
+      ...lesson, exampleGoal: 'measure rain from a storm',
+      evidenceStart: sentence, evidenceEnd: sentence, exampleStep: sentence,
+    });
+    expect(checked?.lesson.answer).toBe(`“${passage}”`);
+    expect(checked?.lesson.example).toContain(`“${passage}”`);
+  }
+
+  expect(reviewExplicitProcedure(`${setup}\n\n${condition} ${alternative}`)?.lesson.answer).toBe(`“${setup}”`);
+  expect(reviewExplicitProcedure(`${setup} If the gauge is full, empty it. Otherwise, leave it in place.`)?.lesson.answer)
+    .toBe(`“${setup}”`);
+});
+
 it.each([
   {
     instruction: 'Use matching shielded thermometers to compare air temperatures under a tree and in the open.',
@@ -307,6 +332,19 @@ it('keeps a lookup-only response as a source review when it offers neither a sup
     lesson: { ...response, sourceNumber: 1 }, topicClusters: [] }), [{ url: sources[0].url, text: source }]);
   expect(note).toContain('A visit to an exhibition listing.');
   expect(note).not.toContain('### Deep Dive');
+});
+
+it('does not turn a catalogue entry into instructions based on a plausible worked step', () => {
+  const source = 'The collection lists ten prints. The first room has five of them. The opening date was a Friday, and the catalogue has a blue cover.';
+  const response = { ...lesson, topic: 'Determining the order of prints in a catalogue',
+    why: '', exampleGoal: 'find the first print in the catalogue', exampleStep: 2, evidenceEnd: 3 };
+  expect(checkGeneratedLesson(source, response)).toBeUndefined();
+  expect(checkGeneratedLesson(source, { ...response, evidenceStart: 2, evidenceEnd: 2 })).toBeUndefined();
+  const guidance = 'Use side lighting to compare the texture of two prints.';
+  const checked = checkGeneratedLesson(`${source} ${guidance}`, {
+    ...response, evidenceStart: 4, evidenceEnd: 4, exampleStep: 4, exampleGoal: 'compare two print textures',
+  });
+  expect(checked?.lesson.answer).toBe(`“${guidance}”`);
 });
 
 it('falls back when the linked restriction cannot fit in the teaching excerpt', () => {

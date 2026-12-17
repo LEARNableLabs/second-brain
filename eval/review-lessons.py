@@ -61,6 +61,25 @@ PASSAGES = {
         "after pouring. Only compare the soil mixes if both pots started with similar moisture. If one "
         "pot was already wet, let it dry to the same starting condition and repeat.",
     ),
+    "library-audio": (
+        "Recording a reading in two rooms",
+        "To record voices in two rooms, use the same microphone and keep the distance to the speaker fixed. "
+        "If the microphone has an automatic gain option, switch it off before the comparison. "
+        "Otherwise, leave the gain knob in the same position for both rooms. "
+        "Music recordings may use a different microphone.",
+    ),
+    "garden-water": (
+        "Measure water collected during rainfall",
+        "To measure the rain from a storm, use a straight-sided container. "
+        "If the container already holds water, mark the starting level and subtract it from the final level. "
+        "Otherwise, read the depth directly after the storm. "
+        "A weather station can publish rainfall for a larger area.",
+    ),
+    "archive-prints": (
+        "Archive catalogue for the print room",
+        "The collection lists ten prints. The first room has five of them. "
+        "The opening date was a Friday, and the catalogue has a blue cover.",
+    ),
 }
 
 

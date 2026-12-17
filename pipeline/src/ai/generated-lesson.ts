@@ -13,7 +13,7 @@ export const GeneratedLessonSchema = ReplayLessonSchema.omit({ sourceUrl: true, 
   });
 
 export const lessonInstructions = `Teach one practical rule or distinction from the source. Start by selecting the evidence. Return null if the selected sentences cannot support a specific lesson and a worked example. A schedule, directory, or record that only lists facts may be useful to look up. Return null if it provides no rule or distinction to apply in a new situation.
-- evidenceStart and evidenceEnd: Give the first and last sentence numbers for the rule and its necessary conditions. Keep a warning together with the recommended action that addresses it. For a procedure, include the setup, timing, and any later sentence that restricts when to apply it. Use the same number twice if one sentence is enough. Keep the consecutive excerpt within 420 characters. The app teaches and reviews these sentences verbatim.
+- evidenceStart and evidenceEnd: Give the first and last sentence numbers for the rule and its necessary conditions. Keep a warning together with the recommended action that addresses it. For a procedure, include the setup, timing, and any later sentence that restricts when to apply it. Keep both branches when the source gives an if/otherwise choice. Use the same number twice if one sentence is enough. Keep the consecutive excerpt within 420 characters. The app teaches and reviews these sentences verbatim.
 - topic: Give one short, specific question or insight.
 - why: Copy one complete sentence from the source that explains why the choice matters. Use an empty string if the source gives no explanation.
 - exampleGoal: Give a concrete hypothetical goal that fits after "Imagine you want to". Use one short verb phrase. Describe the goal before any action is taken or result is known. Keep the decision, conditions, and items being compared consistent with the selected sentences. Use only numerical values from the selected sentences.
@@ -111,13 +111,26 @@ const shorterExposure = /^to photograph [^,?!]+,\s+(?:use|choose|set) a shorter 
 const darkerImage = /^it (?:also )?lets in less light, so the (?:image|photo) (?:can|may) be darker\b/iu;
 const conditionContinuation = /^(?:unless|except\s+(?:if|when)|provided\s+that|as\s+long\s+as)\b/iu;
 const purposeBeforeInstruction = /^(?:to |if you (?:plan|want|need) to )(?:compare|calculate|measure|photograph) [^,?!]+,\s+/iu;
+const paragraphBreak = /\r?\n[^\S\r\n]*\r?\n/u;
+const lookupRecord = /\b(?:catalog(?:ue)?|directory|exhibition|inventory|opening (?:date|hours)|timetable)\b/iu;
+const instruction = /^(?:(?:to|when|if|unless|then|otherwise)\b[^,]*,\s*)?(?:add|allow|apply|avoid|choose|check|compare|divide|do not|hold|keep|let|match|measure|multiply|open|place|read|record|remove|select|set|shield|start|subtract|take|try|use|view|wait|write)\b/iu;
+const explanation = /\b(?:because|therefore|whereas|rather than|so that|depends? on|means|refers to|differs? from|(?:more|less|better|higher|lower|larger|smaller|warmer|colder) than|(?:can|may) (?:affect|cause|change|distort|exceed|improve|lead to|make|mislead|prevent|preserve|reduce)|does not (?:distinguish|measure|recover|restore))\b/iu;
+
+function sharesSetupObject(setup: string, condition: string): boolean {
+  const method = /^to\s+[^,?!]{1,150},\s+(?:use|choose|set|keep|record|measure|place|take|hold|add)\s+(.+)/isu.exec(setup)?.[1];
+  const object = /^if\s+(?:the|your)\s+(\p{L}+)/iu.exec(condition)?.[1];
+  return method !== undefined && object !== undefined && words(method).includes(object.toLowerCase());
+}
 
 function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
   const linked = (index: number) => {
     const { text: previous, end } = sentences[index - 1];
-    const { text: sentence, start } = sentences[index];
+    const { text: sentence, start, end: sentenceEnd } = sentences[index];
     const gap = source.slice(end, start);
-    if (conditionContinuation.test(sentence)) return !/\r?\n[^\S\r\n]*\r?\n/u.test(gap);
+    if (conditionContinuation.test(sentence)) return !paragraphBreak.test(gap);
+    const next = sentences[index + 1];
+    if (next && /^otherwise\b/iu.test(next.text) && sharesSetupObject(previous, sentence)
+      && !paragraphBreak.test(gap) && !paragraphBreak.test(source.slice(sentenceEnd, next.start))) return true;
     return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
       || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
         && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(gap))
@@ -136,6 +149,7 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
   const { start, end } = linkedRange(source, sentences, evidenceStart - 1, evidenceEnd - 1);
   const quote = source.slice(start, end).replace(/\s+/gu, ' ');
   if (quote.length < 12 || quote.length > 420) return;
+  if (lookupRecord.test(source) && !sourceSentences(quote).some(({ text }) => instruction.test(text) || explanation.test(text))) return;
   const rationale = why.trim().replace(/\s+/gu, ' ');
   const sourceRationale = rationale.length <= 420
     && sentences.some(sentence => sentence.text.replace(/\s+/gu, ' ') === rationale);

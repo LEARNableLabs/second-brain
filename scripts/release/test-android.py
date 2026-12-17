@@ -400,20 +400,20 @@ def enter_recall_text(description, response):
     find_text(response)
 
 
-def open_replay_visit(title, *, site=None):
+def open_replay_visit(title, *, query=None):
     tap_text(re.compile(r'Browse \d+ captured items?'), scroll=True)
-    if site:
+    if query:
         search = wait_for(lambda: find_node(screen(), 'content-desc', 'Search titles and sites'), 'capture search field')
         tap(search)
-        adb('shell', 'input', 'text', site)
-        find_text(site)
+        adb('shell', 'input', 'text', query.replace(' ', '%s'))
+        find_text(query)
     tap_text(re.compile(re.escape(title) + r'(?:\s+[^\n]+)?'), scroll=True)
     find_text('Source review')
     find_text(title)
 
 
-def save_visit_takeaway(title, response):
-    open_replay_visit(title)
+def save_visit_takeaway(title, response, *, query=None):
+    open_replay_visit(title, query=query)
     enter_recall_text('Your takeaway', response)
     tap_text('Save takeaway to reflection', scroll=True)
     find_text('Answer saved to your reflection.')
@@ -428,7 +428,7 @@ def verify_visit_takeaways(entry, topic):
     first_question = f'What did you learn from “{first_visit}”?'
     second_question = f'What did you learn from “{second_visit}”?'
 
-    save_visit_takeaway(first_visit, first_answer)
+    save_visit_takeaway(first_visit, first_answer, query='EUROPA')
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     find_text(topic)
     save_visit_takeaway(second_visit, second_answer)
@@ -775,7 +775,7 @@ def run_sample(listing_screenshots=None, *, verify_rotation=True):
     find_text(sample_lesson['topic'])
     capture_screenshot(listing_screenshots, '01-daily-replay.png')
     scroll_to_text(f"Browse {len(sample['captures'])} captured items")
-    open_replay_visit('Europa Clipper', site='NASA.GOV')
+    open_replay_visit('Europa Clipper', query='NASA.GOV')
     tap_text('Back to replay')
     find_text(sample_lesson['topic'])
     print('PASS reopened the offline sample lesson after reviewing a captured visit', flush=True)

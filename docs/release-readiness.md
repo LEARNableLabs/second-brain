@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+Both GitHub release workflow definitions passed actionlint 1.7.12. All 12 staged release files with SHA-256 sidecars matched their recorded checksums. The packaged demo MP4 runs for exactly five minutes. Its H.264 video and AAC narration decoded in full without errors. The hosted workflow runs are still pending.
+
 The Android signer now checks the packaged privacy notice and offline sample against the release checkout before signing. The hosted signing check rejects an already signed bundle and a same-length change to the privacy notice. The release-bundle smoke test reads the signed manifest and checks the app ID, supported SDK levels, Internet permission, debugging, and backup controls. Locally, the actual release AAB validated with a disposable key and produced APKs with verified signatures and exact offline assets for Android 8 x86 and Android 16 ARM64 and x86-64. Production signing and device installation remain open for this bundle.
 
 The macOS package job and disk-image signer now check that the companion's bundled binaries support the architectures in its Node runtime. The fixture suite rejected a SQLite module for the wrong processor and a universal runtime paired with a module missing one processor slice. Both failures stopped before signing or publishing an image. The Mac packaging, signing, and clean install checks remain open.

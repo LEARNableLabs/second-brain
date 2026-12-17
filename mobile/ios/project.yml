@@ -109,6 +109,9 @@ targets:
       - path: .build/phone-import/second-brain-guided-recap.mp4
         buildPhase: resources
         optional: true
+      - path: .build/phone-import/second-brain-occupancy-replay.mp4
+        buildPhase: resources
+        optional: true
     dependencies:
       - package: SecondBrainCore
     settings:

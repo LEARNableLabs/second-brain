@@ -55,6 +55,16 @@ jobs:
           node scripts/release/test-demo-package.mjs "$RUNNER_TEMP/second-brain-generated-demo.html"
           unzip -j "$RUNNER_TEMP/second-brain-five-minute-recap.zip" second-brain-five-minute-recap.mp4 -d "$fixtures"
           node --import tsx scripts/release/render-guided-phone-fixture.mjs > "$fixtures/second-brain-guided-recap.mp4"
+      - name: Export the occupancy replay for phone import tests
+        run: |
+          work="$(mktemp -d "$RUNNER_TEMP/second-brain-occupancy.XXXXXXXX")"
+          node scripts/release/package.mjs companion --out "$work"
+          (cd "$work" && sha256sum -c second-brain-companion-*.sha256)
+          tar -xzf "$work"/second-brain-companion-*.tar.gz -C "$work"
+          python3 scripts/release/render-occupancy-demo.py "$work/second-brain-companion" "$work"
+          (cd "$work" && sha256sum -c second-brain-2026-12-15-replay.zip.sha256)
+          unzip -p "$work/second-brain-2026-12-15-replay.zip" 2026-12-15.second-brain.mp4 \
+            > "$RUNNER_TEMP/second-brain-phone-test/second-brain-occupancy-replay.mp4"
       - uses: actions/upload-artifact@v4
         with:
           name: second-brain-phone-test-replay
@@ -348,6 +358,7 @@ jobs:
           test -s .build/phone-import/second-brain-sample.second-brain.mp4
           test -s .build/phone-import/second-brain-five-minute-recap.mp4
           test -s .build/phone-import/second-brain-guided-recap.mp4
+          test -s .build/phone-import/second-brain-occupancy-replay.mp4
           xcodegen generate
       - name: Test sample playback, replay import, and reflection search
         env:

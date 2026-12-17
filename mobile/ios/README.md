@@ -15,7 +15,7 @@ xcodebuild -project SecondBrain.xcodeproj -scheme SecondBrain -configuration Deb
 
 For a physical-device build, open `SecondBrain.xcodeproj`. Choose your Apple Developer team for **SecondBrain** and **SecondBrainShare**, and provision both bundle IDs with `group.org.learnablelabs.secondbrain`. If your team needs different identifiers, change the two bundle IDs in `project.yml` and keep the App Group identifier in `Signing/LocalLibrary.entitlements` and `LocalLibrary.appGroup` identical. Regenerate the project after updating the spec.
 
-The **Verify Second Brain** workflow builds with Xcode 26 and provides the simulator app as a downloadable artifact. Its iPhone simulator test opens the bundled sample, waits for local playback, and reveals the practice answer. Import tests play the desktop sample and shareable preview after deleting the transfer copies. A generated guided MP4 also tests source passage storage and preservation of the original replay. To run these tests locally, put the three files in `.build/phone-import` before running XcodeGen. Use the preview ZIP from the packaging workflow or the locally built ZIP documented in the project README. Validate the App Group on a provisioned physical-device build. For TestFlight, archive the **SecondBrain** scheme in Xcode with a physical-device destination and distribute from Organizer once both targets are provisioned. [Project README](../../README.md)
+The **Verify Second Brain** workflow builds with Xcode 26 and provides the simulator app as a downloadable artifact. Its iPhone simulator test opens the bundled sample, waits for local playback, and reveals the practice answer. Import tests play the desktop sample, shareable preview, and occupancy lesson after deleting the transfer copies. A generated guided MP4 also tests source passage storage and preservation of the original replay. To run these tests locally, put the four files in `.build/phone-import` before running XcodeGen. Use the preview ZIPs from the packaging workflow or the locally built ZIPs documented in the project README. Validate the App Group on a provisioned physical-device build. For TestFlight, archive the **SecondBrain** scheme in Xcode with a physical-device destination and distribute from Organizer once both targets are provisioned. [Project README](../../README.md)
 
 ```bash
 mkdir -p mobile/ios/.build/phone-import
@@ -23,6 +23,8 @@ node pipeline/bin/second-brain.js recap --demo --mp4 \
   > mobile/ios/.build/phone-import/second-brain-sample.second-brain.mp4
 unzip -jo dist/release/second-brain-five-minute-recap.zip second-brain-five-minute-recap.mp4 \
   -d mobile/ios/.build/phone-import
+unzip -p dist/release/second-brain-2026-12-15-replay.zip 2026-12-15.second-brain.mp4 \
+  > mobile/ios/.build/phone-import/second-brain-occupancy-replay.mp4
 node --import tsx scripts/release/render-guided-phone-fixture.mjs \
   > mobile/ios/.build/phone-import/second-brain-guided-recap.mp4
 ```

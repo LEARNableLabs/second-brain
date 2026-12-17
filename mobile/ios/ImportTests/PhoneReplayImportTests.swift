@@ -20,9 +20,20 @@ final class PhoneReplayImportTests: XCTestCase {
         )
     }
 
+    @MainActor func testOccupancyReplayPlaysAndExportsAfterOriginalIsRemoved() async throws {
+        try await verifyDesktopPhoneReplay(
+            resource: "second-brain-occupancy-replay", chapterCount: 7,
+            firstTitle: "Calculate the seat occupancy rate", firstLine: "You captured 5 sources for this day.",
+            recallTitle: "Check your understanding", recallRange: 150...220,
+            expected: (topic: "Calculate the seat occupancy rate", captures: 5,
+                       answerPhrases: ["seats closed for repair", "only seats in the main hall", "75 percent"])
+        )
+    }
+
     @MainActor private func verifyDesktopPhoneReplay(
         resource: String, chapterCount: Int, firstTitle: String, firstLine: String,
-        recallTitle: String, recallRange: ClosedRange<Double>
+        recallTitle: String, recallRange: ClosedRange<Double>,
+        expected: (topic: String, captures: Int, answerPhrases: [String]) = ("What a heat map can’t tell you", 9, ["The map compares surfaces"])
     ) async throws {
         let fixture = try XCTUnwrap(Bundle(for: PhoneReplayImportTests.self).url(
             forResource: resource, withExtension: "mp4"
@@ -52,9 +63,12 @@ final class PhoneReplayImportTests: XCTestCase {
         let items = try reopened.replays()
         XCTAssertEqual(items.count, 1)
         let replay = try XCTUnwrap(items.first)
-        XCTAssertEqual(replay.replay.lesson?.topic, "What a heat map can’t tell you")
-        XCTAssertTrue(replay.replay.lesson?.answer.contains("The map compares surfaces") == true)
-        XCTAssertEqual(replay.replay.captures.count, 9)
+        let lesson = try XCTUnwrap(replay.replay.lesson)
+        XCTAssertEqual(lesson.topic, expected.topic)
+        for phrase in expected.answerPhrases {
+            XCTAssertTrue(lesson.answer.contains(phrase), "Missing recall answer phrase: \(phrase)")
+        }
+        XCTAssertEqual(replay.replay.captures.count, expected.captures)
 
         let file = try XCTUnwrap(reopened.videoURL(for: replay))
         let transcript = try XCTUnwrap(ReplayTranscript.read(from: file))

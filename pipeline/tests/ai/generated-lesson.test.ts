@@ -14,6 +14,29 @@ it('keeps a source’s arithmetic and numerical example in its worked lesson', (
   expect(result?.lesson).toMatchObject({ topic: 'Calculate drainage', answer: `“${procedure} ${example}”` });
   expect(result?.lesson.example).toContain(example);
   expect(result?.lesson.example).not.toContain('opening times');
+  expect(reviewExplicitProcedure(`${procedure}\n\n${example}`)?.lesson.answer).toBe(`“${procedure} ${example}”`);
+});
+
+it('keeps calculation exclusions with the formula and its worked example', () => {
+  const formula = 'To calculate the seat occupancy rate, divide occupied seats by available seats.';
+  const limits = 'Do not count seats closed for repair as available seats. Include only seats in the main hall.';
+  const example = 'For example, 15 occupied seats out of 20 available seats give an occupancy rate of 75 percent.';
+  const unrelated = 'Do not count ticket stubs from previous concerts.';
+  const evidence = `${formula} ${limits} ${example}`;
+  const passage = `${evidence} ${unrelated}`;
+  const automatic = reviewExplicitProcedure(passage);
+  expect(automatic?.lesson.answer).toBe(`“${evidence}”`);
+  expect(automatic?.lesson.example).toContain(`“${evidence}”`);
+  expect(passage.slice(automatic?.evidence.start, automatic?.evidence.end)).toBe(evidence);
+
+  const reviewed = checkGeneratedLesson(passage, {
+    ...lesson, topic: 'Calculate seat occupancy', exampleGoal: 'calculate seat occupancy',
+    evidenceStart: 2, evidenceEnd: 2, exampleStep: 2,
+  });
+  expect(reviewed?.lesson.answer).toBe(`“${evidence}”`);
+  expect(reviewed?.lesson.example).toContain(`“${evidence}”`);
+  expect(reviewExplicitProcedure(`${formula}\n\n${limits}`)?.lesson.answer).toBe(`“${formula}”`);
+  expect(reviewExplicitProcedure(`${formula} ${unrelated} ${limits}`)?.lesson.answer).toBe(`“${formula}”`);
 });
 
 it('keeps the scope of an explicit conditional comparison in its worked lesson', () => {

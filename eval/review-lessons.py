@@ -101,6 +101,13 @@ PASSAGES = {
         "Readers were asked to answer a survey at the busiest trail entrance. People who entered elsewhere were not asked. "
         "The results describe that entrance sample. They cannot establish how often the entire trail network is used.",
     ),
+    "occupancy": (
+        "Measuring seat occupancy at a concert",
+        "To calculate the seat occupancy rate, divide occupied seats by available seats. "
+        "Do not count seats closed for repair as available seats. Include only seats in the main hall. "
+        "For example, 15 occupied seats out of 20 available seats give an occupancy rate of 75 percent. "
+        "Do not count ticket stubs from previous concerts.",
+    ),
     "flour": (
         "How spooning and packing affect a cup of flour",
         "When measuring flour by volume, spoon it loosely into the cup and level the top. "

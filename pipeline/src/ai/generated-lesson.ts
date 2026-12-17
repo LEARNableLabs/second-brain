@@ -105,6 +105,8 @@ function followsWarning(sentence: string, previous: string): boolean {
 
 const comparisonDirective = /^(?:to |if you (?:plan|want|need) to )(compare [^,?!]{1,150}),\s+(?:use|match|measure|keep|record|hold|take|apply)\s+/iu;
 const calculationDirective = /^to (calculate [^,?!]{1,150}),\s+(?:divide|multiply|add|subtract)\s+/iu;
+const calculationQualifier = /^(?:exclude\b|(?:(?:do not|never|only)\s+(?:count|include)|(?:count|include)\s+only)\b)/iu;
+const calculationExample = /^(?:for example\b|example:)/iu;
 const methodFirstComparison = /^(use (?:matching|identical|the same|equal) [^.!?]{1,150}?)\s+to (compare [^.!?]{1,150})[.!]?$/iu;
 const measurementOrPhotographyDirective = /^to ((?:measure|photograph) [^,?!]{1,150}),\s+(?:use|choose|place|hold|set)\s+/iu;
 const shorterExposure = /^to photograph [^,?!]+,\s+(?:use|choose|set) a shorter (?:shutter|exposure) time[.!]$/iu;
@@ -137,7 +139,27 @@ function conditionalProcedure(source: string, sentences: ReturnType<typeof sourc
   }
 }
 
-function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
+function calculationLinks(source: string, sentences: ReturnType<typeof sourceSentences>) {
+  const links = new Set<number>();
+  let operands: Set<string> | undefined;
+  for (const [index, { text, start }] of sentences.entries()) {
+    const calculation = calculationDirective.exec(text);
+    if (calculation) {
+      operands = new Set(words(text.slice(calculation[0].length))
+        .filter(word => word.length >= 3 && !scenarioConnectors.has(word)));
+      continue;
+    }
+    const calculationTerms = operands;
+    if (!calculationTerms) continue;
+    const inParagraph = !paragraphBreak.test(source.slice(sentences[index - 1].end, start));
+    const qualifies = calculationQualifier.test(text) && words(text).some(word => calculationTerms.has(word));
+    if (inParagraph && (qualifies || calculationExample.test(text))) links.add(index);
+    else operands = undefined;
+  }
+  return links;
+}
+
+function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, calculations: Set<number>, first: number, last: number) {
   const linked = (index: number) => {
     const { text: previous, end } = sentences[index - 1];
     const { text: sentence, start } = sentences[index];
@@ -147,10 +169,10 @@ function linkedRange(source: string, sentences: ReturnType<typeof sourceSentence
       return !paragraphBreak.test(gap);
     }
     if (conditionalProcedure(source, sentences, index)) return true;
-    return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
+    return calculations.has(index) || needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
       || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
         && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(gap))
-      || (calculationDirective.test(previous) && /^(?:for example\b|example:)/iu.test(sentence));
+      || (calculationDirective.test(previous) && calculationExample.test(sentence));
   };
   while (first > 0 && linked(first)) first--;
   while (last + 1 < sentences.length && linked(last + 1)) last++;
@@ -162,7 +184,8 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
   if (!topic.trim()) return;
   const sentences = sourceSentences(source);
   if (evidenceEnd < evidenceStart || evidenceEnd > sentences.length) return;
-  const { start, end } = linkedRange(source, sentences, evidenceStart - 1, evidenceEnd - 1);
+  const calculations = calculationLinks(source, sentences);
+  const { start, end } = linkedRange(source, sentences, calculations, evidenceStart - 1, evidenceEnd - 1);
   const quote = source.slice(start, end).replace(/\s+/gu, ' ');
   if (quote.length < 12 || quote.length > 420) return;
   if (lookupRecord.test(source) && !sourceSentences(quote).some(({ text }) => instruction.test(text) || explanation.test(text))) return;
@@ -175,7 +198,7 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
     .replace(/\.$/u, '');
   const candidate = sentences[exampleStep - 1];
   const stepRange = candidate && candidate.start >= start && candidate.end <= end
-    ? linkedRange(source, sentences, exampleStep - 1, exampleStep - 1)
+    ? linkedRange(source, sentences, calculations, exampleStep - 1, exampleStep - 1)
     : undefined;
   let procedure;
   if (stepRange) {

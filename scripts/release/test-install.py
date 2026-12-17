@@ -5,7 +5,9 @@ from datetime import date as calendar_date, timedelta
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
+import shlex
 import sqlite3
 import struct
 import subprocess
@@ -52,7 +54,11 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
                              env=env, capture_output=True, timeout=40)
     assert invalid.returncode != 0
     assert not (home / ".second-brain").exists()
-    run(*install, "--extension-id", extension_id)
+    install_output = run(*install, "--extension-id", extension_id, stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    scheduler_hint = install_output.index("To enable hourly recaps, run this command.")
+    platform_scheduler = "launchd" if sys.platform == "darwin" else "systemd"
+    scheduler_path = home / ".second-brain/companion/current/pipeline" / platform_scheduler / "install.sh"
+    assert shlex.split(install_output[scheduler_hint + 1]) == [str(scheduler_path)]
     launcher = home / ".second-brain/native-host.sh"
     cli = home / ".second-brain/bin/second-brain"
     assert launcher.stat().st_mode & 0o777 == 0o700
@@ -166,24 +172,52 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
         db.execute("CREATE TABLE installer_probe (message TEXT)")
         db.execute("INSERT INTO installer_probe VALUES ('preserve local data')")
 
+    launch_agents = home / "Library/LaunchAgents"
+    agent = launch_agents / "com.secondbrain.hourly.plist"
+    assert not agent.exists(), "Installing the companion must leave scheduling opt-in"
+    bin_dir = home / "test-bin"
+    bin_dir.mkdir()
+    launchctl = bin_dir / "launchctl"
+    launchctl.write_text('#!/bin/sh\nif [ "$1" = list ]; then\n'
+                         '  if [ -f "$LAUNCHD_AGENT" ]; then printf "123 0 com.secondbrain.hourly\\n"; fi\n'
+                         'else\n  printf "%s\\n" "$*" >> "$LAUNCHCTL_CALLS"\nfi\n')
+    launchctl.chmod(0o700)
+    launchctl_calls = home / "launchctl-calls.txt"
+    test_path = str(bin_dir) + ":" + env["PATH"]
+    launchd_env = {**env, "PATH": test_path, "LAUNCHCTL_CALLS": str(launchctl_calls), "LAUNCHD_AGENT": str(agent)}
+    run(current / "pipeline/launchd/install.sh", environment=launchd_env)
+    hourly_runner = current / "pipeline/launchd/run-pipeline.sh"
+    with agent.open("rb") as file:
+        schedule = plistlib.load(file)
+    assert schedule["StartCalendarInterval"] == {"Minute": 0}
+    assert "StartInterval" not in schedule and schedule["RunAtLoad"] is True
+    assert schedule["ProgramArguments"] == [str(hourly_runner)]
+    assert schedule["StandardOutPath"] == schedule["StandardErrorPath"] == str(home / ".second-brain/logs/second-brain.log")
+    assert launchctl_calls.read_text().splitlines() == ["load " + str(agent)]
+    assert agent.stat().st_mode & 0o777 == 0o600
+
+    legacy_schedule = {**schedule, "StartInterval": 3600}
+    del legacy_schedule["StartCalendarInterval"]
+    agent.write_bytes(plistlib.dumps(legacy_schedule))
+    run(current / "pipeline/launchd/install.sh", environment=launchd_env)
+    assert plistlib.loads(agent.read_bytes()) == schedule
+    assert launchctl_calls.read_text().splitlines() == ["load " + str(agent), "unload " + str(agent), "load " + str(agent)]
+
     if sys.platform == "linux":
         units = config / "systemd/user"
         assert not units.exists(), "Installing the companion must leave scheduling opt-in"
-        bin_dir = home / "test-bin"
-        bin_dir.mkdir()
         commands = home / "systemctl-calls.txt"
         systemctl = bin_dir / "systemctl"
         systemctl.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$SYSTEMCTL_CALLS"\n'
                              'if [ "$2" = "${SYSTEMCTL_FAIL_COMMAND:-}" ]; then exit 1; fi\n')
         systemctl.chmod(0o700)
-        scheduler_env = {**env, "PATH": str(bin_dir) + ":" + env["PATH"], "SYSTEMCTL_CALLS": str(commands)}
+        scheduler_env = {**env, "PATH": test_path, "SYSTEMCTL_CALLS": str(commands)}
         run(current / "pipeline/systemd/install.sh", environment=scheduler_env)
         assert commands.read_text().splitlines() == [
             "--user show-environment", "--user daemon-reload", "--user enable --now second-brain.timer",
         ]
         service = units / "second-brain.service"
         timer = units / "second-brain.timer"
-        hourly_runner = current / "pipeline/launchd/run-pipeline.sh"
         command = "ExecStart=:/bin/bash " + json.dumps(str(hourly_runner).replace("%", "%%"))
         assert command in service.read_text().splitlines()
         assert "OnCalendar=hourly" in timer.read_text().splitlines()
@@ -196,6 +230,7 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
 
     run(*install, "--extension-id", extension_id)
     assert first_build != current.resolve()
+    assert Path(schedule["ProgramArguments"][0]).resolve().is_relative_to(current.resolve())
     if sys.platform == "linux":
         assert command in service.read_text().splitlines()
         assert hourly_runner.is_file()
@@ -220,20 +255,8 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
     installed_path = current.resolve()
 
     if sys.platform == "darwin":
-        launch_agents = home / "Library/LaunchAgents"
-        launch_agents.mkdir()
-        agent = launch_agents / "com.secondbrain.hourly.plist"
-        template = (current / "pipeline/launchd/com.secondbrain.hourly.plist").read_text()
-        script = str(current / "pipeline/launchd").replace("&", "&amp;")
-        agent.write_text(template.replace("__INSTALL_DIR__", script).replace("__LOG_DIR__", "/tmp"))
-        bin_dir = home / "test-bin"
-        bin_dir.mkdir()
-        launchctl = bin_dir / "launchctl"
-        launchctl.write_text('#!/bin/sh\nif [ "$1" = list ]; then\n  printf "123 0 com.secondbrain.hourly\\n"\n'
-                             'else\n  printf "%s\\n" "$*" >> "$LAUNCHCTL_CALLS"\nfi\n')
-        launchctl.chmod(0o700)
-        commands = home / "launchctl-calls.txt"
-        scheduler_env = {**env, "PATH": str(bin_dir) + ":" + env["PATH"], "LAUNCHCTL_CALLS": str(commands)}
+        commands = launchctl_calls
+        scheduler_env = launchd_env
     commands.write_text("")
 
     with sqlite3.connect(database.parent / "companion-install.db") as lock:

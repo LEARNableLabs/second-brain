@@ -38,7 +38,7 @@ launchctl load "$PLIST_DST"
 
 echo "Installed: ${PLIST_DST}"
 echo "Logs: ${LOG_DIR}/second-brain.log"
-echo "Pipeline runs every hour and on login."
+echo "Pipeline runs on the hour, at login, and after waking if an hourly run was missed."
 echo ""
 echo "Commands:"
 printf '  launchctl unload %q   # stop\n' "$PLIST_DST"

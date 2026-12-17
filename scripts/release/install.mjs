@@ -69,6 +69,10 @@ function install(extensionId, browsers) {
   }
   console.log(`Second Brain CLI: ${cliLauncher}`);
   console.log(`For local video setup, run ${shellQuote(cliLauncher)} doctor.`);
+  const scheduler = process.platform === 'darwin' ? 'launchd' : 'systemd';
+  const enableScheduler = shellQuote(path.join(current, 'pipeline', scheduler, 'install.sh'));
+  console.log('To enable hourly recaps, run this command.');
+  console.log(`  ${enableScheduler}`);
   console.log('Open the extension popup and choose Sync now.');
 }
 

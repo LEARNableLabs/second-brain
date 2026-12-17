@@ -309,7 +309,7 @@ npx second-brain capture-conversation --topic "RL training loop" --summary "Disc
 
 ### Set up hourly automation
 
-On macOS, install the launchd agent.
+On macOS, install the launchd agent. It runs on the hour and catches up after a missed run during sleep. To update an existing agent, rerun the same installer from your active companion directory. [Apple’s launchd scheduling guide](https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/ScheduledJobs.html)
 
 ```bash
 ./pipeline/launchd/install.sh

@@ -1,5 +1,6 @@
 import { ReplayLessonSchema } from '@second-brain/shared/schemas';
 import { z } from 'zod';
+import { quotedCountRatio } from './count-ratio.js';
 
 export const GeneratedLessonSchema = ReplayLessonSchema.omit({ sourceUrl: true, idea: true, example: true, exercise: true, question: true, answer: true })
   .extend({
@@ -273,6 +274,12 @@ export function reviewExplicitProcedure(source: string) {
         && darkerImage.test(next.text.replace(/\s+/gu, ' '))) {
         checked.lesson.exercise = 'You are taking the same kind of photo in dimmer light and still want the subject to look sharp. '
           + 'If you follow the source’s advice, what might happen to the brightness of the image?';
+      } else {
+        const ratio = quotedCountRatio(sourceSentences(checked.lesson.example).at(-1)?.text, checked.lesson.idea);
+        if (ratio) {
+          checked.lesson.exercise = `Keep the count of ${ratio.partLabel} at ${ratio.part}. Now increase the count of ${ratio.wholeLabel}. `
+            + 'Would the percentage rise, fall, or stay the same? Explain why.';
+        }
       }
       return checked;
     }

@@ -27,6 +27,8 @@ it('keeps calculation exclusions with the formula and its worked example', () =>
   const automatic = reviewExplicitProcedure(passage);
   expect(automatic?.lesson.answer).toBe(`“${evidence}”`);
   expect(automatic?.lesson.example).toContain(`“${evidence}”`);
+  expect(automatic?.lesson.exercise).toBe('Keep the count of occupied seats at 15. Now increase the count of available seats. '
+    + 'Would the percentage rise, fall, or stay the same? Explain why.');
   expect(passage.slice(automatic?.evidence.start, automatic?.evidence.end)).toBe(evidence);
 
   const reviewed = checkGeneratedLesson(passage, {
@@ -35,6 +37,8 @@ it('keeps calculation exclusions with the formula and its worked example', () =>
   });
   expect(reviewed?.lesson.answer).toBe(`“${evidence}”`);
   expect(reviewed?.lesson.example).toContain(`“${evidence}”`);
+  expect(reviewed?.lesson.exercise).not.toContain('Keep the count');
+  expect(reviewExplicitProcedure(passage.replace('75 percent', '70 percent'))?.lesson.exercise).not.toContain('Keep the count');
   expect(reviewExplicitProcedure(`${formula}\n\n${limits}`)?.lesson.answer).toBe(`“${formula}”`);
   expect(reviewExplicitProcedure(`${formula} ${unrelated} ${limits}`)?.lesson.answer).toBe(`“${formula}”`);
 });

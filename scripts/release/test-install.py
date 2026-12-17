@@ -16,7 +16,10 @@ import tempfile
 
 
 bundle = Path(sys.argv[1]).resolve()
-extension_id = "abcdefghijklmnopabcdefghijklmnop"
+embedded_id_file = bundle / "extension-id.txt"
+embedded_id = embedded_id_file.read_text(encoding="utf-8").strip() if embedded_id_file.is_file() else None
+extension_id = embedded_id if embedded_id is not None else "abcdefghijklmnopabcdefghijklmnop"
+assert re.fullmatch(r"[a-p]{32}", extension_id), "The bundled extension ID is invalid"
 host_json = "NativeMessagingHosts/com.second_brain.export_host.json"
 
 assert {path.name for path in (bundle / "pipeline/video").iterdir()} == {"check.py", "render.py"}
@@ -54,7 +57,8 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
                              env=env, capture_output=True, timeout=40)
     assert invalid.returncode != 0
     assert not (home / ".second-brain").exists()
-    install_output = run(*install, "--extension-id", extension_id, stdout=subprocess.PIPE, text=True).stdout.splitlines()
+    first_install = [install[0]] if embedded_id is not None else [*install, "--extension-id", extension_id]
+    install_output = run(*first_install, stdout=subprocess.PIPE, text=True).stdout.splitlines()
     scheduler_hint = install_output.index("To enable hourly recaps, run this command.")
     platform_scheduler = "launchd" if sys.platform == "darwin" else "systemd"
     scheduler_path = home / ".second-brain/companion/current/pipeline" / platform_scheduler / "install.sh"
@@ -62,11 +66,20 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
     launcher = home / ".second-brain/native-host.sh"
     cli = home / ".second-brain/bin/second-brain"
     assert launcher.stat().st_mode & 0o777 == 0o700
-    for manifest_file in manifests:
+    def assert_registration(manifest_file):
         assert manifest_file.stat().st_mode & 0o777 == 0o600
         manifest = json.loads(manifest_file.read_text())
         assert manifest["path"] == str(launcher)
         assert manifest["allowed_origins"] == [f"chrome-extension://{extension_id}/"]
+
+    if embedded_id is not None:
+        assert_registration(manifests[0])
+        assert not any(manifest_file.exists() for manifest_file in manifests[1:])
+        assert message({"action": "ping"}, launcher) == {"pong": True}
+        run(*install, stdout=subprocess.PIPE)
+
+    for manifest_file in manifests:
+        assert_registration(manifest_file)
     assert b"second-brain" in run(cli, "--help", stdout=subprocess.PIPE).stdout
     assert message({"action": "ping"}, launcher) == {"pong": True}
     demo = run(cli, "recap", "--demo", "--video", stdout=subprocess.PIPE).stdout

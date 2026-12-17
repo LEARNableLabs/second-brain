@@ -66,9 +66,14 @@ jobs:
             node scripts/release/package.mjs companion
           fi
       - name: Exercise installation, native messaging, and upgrade
+        env:
+          EXTENSION_ID: ${{ inputs.extension_id }}
         run: |
           check_dir="$(mktemp -d)"
           tar -xzf dist/release/second-brain-companion-*.tar.gz -C "$check_dir"
+          if [ -n "$EXTENSION_ID" ]; then
+            test "$(cat "$check_dir/second-brain-companion/extension-id.txt")" = "$EXTENSION_ID"
+          fi
           if [ "$(uname -s)" = Darwin ]; then
             python3 - "$check_dir/second-brain-companion" "$(uname -m)" <<'PY'
           from pathlib import Path

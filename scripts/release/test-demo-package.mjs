@@ -26,6 +26,12 @@ try {
 
   const boxOffset = video.length - video.readUInt32BE(video.length - 12) - 36;
   assert.ok(boxOffset >= 8);
+  const replay = JSON.parse(video.subarray(boxOffset + 24, -12).toString('utf8'));
+  assert.equal(video.subarray(boxOffset - 8, boxOffset).toString('ascii'), 'SBTXTV01', 'The demo MP4 includes its narration transcript');
+  const transcriptLength = video.readUInt32BE(boxOffset - 12);
+  const transcript = JSON.parse(video.subarray(boxOffset - 12 - transcriptLength, boxOffset - 12).toString('utf8'));
+  const rationale = replay.lesson.why.trim().replace(/\s+/gu, ' ');
+  assert.ok(transcript[0].speech.join(' ').startsWith(rationale), 'The demo MP4 opens with the reason to explore its lesson');
   const corrupt = Buffer.from(video);
   corrupt[boxOffset + 24] = 0;
   for (const badVideo of [video.subarray(0, boxOffset), corrupt]) {
@@ -36,7 +42,7 @@ try {
     assert.deepEqual(readFileSync(`${archive}.sha256`), originalChecksum);
   }
 
-  const date = JSON.parse(video.subarray(boxOffset + 24, -12).toString('utf8')).date;
+  const { date } = replay;
   const standalone = `<video controls><source src="data:video/mp4;base64,${encoded}" type="video/mp4"></video>`;
   const dayArchive = path.join(directory, `second-brain-${date}-replay.zip`);
   const daily = packageDemo(standalone);

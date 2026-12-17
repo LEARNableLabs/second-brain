@@ -208,6 +208,7 @@ jobs:
       - name: Prepare the generated demo download
         if: matrix.browser == 'chrome-for-testing'
         run: |
+          node scripts/release/test-demo-package.mjs release/demo/second-brain-generated-demo.html
           node scripts/release/package.mjs demo --demo-html release/demo/second-brain-generated-demo.html --out release
           (cd release && sha256sum -c second-brain-five-minute-recap.zip.sha256)
           unzip -q release/second-brain-five-minute-recap.zip -d release/generated-demo

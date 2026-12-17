@@ -6,7 +6,7 @@ import { migrate } from '../../src/db/migrate.js';
 import { saveDatedCaptures } from '../../src/db/operations.js';
 import { saveContent } from '../../src/db/content-operations.js';
 import { searchCaptures } from '../../src/db/search-operations.js';
-import { readDayRemoval } from '../../src/db/removed-days.js';
+import { getRemovalState, readDayRemoval } from '../../src/db/removed-days.js';
 import { saveDayNote } from '../../src/generators/writer.js';
 import { DAILY_NOTE_MARKER, replayStagingPrefix } from '../../src/privacy/day-files.js';
 import { removeDay } from '../../src/privacy/remove-day.js';
@@ -20,6 +20,19 @@ async function configure() {
   await fs.mkdir(output, { recursive: true });
   await fs.writeFile(path.join(process.env.SECOND_BRAIN_DATA_DIR!, 'config.json'), JSON.stringify({ outputDir: output }));
   return output;
+}
+
+function readSnapshotOfCapturedDay() {
+  const writer = getDatabase();
+  try {
+    migrate(writer);
+    saveDatedCaptures(writer, [{ date, capture }]);
+  } finally { closeDatabase(writer); }
+
+  const reader = getDatabase();
+  reader.exec('BEGIN');
+  expect(reader.prepare('SELECT title FROM captures WHERE date = ?').pluck().get(date)).toBe(capture.title);
+  return reader;
 }
 
 describe('remove a day', () => {
@@ -117,6 +130,39 @@ describe('remove a day', () => {
     await removeDay(date);
     expect(readDayRemoval(date)).toBe('removed');
   });
+
+  it('finishes physical cleanup after a short-lived reader releases its snapshot', async () => {
+    const output = await configure();
+    const note = path.join(output, date + '.md');
+    await fs.writeFile(note, DAILY_NOTE_MARKER + '\nA generated note');
+    const reader = readSnapshotOfCapturedDay();
+    const release = setTimeout(() => reader.exec('ROLLBACK'), 100);
+    try {
+      await removeDay(date);
+      expect(reader.inTransaction).toBe(false);
+      expect(readDayRemoval(date)).toBe('removed');
+      expect((await fs.readFile(getDatabasePath())).includes(capture.title)).toBe(false);
+      await expect(fs.stat(note)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      clearTimeout(release);
+      reader.close();
+    }
+  });
+
+  it('keeps a day blocked if a reader holds its snapshot past the cleanup timeout', async () => {
+    await configure();
+    const reader = readSnapshotOfCapturedDay();
+    try {
+      await expect(removeDay(date)).rejects.toThrow('A database reader delayed cleanup');
+      const observer = getDatabase();
+      try {
+        expect(getRemovalState(observer, date)).toBe('pending');
+        expect(saveDatedCaptures(observer, [{ date, capture }])).toMatchObject({ inserted: 0, removedDates: [date] });
+      } finally { observer.close(); }
+    } finally { reader.close(); }
+    await removeDay(date);
+    expect(readDayRemoval(date)).toBe('removed');
+  }, 15_000);
 
   it('leaves handwritten notes at the selected date alone', async () => {
     const output = await configure();

@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { loadConfig, getOutputDir } from '../config/reader.js';
 import { parseDate } from '../config/date.js';
 import { getDatabase } from '../db/connection.js';
@@ -76,6 +77,24 @@ async function removeGeneratedDayFiles(outputDir: string, date: string) {
   }
 }
 
+async function truncateRemovalWal(db: ReturnType<typeof getDatabase>) {
+  const busyTimeout = db.pragma('busy_timeout', { simple: true }) as number;
+  const deadline = performance.now() + busyTimeout;
+  // A concurrent checkpoint can return SQLITE_BUSY without honoring SQLite's busy timeout.
+  db.pragma('busy_timeout = 0');
+  try {
+    while (true) {
+      const [checkpoint] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
+      if (checkpoint?.busy === 0) return;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Error('A database reader delayed cleanup. Retry removal to finish.');
+      await delay(Math.min(50, remaining));
+    }
+  } finally {
+    db.pragma(`busy_timeout = ${busyTimeout}`);
+  }
+}
+
 export async function removeDay(date: string): Promise<void> {
   const day = parseDate(date);
   const db = getDatabase();
@@ -98,8 +117,7 @@ export async function removeDay(date: string): Promise<void> {
     if (compact) {
       // Historical updates may have left data in pages that are already free.
       db.exec('VACUUM');
-      const [checkpoint] = db.pragma('wal_checkpoint(TRUNCATE)') as { busy: number }[];
-      if (checkpoint?.busy !== 0) throw new Error('A database reader delayed cleanup. Retry removal to finish.');
+      await truncateRemovalWal(db);
     }
     // Keep the date blocked even if disk cleanup fails. Retrying is safe.
     await removeGeneratedDayFiles(getOutputDir(await loadConfig()), day);

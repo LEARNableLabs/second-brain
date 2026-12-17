@@ -108,8 +108,15 @@ final class PhoneReplayImportTests: XCTestCase {
         }
         XCTAssertGreaterThan(player.currentTime().seconds, 0.25, "Imported video did not play")
         player.pause()
-        let sought = await player.seek(to: CMTime(seconds: recall.start, preferredTimescale: 1000),
+        var chapterSeek = ReplayChapterSeek()
+        let request = chapterSeek.begin(at: recall.start)
+        let playbackBookmark = try XCTUnwrap(ReplayPlaybackBookmark(file))
+        playbackBookmark.remember(seconds: chapterSeek.position(current: player.currentTime().seconds),
+                                  duration: duration.seconds)
+        let restored = try XCTUnwrap(ReplayPlaybackBookmark(file)?.position)
+        let sought = await player.seek(to: CMTime(seconds: restored, preferredTimescale: 1000),
                                        toleranceBefore: .zero, toleranceAfter: .zero)
+        chapterSeek.finish(request)
         XCTAssertTrue(sought)
         XCTAssertEqual(player.currentTime().seconds, recall.start, accuracy: 0.25)
 

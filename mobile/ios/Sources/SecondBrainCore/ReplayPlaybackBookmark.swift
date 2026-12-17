@@ -1,5 +1,30 @@
 import Foundation
 
+public struct ReplayChapterSeek {
+    public struct Request: Sendable {
+        fileprivate let id = UUID()
+        public let seconds: Double
+    }
+
+    private var pending: Request?
+
+    public init() {}
+
+    public mutating func begin(at seconds: Double) -> Request {
+        let request = Request(seconds: seconds)
+        pending = request
+        return request
+    }
+
+    public mutating func finish(_ request: Request) {
+        if pending?.id == request.id { pending = nil }
+    }
+
+    public func position(current: Double) -> Double {
+        pending?.seconds ?? current
+    }
+}
+
 /// Playback progress stays in the private library beside the imported movie.
 public struct ReplayPlaybackBookmark: Sendable {
     private struct MovieIdentity: Codable, Equatable, Sendable {

@@ -1247,6 +1247,7 @@ private struct ReplayVideoSheet: View {
     @State private var startedPlayback = false
     @State private var showingChapters = false
     @State private var resumeAfterChapters = false
+    @State private var chapterSeek = ReplayChapterSeek()
 
     private var playbackDescription: String {
         if itemStatus == .failed { return "Video unavailable" }
@@ -1303,8 +1304,12 @@ private struct ReplayVideoSheet: View {
             NavigationStack {
                 List(chapters, id: \.start) { chapter in
                     Button {
-                        player.seek(to: CMTime(seconds: chapter.start, preferredTimescale: 1000),
-                                    toleranceBefore: .zero, toleranceAfter: .zero)
+                        let seek = chapterSeek.begin(at: chapter.start)
+                        Task { @MainActor in
+                            _ = await player.seek(to: CMTime(seconds: seek.seconds, preferredTimescale: 1000),
+                                                  toleranceBefore: .zero, toleranceAfter: .zero)
+                            chapterSeek.finish(seek)
+                        }
                         showingChapters = false
                     } label: {
                         Text(verbatim: chapter.title)
@@ -1369,7 +1374,8 @@ private struct ReplayVideoSheet: View {
 
     private func rememberPlayback() {
         if readyToRemember {
-            bookmark?.remember(seconds: player.currentTime().seconds, duration: item.duration.seconds)
+            let position = chapterSeek.position(current: player.currentTime().seconds)
+            bookmark?.remember(seconds: position, duration: item.duration.seconds)
         }
     }
 }

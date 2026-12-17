@@ -37,6 +37,7 @@ it('keeps both outcomes of a conditional procedure with its setup', () => {
   const automatic = reviewExplicitProcedure(source);
   expect(automatic?.lesson.answer).toBe(`“${passage}”`);
   expect(automatic?.lesson.example).toContain(`“${passage}”`);
+  expect(automatic?.lesson.exercise).toBe('Imagine you want to measure the rain from a storm. Suppose the container already holds water. What would you do next, and why?');
   expect(source.slice(automatic?.evidence.start, automatic?.evidence.end)).toBe(passage);
 
   for (const sentence of [1, 2, 3]) {
@@ -51,6 +52,28 @@ it('keeps both outcomes of a conditional procedure with its setup', () => {
   expect(reviewExplicitProcedure(`${setup}\n\n${condition} ${alternative}`)?.lesson.answer).toBe(`“${setup}”`);
   expect(reviewExplicitProcedure(`${setup} If the gauge is full, empty it. Otherwise, leave it in place.`)?.lesson.answer)
     .toBe(`“${setup}”`);
+
+  const unpunctuated = `${setup} ${condition.replace(',', '')} ${alternative}`;
+  const reviewed = reviewExplicitProcedure(unpunctuated);
+  expect(reviewed?.lesson.answer).toBe(`“${unpunctuated}”`);
+  expect(reviewed?.lesson.exercise).toContain('Change one detail in that setup.');
+  expect(reviewed?.lesson.exercise).not.toContain('subtract');
+});
+
+it('uses the documented goal and choice when a model invents a different outcome for a conditional procedure', () => {
+  const source = 'To record voices in two rooms, use the same microphone and keep the distance to the speaker fixed. '
+    + 'If the microphone has an automatic gain option, switch it off before the comparison. '
+    + 'Otherwise, leave the gain knob in the same position for both rooms.';
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, topic: 'Compare voice recordings', exampleGoal: 'ensure the recording is clear and free of feedback',
+    evidenceStart: 2, evidenceEnd: 2, exampleStep: 2,
+    exerciseSituation: 'A school microphone is producing feedback during an assembly.',
+    recallSituation: 'You are trying to stop microphone feedback during a rehearsal.',
+  });
+  expect(checked?.lesson.example).toBe(`Imagine you want to record voices in two rooms. Here is the guidance to apply. “${source}”`);
+  expect(checked?.lesson.exercise).toBe('Imagine you want to record voices in two rooms. Suppose the microphone has an automatic gain option. What would you do next, and why?');
+  expect(checked?.lesson.question).toMatch(/^From memory/);
+  expect(checked?.lesson.answer).toBe(`“${source}”`);
 });
 
 it.each([

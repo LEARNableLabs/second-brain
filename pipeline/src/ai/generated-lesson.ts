@@ -116,21 +116,29 @@ const lookupRecord = /\b(?:catalog(?:ue)?|directory|exhibition|inventory|opening
 const instruction = /^(?:(?:to|when|if|unless|then|otherwise)\b[^,]*,\s*)?(?:add|allow|apply|avoid|choose|check|compare|divide|do not|hold|keep|let|match|measure|multiply|open|place|read|record|remove|select|set|shield|start|subtract|take|try|use|view|wait|write)\b/iu;
 const explanation = /\b(?:because|therefore|whereas|rather than|so that|depends? on|means|refers to|differs? from|(?:more|less|better|higher|lower|larger|smaller|warmer|colder) than|(?:can|may) (?:affect|cause|change|distort|exceed|improve|lead to|make|mislead|prevent|preserve|reduce)|does not (?:distinguish|measure|recover|restore))\b/iu;
 
-function sharesSetupObject(setup: string, condition: string): boolean {
-  const method = /^to\s+[^,?!]{1,150},\s+(?:use|choose|set|keep|record|measure|place|take|hold|add)\s+(.+)/isu.exec(setup)?.[1];
-  const object = /^if\s+(?:the|your)\s+(\p{L}+)/iu.exec(condition)?.[1];
-  return method !== undefined && object !== undefined && words(method).includes(object.toLowerCase());
+function conditionalProcedure(source: string, sentences: ReturnType<typeof sourceSentences>, index: number) {
+  const setup = sentences[index - 1];
+  const branch = sentences[index];
+  const alternative = sentences[index + 1];
+  if (!setup || !branch || !alternative || !/^otherwise\b/iu.test(alternative.text)) return;
+  if (paragraphBreak.test(source.slice(setup.end, branch.start))
+    || paragraphBreak.test(source.slice(branch.end, alternative.start))) return;
+
+  const method = /^to\s+([^,?!]{1,150}),\s+(?:use|choose|set|keep|record|measure|place|take|hold|add)\s+(.+)/isu.exec(setup.text);
+  const object = /^if\s+(?:the|your)\s+(\p{L}+)/iu.exec(branch.text)?.[1];
+  if (method && object && words(method[2]).includes(object.toLowerCase())) {
+    const condition = /^if\s+([^,?!]+),/iu.exec(branch.text)?.[1];
+    return { goal: method[1].replace(/\s+/gu, ' '), condition: condition?.replace(/\s+/gu, ' ') };
+  }
 }
 
 function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
   const linked = (index: number) => {
     const { text: previous, end } = sentences[index - 1];
-    const { text: sentence, start, end: sentenceEnd } = sentences[index];
+    const { text: sentence, start } = sentences[index];
     const gap = source.slice(end, start);
     if (conditionContinuation.test(sentence)) return !paragraphBreak.test(gap);
-    const next = sentences[index + 1];
-    if (next && /^otherwise\b/iu.test(next.text) && sharesSetupObject(previous, sentence)
-      && !paragraphBreak.test(gap) && !paragraphBreak.test(source.slice(sentenceEnd, next.start))) return true;
+    if (conditionalProcedure(source, sentences, index)) return true;
     return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
       || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
         && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(gap))
@@ -138,7 +146,7 @@ function linkedRange(source: string, sentences: ReturnType<typeof sourceSentence
   };
   while (first > 0 && linked(first)) first--;
   while (last + 1 < sentences.length && linked(last + 1)) last++;
-  return { start: sentences[first].start, end: sentences[last].end };
+  return { first, last, start: sentences[first].start, end: sentences[last].end };
 }
 
 export function checkGeneratedLesson(source: string, generated: z.infer<typeof GeneratedLessonSchema>) {
@@ -154,16 +162,20 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
   const sourceRationale = rationale.length <= 420
     && sentences.some(sentence => sentence.text.replace(/\s+/gu, ' ') === rationale);
   const sourceNumbers = new Set(quote.match(writtenNumbers) ?? []);
-  const goal = exampleGoal.trim()
+  const proposedGoal = exampleGoal.trim()
     .replace(/^(?:(?:imagine\s+)?you\s+want\s+to\s+|to\s+)+/iu, '')
     .replace(/\.$/u, '');
-  const usableGoal = /\p{L}/u.test(goal) && !/[?!？！]/u.test(goal) && sourceSentences(goal).length === 1
-    && !goal.match(writtenNumbers)?.some(number => !sourceNumbers.has(number));
   const candidate = sentences[exampleStep - 1];
-  const stepRange = usableGoal && candidate && candidate.start >= start && candidate.end <= end
+  const stepRange = candidate && candidate.start >= start && candidate.end <= end
     ? linkedRange(source, sentences, exampleStep - 1, exampleStep - 1)
     : undefined;
-  const step = stepRange && source.slice(stepRange.start, stepRange.end).replace(/\s+/gu, ' ');
+  const procedure = stepRange && stepRange.last - stepRange.first >= 2
+    ? conditionalProcedure(source, sentences, stepRange.first + 1)
+    : undefined;
+  const goal = procedure?.goal ?? proposedGoal;
+  const usableGoal = /\p{L}/u.test(goal) && !/[?!？！]/u.test(goal) && sourceSentences(goal).length === 1
+    && !goal.match(writtenNumbers)?.some(number => !sourceNumbers.has(number));
+  const step = usableGoal && stepRange && source.slice(stepRange.start, stepRange.end).replace(/\s+/gu, ' ');
   const exampleSetup = step && (/^imagine\s/iu.test(goal)
     ? `I${goal.slice(1)}.`
     : `Imagine you want to ${goal.replace(/^[A-Z](?=[a-z])/u, first => first.toLowerCase())}.`);
@@ -185,10 +197,11 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
     && !(practice && sameScenario(practiceSetup, recallSetup)) && !repeatsAnswer(recallSetup);
   const canReuseSetup = exampleSetup && !givesAwayGuidance(goal);
   const sourceQuote = `“${quote}”`;
-  const exercise = practice ? `${practiceSetup} How would you apply the idea here? Explain your choice.`
+  const exercise = procedure?.condition && exampleSetup ? `${exampleSetup} Suppose ${procedure.condition}. What would you do next, and why?`
+    : practice && !procedure ? `${practiceSetup} How would you apply the idea here? Explain your choice.`
     : canReuseSetup ? `${exampleSetup} Change one detail in that setup. Would the same guidance still apply? Explain your choice.`
     : 'Think of a decision from your own day where this idea could help. What would you do, and what would you check first?';
-  const question = recall ? `${recallSetup} What guidance from the source would you use here?`
+  const question = recall && !procedure ? `${recallSetup} What guidance from the source would you use here?`
     : 'From memory, explain the source’s main guidance. What limit, condition, or reason helps you decide when to use it?';
 
   return {

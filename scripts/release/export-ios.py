@@ -65,19 +65,28 @@ def verify_privacy_policy_link(info):
     raise ValueError("Archive the app with SECOND_BRAIN_PRIVACY_POLICY_URL set to the publisher's HTTPS policy URL")
 
 
-def provisioned_devices(bundle, bundle_id, team, app_id):
+def verify_profile(bundle, bundle_id, team, app_id, method):
     embedded = bundle / "embedded.mobileprovision"
     if not embedded.is_file():
-        raise ValueError(f"Missing the registered-device profile in {bundle_id}")
+        raise ValueError(f"Missing the provisioning profile in {bundle_id}")
     profile = plistlib.loads(command("security", "cms", "-D", "-i", embedded))
     expires = profile.get("ExpirationDate")
     if not isinstance(expires, datetime) or expires <= datetime.now(timezone.utc).replace(tzinfo=None):
-        raise ValueError(f"The registered-device profile in {bundle_id} is expired or has no expiration date")
+        raise ValueError(f"The provisioning profile in {bundle_id} is expired or has no expiration date")
     entitlements = profile.get("Entitlements", {})
     if (team not in profile.get("TeamIdentifier", [])
             or entitlements.get("application-identifier") != app_id
             or APP_GROUP not in entitlements.get("com.apple.security.application-groups", [])):
-        raise ValueError(f"The registered-device profile in {bundle_id} must authorize its App ID and App Group")
+        raise ValueError(f"The provisioning profile in {bundle_id} must authorize its App ID and App Group")
+    if entitlements.get("get-task-allow", False):
+        raise ValueError(f"The provisioning profile in {bundle_id} allows debugging")
+    if profile.get("ProvisionsAllDevices", False):
+        raise ValueError(f"The provisioning profile in {bundle_id} authorizes all devices")
+    if method == "app-store-connect":
+        if "ProvisionedDevices" in profile:
+            raise ValueError(f"The App Store profile in {bundle_id} must not list registered devices")
+        return set()
+
     devices = profile.get("ProvisionedDevices")
     if not isinstance(devices, list) or not devices or not all(isinstance(device, str) and device for device in devices):
         raise ValueError(f"The profile for {bundle_id} must include registered devices")
@@ -136,9 +145,9 @@ def main():
             share_bundle = app / "PlugIns" / "SecondBrainShare.appex"
             info, app_id = verify_app(app, APP, args.team)
             share, share_id = verify_app(share_bundle, SHARE, args.team)
+            app_devices = verify_profile(app, APP, args.team, app_id, args.method)
+            share_devices = verify_profile(share_bundle, SHARE, args.team, share_id, args.method)
             if args.method == "release-testing":
-                app_devices = provisioned_devices(app, APP, args.team, app_id)
-                share_devices = provisioned_devices(share_bundle, SHARE, args.team, share_id)
                 for bundle_id, devices in ((APP, app_devices), (SHARE, share_devices)):
                     if not requested_devices <= devices:
                         raise ValueError(f"The profile for {bundle_id} is missing a requested test device")

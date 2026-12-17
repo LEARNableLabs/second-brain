@@ -29,6 +29,8 @@ jobs:
       - run: npm run type-check --workspaces --if-present
       - name: Check extension packaging and recovery
         run: python3 scripts/release/test-package.py
+      - name: Check iOS export validation with fixture profiles
+        run: python3 scripts/release/test-export-ios.py
 
   replay-video:
     runs-on: ubuntu-24.04

@@ -51,6 +51,8 @@ Create App IDs for `org.learnablelabs.secondbrain` and `org.learnablelabs.second
 
 From the same checkout you used to build the archive, pass the archive path, team ID, and installed profile names or UUIDs. The output directory must already exist. The exporter checks the app and extension privacy manifests, the in-app privacy page, and the bundled sample against that checkout before writing the IPA. App Store export requires a configured HTTPS privacy policy link. The app still opens its bundled policy offline. Verify **Open privacy policy website** from the exported app's **Privacy policy** sheet before submitting. [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#privacy)
 
+For both export methods, the exporter checks that the embedded app and share extension profiles are unexpired distribution profiles for the selected team, App IDs, and App Group. App Store profiles must omit the registered-device list. Release-testing profiles must share at least one registered device. [Apple provisioning profile fields](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles)
+
 ```sh
 mkdir -p dist/release
 python3 scripts/release/export-ios.py /path/to/SecondBrain.xcarchive dist/release/SecondBrain.ipa \

@@ -7,6 +7,7 @@ import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
 import android.view.Gravity;
@@ -95,6 +96,10 @@ public final class ReplayPlayerActivity extends Activity {
         layout.addView(actions);
         frame.addView(layout, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(frame);
+        if (Build.VERSION.SDK_INT >= 35) {
+            // Apply this after the window decor loads its defaults. The player already draws a black background.
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         List<ReplayChapter> chapters = readChapters(movie);
         findChapterSyncPositions(source, chapters);
         controls = new MediaController(this);

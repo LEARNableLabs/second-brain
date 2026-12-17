@@ -39,6 +39,30 @@ def mach_objects(bundle):
             yield file
 
 
+def verify_binaries(bundle, expected_arch=None):
+    node = bundle / "runtime/node"
+    binaries = list(mach_objects(bundle))
+    if node not in binaries or not any(file.name == "better_sqlite3.node" for file in binaries):
+        raise ValueError("Choose an extracted macOS companion archive with its bundled Node and SQLite binaries.")
+
+    def architectures(file):
+        return set(subprocess.check_output(("lipo", "-archs", file), text=True).split())
+
+    node_archs = architectures(node)
+    if not node_archs or not node_archs <= {"arm64", "x86_64"}:
+        raise ValueError("The bundled Node runtime must support Apple silicon or Intel Macs.")
+    if expected_arch is not None and expected_arch not in node_archs:
+        raise ValueError(f"The bundled Node runtime is missing the {expected_arch} architecture.")
+
+    for binary in binaries:
+        if binary == node:
+            continue
+        missing = node_archs - architectures(binary)
+        if missing:
+            raise ValueError(f"{binary.relative_to(bundle)} is missing Node's {', '.join(sorted(missing))} architecture.")
+    return binaries
+
+
 def build_image(source, output, identity):
     with TemporaryDirectory(prefix=".second-brain-dmg-", dir=output.parent) as directory:
         work = Path(directory).resolve()
@@ -46,9 +70,7 @@ def build_image(source, output, identity):
         bundle = payload / "second-brain-companion"
         shutil.copytree(source, bundle, symlinks=True)
         node = bundle / "runtime/node"
-        binaries = list(mach_objects(bundle))
-        if node not in binaries or not any(file.name == "better_sqlite3.node" for file in binaries):
-            raise ValueError("Choose an extracted macOS companion archive with its bundled Node and SQLite binaries.")
+        binaries = verify_binaries(bundle)
 
         entitlements = work / "node.plist"
         entitlements.write_bytes(plistlib.dumps({"com.apple.security.cs.allow-jit": True}))

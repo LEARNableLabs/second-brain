@@ -69,6 +69,15 @@ jobs:
         run: |
           check_dir="$(mktemp -d)"
           tar -xzf dist/release/second-brain-companion-*.tar.gz -C "$check_dir"
+          if [ "$(uname -s)" = Darwin ]; then
+            python3 - "$check_dir/second-brain-companion" "$(uname -m)" <<'PY'
+          from pathlib import Path
+          import runpy, sys
+
+          preflight = runpy.run_path('scripts/release/sign-macos-companion.py')
+          preflight['verify_binaries'](Path(sys.argv[1]).resolve(), sys.argv[2])
+          PY
+          fi
           python3 scripts/release/test-install.py "$check_dir/second-brain-companion"
       - uses: actions/upload-artifact@v4
         with:

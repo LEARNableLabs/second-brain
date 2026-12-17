@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+The macOS package job and disk-image signer now check that the companion's bundled binaries support the architectures in its Node runtime. The fixture suite rejected a SQLite module for the wrong processor and a universal runtime paired with a module missing one processor slice. Both failures stopped before signing or publishing an image. The Mac packaging, signing, and clean install checks remain open.
+
 The unsigned iOS device build and signed IPA exporter now use the same check for device targets, iPhone and iPad support, and share-extension metadata. Local fixtures rejected a simulator target, an iPhone-only app, an unresolved share-controller class, and activation rules with missing input types. The fixture run also exercised the unsigned workflow's actual check. The built app and signed share sheet still need verification on Apple hardware.
 
 Desktop day removal now retries the SQLite cleanup checkpoint within the existing database timeout. In a disposable Chrome profile, a single removal request waited for a real reader to release its snapshot and then cleared the captured title from the database and its write-ahead log. A longer-lived reader leaves the date blocked and cleanup pending until a retry succeeds. Both cases passed in the 257-test pipeline suite.

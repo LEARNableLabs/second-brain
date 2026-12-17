@@ -18,6 +18,7 @@ spec = importlib.util.spec_from_file_location(
 signer = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(signer)
 IDENTITY = "Developer ID Application: Example (TEAMID1234)"
+check_output = subprocess.check_output
 
 
 class DiskImageTests(unittest.TestCase):
@@ -32,6 +33,7 @@ class DiskImageTests(unittest.TestCase):
         self.fail_detach = False
         self.payload = None
         self.mount = None
+        self.architectures = {"node": "arm64", "better_sqlite3.node": "arm64"}
 
         for relative, kind in (("runtime/node", 2), ("node_modules/sqlite/better_sqlite3.node", 8)):
             binary = self.source / relative
@@ -72,8 +74,34 @@ class DiskImageTests(unittest.TestCase):
             shutil.rmtree(self.mount)
 
     def build(self):
-        with patch.object(signer, "run", self.simulate):
+        with patch.object(signer, "run", self.simulate), patch.object(signer.subprocess, "check_output", self.inspect):
             signer.build_image(self.source, self.output, IDENTITY)
+
+    def inspect(self, args, **options):
+        if args[:2] == ("lipo", "-archs"):
+            return self.architectures[args[-1].name]
+        return check_output(args, **options)
+
+    def test_rejects_mismatched_sqlite_before_signing(self):
+        self.architectures["better_sqlite3.node"] = "x86_64"
+        with self.assertRaisesRegex(ValueError, r"better_sqlite3\.node is missing Node's arm64"):
+            self.build()
+        self.assertEqual(self.events, [])
+        self.assertFalse(self.output.exists())
+
+    def test_all_runtime_architectures_must_be_present(self):
+        self.architectures["node"] = "x86_64 arm64"
+        with self.assertRaisesRegex(ValueError, "missing Node's x86_64"):
+            self.build()
+        self.architectures["better_sqlite3.node"] = "arm64 x86_64"
+        self.build()
+        self.assertTrue(self.output.exists())
+
+    def test_architecture_must_include_the_packaging_runner(self):
+        with patch.object(signer.subprocess, "check_output", self.inspect):
+            with self.assertRaisesRegex(ValueError, "Node runtime is missing the x86_64 architecture"):
+                signer.verify_binaries(self.source, "x86_64")
+            self.assertEqual(len(signer.verify_binaries(self.source, "arm64")), 2)
 
     def test_runs_the_installer_from_the_read_only_mount(self):
         self.build()

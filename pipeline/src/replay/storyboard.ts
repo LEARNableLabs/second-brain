@@ -4,6 +4,15 @@ import sampleArtwork from '@second-brain/shared/sample-storyboard' with { type: 
 
 type Panel = { label: string } & ({ text: string } | { items: string[] });
 
+interface CountRatio {
+  part: number;
+  whole: number;
+  percent: number;
+  partLabel: string;
+  wholeLabel: string;
+  cue: number;
+}
+
 interface Scene {
   label: string;
   title: string;
@@ -12,6 +21,7 @@ interface Scene {
   panelCues?: number[];
   diagram?: 'worked_steps' | 'day_overview' | 'surface_gap';
   surface?: number[];
+  countRatio?: CountRatio;
   pausePanel?: { label: string; text: string };
   pause?: number;
   timer?: string;
@@ -112,11 +122,28 @@ function reviewPrompt(text: string, label: string): Pick<Scene, 'panels' | 'diag
   return steps.diagram ? { ...steps, pausePanel: { label, text } } : steps;
 }
 
-function workedExample(example: string): Scene {
+const explicitCountRatio = /^for example, (?<part>[0-9]{1,6}) (?<partLabel>[a-z]+ (?<unit>[a-z]+)) out of (?<whole>[0-9]{1,6}) (?<wholeLabel>[a-z]+ \k<unit>) give(?:s)? (?:a|an) (?:[a-z]+ ){1,3}rate of (?<percent>[0-9]{1,3}(?:\.[0-9]{1,2})?) ?(?:percent|%)\.$/iu;
+
+function countRatioAtEnd(speech: string[], sourceQuote?: string): CountRatio | undefined {
+  const cue = speech.length - 1;
+  const sentence = speech[cue]?.replace(/[“”]/gu, '');
+  if (!sentence || !sourceQuote?.includes(sentence)) return;
+  const match = explicitCountRatio.exec(sentence)?.groups;
+  if (!match) return;
+  const part = Number(match.part);
+  const whole = Number(match.whole);
+  const percent = Number(match.percent);
+  if (whole === 0 || part > whole || Math.abs(100 * part / whole - percent) > 1e-9) return;
+  return { part, whole, percent, partLabel: match.partLabel, wholeLabel: match.wholeLabel, cue };
+}
+
+function workedExample(example: string, sourceQuote?: string): Scene {
   const steps = textSteps(example, 'EXAMPLE', 'STEP');
+  const countRatio = countRatioAtEnd(steps.speech, sourceQuote);
   return {
     label: 'WORKED EXAMPLE', title: 'See the idea in action',
     ...steps,
+    ...(countRatio ? { countRatio } : {}),
     speech: [...steps.speech, 'Explain how the idea informs what you would do next.'],
     pause: 18, timer: 'Explain the example',
   };
@@ -243,7 +270,7 @@ export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: Rep
         panels: [{ label: 'IDEA', text: lesson.idea }],
         speech: speechCues(lesson.idea),
       },
-      ...(lesson.example ? [workedExample(lesson.example)] : []),
+      ...(lesson.example ? [workedExample(lesson.example, sourceQuote ? lesson.idea : undefined)] : []),
       {
         label: 'PRACTICE', title: 'Try it',
         ...practice,

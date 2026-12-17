@@ -155,6 +155,26 @@ class ReplayVideoTest(unittest.TestCase):
                 self.assertEqual(before.getpixel((480, 172)), next_step.getpixel((480, 172)))
                 self.assertEqual(connected.getpixel((480, 172)), ImageColor.getrgb(render.COOL))
 
+    def test_quoted_ratio_replaces_the_worked_steps_when_its_calculation_is_narrated(self):
+        example = {
+            "label": "WORKED EXAMPLE", "title": "See the idea in action", "diagram": "worked_steps",
+            "panels": [{"label": "SCOPE", "text": "Include only seats in the main hall."},
+                       {"label": "EXAMPLE", "text": "15 out of 20 seats are occupied."}],
+            "panelCues": [0, 2], "timer": "Explain the example",
+            "countRatio": {"part": 15, "whole": 20, "percent": 75, "partLabel": "occupied seats",
+                           "wholeLabel": "available seats", "cue": 2},
+        }
+        with TemporaryDirectory() as directory:
+            path = Path(directory)
+            render.render_frames({"scenes": [example]}, [(0, 4, 5, [0, 1, 2], 1)], path, preview=False)
+            with (Image.open(path / "00015.png") as scope, Image.open(path / "00016.png") as empty,
+                  Image.open(path / "00032.png") as full):
+                unfilled = ImageColor.getrgb("#524765")
+                self.assertNotEqual(scope.getpixel((275, 274)), unfilled)
+                self.assertEqual(empty.getpixel((275, 274)), unfilled)
+                self.assertEqual(full.getpixel((275, 274)), ImageColor.getrgb(render.COOL))
+                self.assertEqual(full.getpixel((814, 274)), unfilled)
+
     def test_prompt_card_wraps_an_identifier_and_holds_the_question_during_the_timer(self):
         identifier = "Northbound_Riverside_Stadium_Connector_WheelchairAccessible_PlatformLevel_Transfer_WeekendReplacement_2026"
         draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))

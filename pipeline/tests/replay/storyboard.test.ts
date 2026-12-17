@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ReplayBundle, ReplayCapture } from '@second-brain/shared/schemas';
+import { reviewExplicitProcedure } from '../../src/ai/generated-lesson.js';
 import { buildReplayStoryboard } from '../../src/replay/storyboard.js';
 
 function capture(domain: string, title: string, source: ReplayCapture['source'] = 'manual'): ReplayCapture {
@@ -79,6 +80,29 @@ it('reveals each part of the worked example when its narration starts', () => {
   ]);
   expect(worked?.speech.slice(0, -1).join(' ')).toBe(example);
   expect(worked?.pause).toBe(18);
+});
+
+it('charts a verified count ratio only when the quoted example reaches its calculation', () => {
+  const formula = 'To calculate the seat occupancy rate, divide occupied seats by available seats.';
+  const limits = 'Do not count seats closed for repair as available seats. Include only seats in the main hall.';
+  const calculation = 'For example, 15 occupied seats out of 20 available seats give an occupancy rate of 75 percent.';
+  const lesson = reviewExplicitProcedure(`${formula} ${limits} ${calculation}`)?.lesson;
+  expect(lesson).toBeDefined();
+  const exampleScene = (candidate: NonNullable<typeof lesson>) => buildReplayStoryboard({
+    ...replay([main]), lesson: { ...candidate, sourceUrl: main.url },
+  }).scenes.find(scene => scene.label === 'WORKED EXAMPLE');
+
+  const worked = exampleScene(lesson!);
+  expect(worked?.countRatio).toEqual({
+    part: 15, whole: 20, percent: 75, partLabel: 'occupied seats', wholeLabel: 'available seats', cue: 5,
+  });
+  expect(worked?.speech.slice(3, 5).join(' ')).toBe(limits);
+  expect(worked?.speech[5]).toContain(calculation);
+  const incorrect = calculation.replace('75 percent', '70 percent');
+  const wrongSource = reviewExplicitProcedure(`${formula} ${limits} ${incorrect}`)?.lesson;
+  expect(wrongSource).toBeDefined();
+  expect(exampleScene(wrongSource!)?.countRatio).toBeUndefined();
+  expect(exampleScene({ ...lesson!, answer: 'Divide the occupied seats by the available seats.' })?.countRatio).toBeUndefined();
 });
 
 it('leads with the lesson question before revealing visits and the deep-dive source', () => {

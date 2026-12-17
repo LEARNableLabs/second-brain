@@ -320,6 +320,25 @@ def worked_steps(draw, panels, shown, progress):
     draw.multiline_text((77, top + 49), body, fill=WHITE, font=face, spacing=5)
 
 
+def count_ratio(draw, ratio, progress):
+    part = ratio["part"]
+    whole = ratio["whole"]
+    equation = ImageFont.truetype(BOLD, 43)
+    draw.rounded_rectangle((53, 169, 907, 399), radius=20, fill="#302b46")
+    part_face, part_text = fit_text(draw, f'{part:,} {ratio["partLabel"]}', BOLD, 25, 16, 380, 48)
+    whole_face, whole_text = fit_text(draw, f'{whole:,} {ratio["wholeLabel"]}', BOLD, 25, 16, 380, 48)
+    draw.multiline_text((78, 219), part_text, fill=COOL, font=part_face, anchor="lm")
+    draw.multiline_text((882, 219), whole_text, fill=WHITE, font=whole_face, anchor="rm", align="right")
+    left, right = 78, 882
+    draw.rounded_rectangle((left, 262, right, 286), radius=10, fill="#524765")
+    filled = round((right - left) * part / whole * progress)
+    if filled:
+        draw.rounded_rectangle((left, 262, left + filled, 286), radius=10, fill=COOL)
+    if progress == 1:
+        percent = ratio["percent"]
+        draw.text((480, 338), f"{part:,} ÷ {whole:,} = {percent:g}%", fill=WHITE, font=equation, anchor="mm")
+
+
 def day_overview(draw, panels, shown, progress):
     if not shown:
         return
@@ -350,7 +369,7 @@ def day_overview(draw, panels, shown, progress):
         draw.multiline_text((366, top + 31), title, fill=WHITE, font=face, spacing=4)
 
 
-def artwork(scene, index, total, panels, progress, remaining, pause):
+def artwork(scene, index, total, panels, progress, remaining, pause, ratio_progress=None):
     canvas = Image.new("RGB", (WIDTH, HEIGHT), "#1b192f")
     draw = ImageDraw.Draw(canvas)
     label_font = ImageFont.truetype(BOLD, 21)
@@ -392,7 +411,10 @@ def artwork(scene, index, total, panels, progress, remaining, pause):
     if diagram == "surface_gap":
         surface_gap(draw, scene["surface"], panels, progress)
     if diagram == "worked_steps" and prompt_panel is None:
-        worked_steps(draw, scene["panels"], panels, progress)
+        if ratio_progress is None:
+            worked_steps(draw, scene["panels"], panels, progress)
+        else:
+            count_ratio(draw, scene["countRatio"], ratio_progress)
     if diagram == "day_overview":
         day_overview(draw, scene["panels"], panels, progress)
 
@@ -448,6 +470,8 @@ def render_frames(story, marks, directory, preview, burned_cues=None):
     for index, (scene, (start, speech_end, end, cues, pause)) in enumerate(zip(scenes, marks)):
         stills = {}
         diagram = scene.get("diagram")
+        ratio = scene.get("countRatio")
+        ratio_start = cues[ratio["cue"]] if ratio else None
         cue_limit = 3 if diagram == "surface_gap" else 2
         panel_cues = [cues[cue] for cue in scene["panelCues"]] if "panelCues" in scene else cues[:cue_limit]
         animated = diagram in ("routes", "surface_gap")
@@ -460,15 +484,17 @@ def render_frames(story, marks, directory, preview, burned_cues=None):
             if diagram == "day_overview" and panels == len(scene["panels"]):
                 animation = min(16, max(0, round((now - panel_cues[-1]) * 16)))
             remaining = math.ceil(speech_end + pause - now) if scene.get("timer") and speech_end <= now < speech_end + pause else None
+            ratio_progress = min(16, round((now - ratio_start) * 12)) if ratio_start is not None and now >= ratio_start else None
             caption = None
             if burned_cues is not None:
                 while active_cue < len(burned_cues) and burned_cues[active_cue][1] <= now:
                     active_cue += 1
                 if active_cue < len(burned_cues) and burned_cues[active_cue][0] <= now:
                     caption = burned_cues[active_cue][2]
-            key = panels, animation, remaining, caption
+            key = panels, animation, remaining, caption, ratio_progress
             if key not in stills:
-                canvas = artwork(scene, index, len(scenes), panels, animation / 16, remaining, pause)
+                canvas = artwork(scene, index, len(scenes), panels, animation / 16, remaining, pause,
+                                 ratio_progress / 16 if ratio_progress is not None else None)
                 if burned_cues is not None:
                     canvas = add_caption_band(canvas, caption)
                 if preview:

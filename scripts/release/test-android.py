@@ -400,10 +400,15 @@ def enter_recall_text(description, response):
     find_text(response)
 
 
-def save_visit_takeaway(title, response):
+def open_replay_visit(title):
     tap_text(re.compile(r'Browse \d+ captured items?'), scroll=True)
     tap_text(re.compile(re.escape(title) + r'(?:\s+[^\n]+)?'), scroll=True)
     find_text('Source review')
+    find_text(title)
+
+
+def save_visit_takeaway(title, response):
+    open_replay_visit(title)
     enter_recall_text('Your takeaway', response)
     tap_text('Save takeaway to reflection', scroll=True)
     find_text('Answer saved to your reflection.')
@@ -753,7 +758,8 @@ def run_upgrade(previous_apk, apk, phone_replay):
 
 def run_sample(listing_screenshots=None, *, verify_rotation=True):
     tap_text('Try the five-minute sample')
-    sample_lesson = json.loads(SAMPLE_REPLAY.read_text(encoding='utf-8'))['lesson']
+    sample = json.loads(SAMPLE_REPLAY.read_text(encoding='utf-8'))
+    sample_lesson = sample['lesson']
     find_text('Sample day · Fictional activity')
     if verify_rotation:
         try:
@@ -763,6 +769,11 @@ def run_sample(listing_screenshots=None, *, verify_rotation=True):
             rotate(0)
     find_text(sample_lesson['topic'])
     capture_screenshot(listing_screenshots, '01-daily-replay.png')
+    scroll_to_text(f"Browse {len(sample['captures'])} captured items")
+    open_replay_visit('Europa Clipper')
+    tap_text('Back to replay')
+    find_text(sample_lesson['topic'])
+    print('PASS reopened the offline sample lesson after reviewing a captured visit', flush=True)
     tap_text('Read the video transcript', scroll=True)
     find_text('Video transcript')
     find_text('Nine captures. One question.')

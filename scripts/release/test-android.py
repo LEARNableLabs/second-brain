@@ -131,11 +131,23 @@ def scroll_to_text(text, attribute='text', *, backwards=False):
         scroll_view = find_node(tree, 'class', 'android.widget.ScrollView')
         return (node, scroll_view) if node is not None or scroll_view is not None else None
 
+    def stationary_node():
+        nonlocal previous_bounds
+        node = find_node(screen(), attribute, text)
+        current_bounds = bounds(node) if node is not None else None
+        stationary = current_bounds is not None and current_bounds == previous_bounds
+        previous_bounds = current_bounds
+        return node if stationary else None
+
     max_swipes = 5
     for swipe in range(max_swipes + 1):
         node, scroll_view = wait_for(scrollable_screen, f'{text!r} or a scroll view')
         if node is not None:
-            return node
+            if swipe == 0:
+                return node
+            # A fling may still move the target after the swipe command returns.
+            previous_bounds = bounds(node)
+            return wait_for(stationary_node, f'{text!r} to settle after scrolling')
         if swipe == max_swipes:
             break
         left, top, right, bottom = bounds(scroll_view)

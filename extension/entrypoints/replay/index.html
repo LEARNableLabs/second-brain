@@ -135,6 +135,9 @@
       </footer>
       <dialog id="sources-dialog" aria-labelledby="sources-heading">
         <h2 id="sources-heading" tabindex="-1" autofocus>Captured items</h2>
+        <label for="sources-search">Search titles and sites</label>
+        <input id="sources-search" type="search" autocomplete="off">
+        <p id="sources-search-status" role="status"></p>
         <ol id="sources"></ol>
         <form method="dialog">
           <button id="close-sources" type="submit">Back to replay</button>

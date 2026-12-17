@@ -48,6 +48,7 @@ const sourceLessonStatus = document.querySelector<HTMLElement>('#source-lesson-s
 const keepBrowser = document.querySelector<HTMLButtonElement>('#keep-browser-passage')!;
 const keepDesktop = document.querySelector<HTMLButtonElement>('#keep-desktop-passage')!;
 const sourceList = document.querySelector<HTMLOListElement>('#sources')!;
+const sourcesSearch = document.querySelector<HTMLInputElement>('#sources-search')!;
 const removeButton = document.querySelector<HTMLButtonElement>('#remove-day')!;
 const videoSection = document.querySelector<HTMLElement>('#replay-video')!;
 const watchVideo = document.querySelector<HTMLButtonElement>('#watch-video')!;
@@ -129,6 +130,20 @@ function openSources(fromVideo: boolean) {
 }
 sourcesButton.addEventListener('click', () => openSources(false));
 sourcesFromVideo.addEventListener('click', () => openSources(true));
+function captureSearchText(value: string) {
+  return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+}
+function filterCapturedSources() {
+  const query = captureSearchText(sourcesSearch.value.trim());
+  let matches = 0;
+  sourceList.querySelectorAll<HTMLLIElement>('li').forEach(item => {
+    item.hidden = !item.dataset.search?.includes(query);
+    if (!item.hidden) matches++;
+  });
+  text('sources-search-status', !query ? '' : matches === 0 ? 'No matching captures.'
+    : `${matches} ${matches === 1 ? 'match' : 'matches'}`);
+}
+sourcesSearch.addEventListener('input', filterCapturedSources);
 recallResponse.addEventListener('input', () => {
   recallReflection.disabled = !recallResponse.value.trim();
   text('recall-status', '');
@@ -285,6 +300,7 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
   const suggested = daily && replaySource(daily.bundle)?.url;
   for (const capture of captures) {
     const item = document.createElement('li');
+    item.dataset.search = captureSearchText(`${sourceName(capture)}\n${capture.domain}`);
     const row = document.createElement('div');
     row.className = 'visit-row';
     const identity = document.createElement('div');
@@ -312,7 +328,10 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
     item.append(row);
     items.append(item);
   }
+  if (sourceList.dataset.date !== bundle.date) sourcesSearch.value = '';
+  sourceList.dataset.date = bundle.date;
   sourceList.replaceChildren(items);
+  filterCapturedSources();
   article.hidden = false;
   return question;
 }

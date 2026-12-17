@@ -57,6 +57,8 @@ dialog h2 { font-size: 1.5rem; }
 dialog form { margin-top: 1rem; }
 dialog::backdrop { background: #0009; }
 .visit-row { display: flex; align-items: start; justify-content: space-between; gap: .75rem; overflow-wrap: anywhere; }
+#sources-search { display: block; width: 100%; box-sizing: border-box; }
+#sources-search-status:empty { display: none; }
 #source-slides {
   width: min(calc(100% - 2rem), 42rem);
   padding: clamp(1rem, 5vw, 2.5rem);

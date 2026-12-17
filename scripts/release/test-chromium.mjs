@@ -212,6 +212,15 @@ try {
         || visits.length !== 9 || focus.length !== 1 || focus[0].querySelector('a').textContent !== 'What Are Heat Islands?'
         || !differentSites.every(site => visits.some(item => item.querySelector('small').textContent.startsWith(site)))) return false;
       const europa = sources.querySelector('[aria-label="Review Europa Clipper"]');
+      const search = sources.querySelector('#visit-search');
+      const searchFor = query => {
+        search.value = query;
+        search.dispatchEvent(new Event('input'));
+        return visits.filter(item => !item.hidden);
+      };
+      if (searchFor('no-such-capture').length || sources.querySelector('#visit-search-status').textContent !== 'No matching captures.') return false;
+      const filtered = searchFor('NASA.GOV');
+      if (filtered.length !== 1 || !filtered[0].contains(europa)) return false;
       const response = sources.querySelector('#visit-response');
       const review = sources.querySelector('#visit-review');
       const checkSource = sources.querySelector('#visit-source');
@@ -221,7 +230,7 @@ try {
         || checkSource.open || checkSource.querySelector('a').hostname !== 'science.nasa.gov') return false;
       response.value = 'Look for conditions that could support life.';
       back.click();
-      if (!review.hidden || document.activeElement !== europa) return false;
+      if (!review.hidden || document.activeElement !== europa || search.value !== 'NASA.GOV' || searchFor('').length !== 9) return false;
       sources.querySelector('[aria-label="Review Sketching a shade map for my walk home"]').click();
       if (response.value || !checkSource.hidden) return false;
       back.click();
@@ -1777,6 +1786,20 @@ try {
     && [...document.querySelectorAll('.visit-row a')].some(a => a.textContent === ${JSON.stringify(busyCaptures[0].title)})`),
   'the busy archived day opens offline with all visits and its selected passage');
   console.log('PASS the offline browser reopened 621 archived visits and their selected passage beyond the native message limit');
+  assert.equal(await evaluate(replay, `(() => {
+    document.querySelector('#sources-button').click();
+    const search = document.querySelector('#sources-search');
+    search.value = 'ARCHIVE VISIT 619:';
+    search.dispatchEvent(new Event('input'));
+    const matches = [...document.querySelectorAll('#sources > li:not([hidden])')];
+    const correct = matches.length === 1 && matches[0].querySelector('a').textContent === ${JSON.stringify(busyCaptures[619].title)};
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    const restored = document.querySelectorAll('#sources > li:not([hidden])').length === 621;
+    document.querySelector('#sources-dialog').close();
+    return correct && restored;
+  })()`), true);
+  console.log('PASS offline capture search found the last archive page by title and restored all 621 visits');
 
   const standaloneSourceReview = path.join(notes, 'recaps', `${sourceReviewDate}-video.html`);
   const { targetId: guidedTarget } = await cdp('Target.createTarget', { url: pathToFileURL(standaloneSourceReview).href });

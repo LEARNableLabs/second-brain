@@ -22,7 +22,10 @@ export function renderVisitReview(captures: ReplayCapture[], sourceUrl: string |
   open = false): string {
   return `<details id="visit-list"${open ? ' open' : ''}>
     <summary>Browse ${captures.length} captured items</summary>
-    <ol>${captures.map(capture => `<li class="visit-row"><div><small>${escapeHtml(capture.domain)}${capture.source === 'manual' ? ' · Saved' : ''}${capture.url === sourceUrl ? ` · ${hasLesson ? 'Deep-dive source' : 'Review source'}` : ''}</small><span class="visit-source">${sourceLink(capture)}</span></div>
+    <label for="visit-search">Search titles and sites</label>
+    <input id="visit-search" type="search" autocomplete="off">
+    <p id="visit-search-status" role="status"></p>
+    <ol>${captures.map(capture => `<li class="visit-row" data-domain="${escapeHtml(capture.domain)}"><div><small>${escapeHtml(capture.domain)}${capture.source === 'manual' ? ' · Saved' : ''}${capture.url === sourceUrl ? ` · ${hasLesson ? 'Deep-dive source' : 'Review source'}` : ''}</small><span class="visit-source">${sourceLink(capture)}</span></div>
       <button type="button" data-review-visit aria-label="Review ${escapeHtml(sourceName(capture))}">Review</button></li>`).join('')}</ol>
   </details>
   <div id="visit-review" hidden>
@@ -38,6 +41,9 @@ export function renderVisitReview(captures: ReplayCapture[], sourceUrl: string |
 
 export const visitReviewStyles = `
   .visit-row { display: flex; justify-content: space-between; align-items: start; gap: .75rem; overflow-wrap: anywhere }
+  .visit-row[hidden], #visit-search-status:empty { display: none }
+  #visit-search { display: block; width: 100%; box-sizing: border-box; padding: .55rem;
+    color: inherit; font: inherit; background: #0003; border: 1px solid #a8abbb; border-radius: .45rem }
   #back-to-visit-list { margin-top: 1rem }
   #visit-review h3 { margin-top: 0 }
 `;
@@ -49,6 +55,23 @@ function setupVisitReview() {
   const visitTitle = document.querySelector('#visit-title');
   const visitResponse = document.querySelector('#visit-response');
   const visitSource = document.querySelector('#visit-source');
+  const search = visits.querySelector('#visit-search');
+  const searchStatus = visits.querySelector('#visit-search-status');
+  const normalize = value => value.normalize('NFKD').replace(/\\p{M}/gu, '').toLowerCase();
+  const rows = Array.from(visits.querySelectorAll('.visit-row'), row => ({
+    row,
+    text: normalize(row.querySelector('.visit-source').textContent + '\\n' + row.dataset.domain),
+  }));
+  search.addEventListener('input', () => {
+    const query = normalize(search.value.trim());
+    let matches = 0;
+    for (const { row, text } of rows) {
+      row.hidden = !text.includes(query);
+      if (!row.hidden) matches++;
+    }
+    searchStatus.textContent = !query ? '' : matches === 0 ? 'No matching captures.'
+      : matches + (matches === 1 ? ' match' : ' matches');
+  });
   const visitDrafts = new Map();
   let activeVisit;
   function closeVisit(focus = false) {

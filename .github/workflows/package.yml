@@ -76,6 +76,34 @@ jobs:
           path: dist/release/second-brain-companion-*
           if-no-files-found: error
 
+  occupancy-demo:
+    name: Package the fictional occupancy replay
+    needs: companion
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-companion-ubuntu-22.04
+          path: release/companion
+      - name: Install the offline rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg libespeak-ng1 espeak-ng-data python3-pil fonts-dejavu-core
+      - name: Render and check the five-minute ZIP
+        run: |
+          (cd release/companion && sha256sum -c ./*.sha256)
+          tar -xzf release/companion/*.tar.gz -C release
+          python3 scripts/release/render-occupancy-demo.py release/second-brain-companion release/occupancy-demo
+          (cd release/occupancy-demo && sha256sum -c ./*.sha256 && unzip -tq ./*.zip)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-occupancy-demo
+          path: release/occupancy-demo/
+          if-no-files-found: error
+
   chromium-smoke:
     name: Chromium package (${{ matrix.browser }})
     needs: [extension, companion]

@@ -12,6 +12,8 @@ To try the demo without installing Second Brain, extract `dist/release/second-br
 
 The fictional seat-occupancy demo is packaged in `dist/release/second-brain-2026-12-15-replay.zip`. Extract it and open `2026-12-15-standalone.html` to review five visits, read the transcript, and try the recall question. The ZIP also includes the same captioned video as `2026-12-15.second-brain.mp4` for phone import.
 
+Rebuild the occupancy demo with `python3 scripts/release/render-occupancy-demo.py /path/to/second-brain-companion dist/release` after installing the local rendering tools. The script uses the fictional day in this repository and the extracted companion package. The packaging workflow supplies the ZIP and checksum as the **second-brain-occupancy-demo** artifact.
+
 Choose **Try the five-minute sample** in the extension popup at any time. The sample contains a narrated video with captions, a short exercise, and a recall question. Below the video, **9 example visits** pauses playback and shows the fictional day's browsing, with the deep-dive source marked. Return to the video to continue from the same point. The video and lesson are bundled with the extension and both phone apps so the sample opens offline. Choose **Read the video transcript** to read the narration by chapter. Transcripts are also available after a daily video is prepared in the extension or after a new phone replay is imported.
 
 In the browser sample, choose **Save phone replay** to download one MP4 with the movie, lesson, transcript, and nine example visits. Move it to your phone and choose **Import replay** in Second Brain.

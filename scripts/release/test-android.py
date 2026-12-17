@@ -173,16 +173,30 @@ def stage_import_file(fixture, filename):
     return destination
 
 
+def find_picker_file(tree, filename):
+    label = find_node(tree, 'text', filename, PICKER_PACKAGE)
+    if label is None:
+        return None
+    parents = {child: parent for parent in tree.iter() for child in parent}
+    node = label
+    while node in parents:
+        node = parents[node]
+        if node.get('resource-id', '').endswith(':id/item_root'):
+            # Files can show a tile whose filename sits underneath the transparent system bar.
+            return node
+    return label
+
+
 def select_import_file(name, extension='mp4'):
     wait_for(lambda: find_node(screen(), 'package', PICKER_PACKAGE, PICKER_PACKAGE),
              'Android file picker')
     filename = re.compile(re.escape(name) + r'(?:\.second-brain)?(?:\.' + re.escape(extension) + r')?')
-    file = find_node(screen(), 'text', filename, PICKER_PACKAGE)
+    file = find_picker_file(screen(), filename)
     if file is None:
         menu = re.compile('Show roots|Open navigation drawer|Navigate up', re.IGNORECASE)
         tap(wait_for(lambda: find_node(screen(), 'content-desc', menu, PICKER_PACKAGE), 'file picker roots'))
         tap(wait_for(lambda: find_node(screen(), 'text', 'Downloads', PICKER_PACKAGE), 'Downloads location'))
-        file = wait_for(lambda: find_node(screen(), 'text', filename, PICKER_PACKAGE), 'staged import file')
+        file = wait_for(lambda: find_picker_file(screen(), filename), 'staged import file')
     tap(file)
     wait_for(lambda: focused(MAIN), 'return from file picker')
 
@@ -210,6 +224,12 @@ def phone_replay_contents(movie):
 
 def reordered_replay(movie):
     video, lesson = phone_replay_contents(movie)
+    # Change the movie without moving its tracks or obscuring the trailing transcript.
+    end = len(video)
+    if video.endswith(b'SBTXTV01'):
+        transcript_size, = struct.unpack('>I', video[-12:-8])
+        end -= transcript_size + 36
+    video = video[:end] + struct.pack('>I4s', 8, b'free') + video[end:]
     lesson.setdefault('focusUrl', None)
     data = json.dumps(lesson, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()
     header = struct.pack('>I4s16s', len(data) + 36, b'uuid', bytes.fromhex('8d6ee87dd43645b1aca8138a04e6992d'))
@@ -222,24 +242,24 @@ def private_movies(directory):
             if re.fullmatch(r'[a-f0-9]{64}\.mp4', name)}
 
 
-def verify_replay_export(original, day):
+def verify_replay_export(video, lesson):
     tap_text('Export lesson and video', scroll=True)
     save = re.compile('Save', re.IGNORECASE)
     tap(wait_for(lambda: find_node(screen(), 'text', save, PICKER_PACKAGE), 'save phone replay in Downloads'))
-    exported = f'/sdcard/Download/{day}.second-brain.mp4'
+    exported = f"/sdcard/Download/{lesson['date']}.second-brain.mp4"
 
     def exported_data():
         movie = adb('exec-out', 'cat', exported, check=False, binary=True)
         return movie if movie.endswith(b'SBMP4V01') else None
 
     movie = wait_for(exported_data, 'exported phone replay')
-    assert phone_replay_contents(movie) == phone_replay_contents(original)
+    assert phone_replay_contents(movie) == (video, lesson)
     adb('shell', 'rm', exported)
 
 
 def import_phone_replay(fixture):
     original = fixture.read_bytes()
-    video, sample = phone_replay_contents(original)
+    original_video, sample = phone_replay_contents(original)
     recall_title = 'Can you explain the gap?'
     entry = sample['date'] + ' · ' + sample['lesson']['topic']
     name = 'second-brain-five-minute-recap'
@@ -248,9 +268,9 @@ def import_phone_replay(fixture):
     select_import_file(name)
     tap_text(entry, scroll=True)
     find_text('Watch replay video')
-    if video.endswith(b'SBTXTV01'):
-        size, = struct.unpack('>I', video[-12:-8])
-        transcript = json.loads(video[-12 - size:-12])
+    if original_video.endswith(b'SBTXTV01'):
+        size, = struct.unpack('>I', original_video[-12:-8])
+        transcript = json.loads(original_video[-12 - size:-12])
         recall_title = next((scene['title'] for scene in transcript
                              if sample['lesson']['question'] in scene['speech']), recall_title)
         tap_text('Read the video transcript', scroll=True)
@@ -261,9 +281,11 @@ def import_phone_replay(fixture):
     video_directory = 'no_backup/replay-videos'
     before = private_movies(video_directory)
     assert len(before) == 1, 'Expected exactly one stored video after the first import'
+    replacement = reordered_replay(original)
+    replacement_video, _ = phone_replay_contents(replacement)
     with tempfile.TemporaryDirectory() as temporary:
         reordered = Path(temporary) / 'reordered.second-brain.mp4'
-        reordered.write_bytes(reordered_replay(original))
+        reordered.write_bytes(replacement)
         staged_reordered = stage_import_file(reordered, reordered.name)
     adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     tap_text('Import replay')
@@ -287,7 +309,8 @@ def import_phone_replay(fixture):
     tap_text(re.compile('OK', re.IGNORECASE))
     adb('shell', 'rm', staged)
 
-    verify_replay_export(original, sample['date'])
+    verify_replay_export(replacement_video, sample)
+    print('PASS replaced the movie under the same replay and exported the replacement with its transcript', flush=True)
 
     # Confirm the imported movie plays from the private library after a restart.
     adb('shell', 'rm', destination)
@@ -303,7 +326,7 @@ def import_phone_replay(fixture):
     assert interrupted not in current, 'An interrupted video import remained after restart'
     assert len(saved_movies) == 1 and saved_movies[0] in current, 'Expected one completed video after recovery'
     stored_video = f'{video_directory}/{saved_movies[0]}'
-    assert adb('exec-out', 'run-as', PACKAGE, 'cat', stored_video, binary=True) == video
+    assert adb('exec-out', 'run-as', PACKAGE, 'cat', stored_video, binary=True) == replacement_video
     tap_text(entry, scroll=True)
     tap_text('Watch replay video')
     wait_for(lambda: focused(PLAYER), 'imported video activity')

@@ -122,15 +122,17 @@ describe('pipeline lifecycle', () => {
     expect(complete).toHaveBeenCalledOnce();
   });
 
-  it('keeps saved evidence and diverse browsing context when a day has many captures', async () => {
+  it('keeps a saved passage first and considers other sites for a scheduled deep dive', async () => {
     const date = '2026-04-10';
     const raw = 'Apply the same number of coats to both samples. Let both samples dry before comparing them.';
     const saved = { url: 'https://paint.example/samples', title: 'Comparing paint samples', domain: 'paint.example',
       timestamp: 1, source: 'manual', passage: { text: raw, savedAt: 1000 } };
     const page = (domain: string, index: number) => ({ url: `https://${domain}/page-${index}`,
       title: `Visit ${domain} page ${index}`, domain, source: 'live', timestamp: index + 2 });
-    const articles = Array.from({ length: 51 }, (_, index) => page('reference.example', index));
-    const cultural = [page('transit.example', 1), page('music.example', 2)];
+    const articles = Array.from({ length: 51 }, (_, index) => page('reference.example', index + 100));
+    const transit = page('transit.example', 1);
+    const transitEvidence = 'To compare the timing of two bus routes, use the same departure time. Include the walk to each stop.';
+    const cultural = [transit, page('music.example', 2)];
     const captures = [saved, ...articles, ...cultural];
     handleMessage({ action: 'syncCaptures', captures: { [date]: captures }, exportedAt: 1000 });
     const db = getDatabase();
@@ -139,27 +141,30 @@ describe('pipeline lifecycle', () => {
         saveContent(db, article.url, date, { title: article.title, body: 'A long background article. '.repeat(70),
           contentType: 'article', wordCount: 350, extractedAt: 2 });
       }
+      saveContent(db, transit.url, date, { title: transit.title, body: transitEvidence,
+        contentType: 'article', wordCount: 22, extractedAt: 2 });
     } finally { closeDatabase(db); }
     complete.mockImplementationOnce(async prompt => {
       expect(Buffer.byteLength(prompt)).toBeLessThan(10_000);
       expect(prompt).toContain('54 captured pages');
       expect(prompt).toContain('Capture 1: Comparing paint samples');
       expect(prompt).toContain('2. Let both samples dry before comparing them.');
-      expect(prompt).toContain('transit.example');
+      expect(prompt).toContain('Capture 3: Visit transit.example page 1');
+      expect(prompt).toContain('2. Include the walk to each stop.');
       expect(prompt).toContain('music.example');
       expect(prompt).not.toContain(articles[0].url);
-      return scheduledSummary('A busy day included a useful comparison tip.', {
-        topic: 'Compare painted samples', why: 'Use the same conditions for each sample', sourceNumber: 1,
-        evidenceStart: 1, evidenceEnd: 2, exampleGoal: 'compare two painted shelves', exampleStep: 2,
-        exerciseSituation: 'A painter wants to compare sample boards for a cabinet.',
-        recallSituation: 'A renter is considering new colors for two rooms.',
+      return scheduledSummary('A busy day included a useful transit comparison.', {
+        topic: 'Compare bus routes', why: 'Measure two plausible commutes', sourceNumber: 3,
+        evidenceStart: 1, evidenceEnd: 2, exampleGoal: 'choose a bus for a weekend trip', exampleStep: 2,
+        exerciseSituation: 'A visitor is weighing two ways to get to a gallery.',
+        recallSituation: 'You are deciding which bus to take to a morning appointment.',
       });
     });
     await recapCommand({ date, scheduled: true });
     expect(complete).toHaveBeenCalledOnce();
     const replay = (await readReplay(date, outputDir))!.bundle;
-    expect(replay.lesson?.sourceUrl).toBe(saved.url);
-    expect(replay.lesson?.answer).toBe(`“${raw}”`);
+    expect(replay.lesson?.sourceUrl).toBe(transit.url);
+    expect(replay.lesson?.answer).toBe(`“${transitEvidence}”`);
     expect(replay.captures).toHaveLength(captures.length);
   });
 

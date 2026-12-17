@@ -32,20 +32,33 @@ function scheduledCaptures(
   const describe = (capture: CaptureRow) => `${curationLabel(capture.title, 140) || 'Untitled'} (${curationLabel(capture.domain, 60)})`;
   const lessonSources: LessonSource[] = [];
   const rows: string[] = [];
+  const evidenceDomains = new Set<string>();
+  const repeatedDomains: CaptureRow[] = [];
   let evidenceBytes = 0;
-  for (const capture of ordered) {
-    if (lessonSources.length === 5) break;
+  function addEvidence(capture: CaptureRow) {
     const saved = passages.get(capture.url);
     const source = content.get(capture.url);
     const text = saved ?? source?.body?.slice(0, 1500) ?? '';
     const numbered = numberedSentences(text);
-    if (!numbered.length) continue;
+    if (!numbered.length) return;
     const row = `- Capture ${lessonSources.length + 1}: ${describe(capture)}\n  ${saved ? 'Reader-selected passage' : 'Content'}: ${numbered.join('\n    ')}`;
     const bytes = Buffer.byteLength(row) + 2;
-    if (evidenceBytes + bytes > 5_000) continue;
+    if (evidenceBytes + bytes > 5_000) return;
     evidenceBytes += bytes;
     rows.push(row);
     lessonSources.push({ url: capture.url, text });
+    evidenceDomains.add(capture.domain);
+  }
+
+  for (const capture of ordered) {
+    if (lessonSources.length === 5) break;
+    const intentional = passages.has(capture.url) || capture.source === 'manual';
+    if (!intentional && evidenceDomains.has(capture.domain)) repeatedDomains.push(capture);
+    else addEvidence(capture);
+  }
+  for (const capture of repeatedDomains) {
+    if (lessonSources.length === 5) break;
+    addEvidence(capture);
   }
 
   const selected = new Set(lessonSources.map(source => source.url));

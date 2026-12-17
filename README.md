@@ -65,7 +65,7 @@ npx second-brain recap --standalone         # Save one HTML file with the replay
 
 Replays live under `recaps/` in your configured output directory. The slideshow works offline. Running `recap` manually reuses your saved captures and existing lesson. A replay can contain browsing titles, links, and details from captured conversations. Review it before sharing. If your output directory syncs to a cloud vault, its replays can sync with it.
 
-Open the `YYYY-MM-DD-standalone.html` file in your browser to play the video, browse the day’s sources, and try recall offline. You can move the HTML file by itself. **Save phone replay** downloads its MP4 for import into Second Brain on a phone.
+In the browser extension, use **Save offline HTML** beside the video controls when the desktop companion is connected. Open the `YYYY-MM-DD-standalone.html` file in your browser to play the video, browse the day’s sources, and try recall offline. You can move the HTML file by itself. **Save phone replay** downloads its MP4 for import into Second Brain on a phone.
 
 ### Check local video setup
 

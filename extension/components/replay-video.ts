@@ -1,6 +1,9 @@
 import browser from 'webextension-polyfill';
 import { z } from 'zod';
-import { readReplayChapters, REPLAY_VIDEO_CHUNK_BYTES, ReplayVideoFrameSchema, type ReplayChapter, type ReplayVideoView } from '@second-brain/shared/schemas';
+import {
+  readReplayChapters, REPLAY_HTML_MAX_BYTES, REPLAY_TRANSFER_CHUNK_BYTES, REPLAY_VIDEO_CHUNK_BYTES,
+  ReplayTransferFrameSchema, ReplayVideoFrameSchema, type ReplayChapter, type ReplayVideoView,
+} from '@second-brain/shared/schemas';
 import { NATIVE_HOST } from './native-sync';
 
 const VideoFailureSchema = z.object({ code: z.enum(['video-tools', 'replay-changed']), error: z.string().min(1).max(250) });
@@ -28,12 +31,15 @@ function readTranscript(captions: string, chapters: ReplayChapter[]): Transcript
   return sections.filter(({ paragraphs }) => paragraphs.length > 0);
 }
 
-export function loadReplayVideo(
-  date: string, signal: AbortSignal, request?: {
-    sourceUrl?: string; render?: boolean; format?: 'mp4'; sourceLesson?: true; expectedView?: ReplayVideoView;
-  },
-): Promise<{ video: Blob; captions: Blob; chapters: ReplayChapter[]; transcript: TranscriptSection[] }> {
-  const { format = 'webm', ...options } = request ?? {};
+type ReplayFileRequest = { sourceUrl?: string; render?: boolean; sourceLesson?: true; expectedView?: ReplayVideoView };
+type ReplayFileFormat = 'webm' | 'mp4' | 'html';
+const replayActions = { webm: 'getReplayVideo', mp4: 'getPhoneReplayVideo', html: 'getStandaloneReplay' };
+
+async function loadReplayFile(date: string, signal: AbortSignal, format: ReplayFileFormat, options: ReplayFileRequest):
+  Promise<{ file: Blob; captions: string }> {
+  const html = format === 'html';
+  const schema = html ? ReplayTransferFrameSchema : ReplayVideoFrameSchema;
+  const chunkBytes = html ? REPLAY_TRANSFER_CHUNK_BYTES : REPLAY_VIDEO_CHUNK_BYTES;
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(signal.reason);
@@ -61,7 +67,7 @@ export function loadReplayVideo(
 
     function disconnected() {
       stop();
-      reject(new Error('The local video is unavailable'));
+      reject(new Error('The local replay file is unavailable'));
     }
 
     function waitForFrame(milliseconds = 30_000) {
@@ -78,18 +84,23 @@ export function loadReplayVideo(
         return;
       }
       try {
-        const frame = ReplayVideoFrameSchema.parse(payload);
+        const frame = schema.parse(payload);
         waitForFrame();
         switch (frame.kind) {
           case 'start':
-            if (expected || !frame.captions.startsWith('WEBVTT')) throw new Error('Invalid video metadata');
+            if (expected || (html && frame.bytes > REPLAY_HTML_MAX_BYTES)) throw new Error('Invalid replay size');
+            if (!html) {
+              if (!('captions' in frame) || typeof frame.captions !== 'string' || !frame.captions.startsWith('WEBVTT')) {
+                throw new Error('Invalid video metadata');
+              }
+              captions = frame.captions;
+            }
             expected = frame.bytes;
-            captions = frame.captions;
             break;
           case 'chunk': {
             const raw = atob(frame.data);
-            if (bytes >= expected || raw.length !== Math.min(REPLAY_VIDEO_CHUNK_BYTES, expected - bytes)) {
-              throw new Error('Invalid video frame');
+            if (bytes >= expected || raw.length !== Math.min(chunkBytes, expected - bytes)) {
+              throw new Error('Invalid replay frame');
             }
             const chunk = new Uint8Array(raw.length);
             for (let index = 0; index < raw.length; index++) chunk[index] = raw.charCodeAt(index);
@@ -98,15 +109,11 @@ export function loadReplayVideo(
             break;
           }
           case 'end': {
-            if (!expected || bytes !== expected) throw new Error('Incomplete video');
-            const chapters = readReplayChapters(captions);
-            const transcript = format === 'webm' ? readTranscript(captions, chapters) : [];
+            if (!expected || bytes !== expected) throw new Error('Incomplete replay');
             stop();
             resolve({
-              video: new Blob(chunks, { type: `video/${format}` }),
-              captions: new Blob([captions], { type: 'text/vtt' }),
-              chapters,
-              transcript,
+              file: new Blob(chunks, { type: html ? 'text/html;charset=utf-8' : `video/${format}` }),
+              captions,
             });
             break;
           }
@@ -119,11 +126,29 @@ export function loadReplayVideo(
     port.onMessage.addListener(message);
     port.onDisconnect.addListener(disconnected);
     signal.addEventListener('abort', abort, { once: true });
-    waitForFrame(request?.render ? 930_000 : undefined);
+    waitForFrame(options.render ? 930_000 : undefined);
     try {
-      port.postMessage({ action: format === 'mp4' ? 'getPhoneReplayVideo' : 'getReplayVideo', date, ...options });
+      port.postMessage({ action: replayActions[format], date, ...options });
     } catch {
       disconnected();
     }
   });
+}
+
+export async function loadReplayVideo(
+  date: string, signal: AbortSignal, request?: ReplayFileRequest & { format?: 'mp4' },
+): Promise<{ video: Blob; captions: Blob; chapters: ReplayChapter[]; transcript: TranscriptSection[] }> {
+  const { format = 'webm', ...options } = request ?? {};
+  const { file, captions } = await loadReplayFile(date, signal, format, options);
+  const chapters = readReplayChapters(captions);
+  return {
+    video: file,
+    captions: new Blob([captions], { type: 'text/vtt' }),
+    chapters,
+    transcript: format === 'webm' ? readTranscript(captions, chapters) : [],
+  };
+}
+
+export async function loadStandaloneReplay(date: string, signal: AbortSignal, request: ReplayFileRequest) {
+  return (await loadReplayFile(date, signal, 'html', request)).file;
 }

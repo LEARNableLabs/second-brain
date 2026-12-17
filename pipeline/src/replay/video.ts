@@ -174,6 +174,23 @@ export async function saveReplayVideo(
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !publishForDay(date, () => {})) return;
     throw error;
   }
+  const player = renderReplayVideoPage(date, replay, format, standalone, videoSource, captions, `${prefix}.vtt`);
+  try {
+    if (await fs.readFile(filepath, 'utf8') === player) return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  if (await saveDayNote(date, filepath, player, isCurrent)) console.error(`Wrote ${filepath}`);
+}
+
+export function renderStandaloneReplayPage(replay: ReplayBundle, video: Buffer, captions: string): string {
+  const source = `data:video/mp4;base64,${video.toString('base64')}`;
+  return renderReplayVideoPage(replay.date, replay, 'mp4', true, source, captions);
+}
+
+function renderReplayVideoPage(date: string, replay: ReplayBundle, format: ReplayVideoFormat, standalone: boolean,
+  videoSource: string, captions: string, captionsFile?: string): string {
+  const phoneVideo = format === 'mp4';
   const chapters = readReplayChapters(captions);
   const chapterPicker = renderVideoChapters(chapters);
   const { captures, lesson } = replay;
@@ -195,8 +212,8 @@ export async function saveReplayVideo(
   const saveVideo = standalone
     ? `<button type="button" id="download-phone-replay" data-filename="${filename}">Save phone replay</button>`
     : `<a href="${videoSource}" download="${filename}">${phoneVideo ? 'Save phone replay' : 'Save video'}</a>`;
-  const captionsSource = standalone ? embeddedCaptions : `${prefix}.vtt`;
-  const player = `<!doctype html>
+  const captionsSource = standalone ? embeddedCaptions : captionsFile;
+  return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -260,10 +277,4 @@ ${scripts ? `<script>${scripts}</script>` : ''}
 </body>
 </html>
 `;
-  try {
-    if (await fs.readFile(filepath, 'utf8') === player) return;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-  if (await saveDayNote(date, filepath, player, isCurrent)) console.error(`Wrote ${filepath}`);
 }

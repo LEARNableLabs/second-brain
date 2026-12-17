@@ -25,7 +25,7 @@ import { dateFromCaptureBucket, parseDate } from '../config/date.js';
 import { readReplay } from '../replay/read.js';
 import { removeDay } from '../privacy/remove-day.js';
 import { getRemovalState, readDayRemoval } from '../db/removed-days.js';
-import { hasReplayVideo, ReplayChanged, sendReplayVideo } from './replay-video.js';
+import { hasReplayVideo, ReplayChanged, sendReplayVideo, sendStandaloneReplay } from './replay-video.js';
 import { buildReplayStoryboard } from '../replay/storyboard.js';
 import { ensureReplayMedia } from '../replay/video.js';
 import { getCachedSourceLesson, getSourceReview, prepareSourceLesson, resolveSourcePassage } from '../replay/source-lesson.js';
@@ -73,7 +73,7 @@ async function readReplayResponse(date: unknown, onDemand: unknown) {
   const video = replay && await hasReplayVideo(replay.bundle, outputDir, 'webm', buildReplayStoryboard(replay.bundle, replay.videoEvidence));
   const result = { replay: replay?.bundle ?? null, ...(replay?.passage ? { passage: replay.passage } : {}),
     ...(removal ? { removal } : {}), ...(video ? { video: true } : {}),
-    ...(replay && onDemand === true ? { videoOnDemand: true, phoneVideo: true, sourceLessons: true } : {}) };
+    ...(replay && onDemand === true ? { videoOnDemand: true, phoneVideo: true, standaloneReplay: true, sourceLessons: true } : {}) };
   return { result, replay };
 }
 
@@ -270,8 +270,8 @@ export async function runHost(): Promise<void> {
     logger.info({ action: msg?.action }, 'received message');
     if (msg?.action === 'streamReplay') {
       await streamReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps);
-    } else if (msg?.action === 'getReplayVideo' || msg?.action === 'getPhoneReplayVideo') {
-      const format = msg.action === 'getPhoneReplayVideo' ? 'mp4' : 'webm';
+    } else if (msg?.action === 'getReplayVideo' || msg?.action === 'getPhoneReplayVideo' || msg?.action === 'getStandaloneReplay') {
+      const format = msg.action === 'getReplayVideo' ? 'webm' : 'mp4';
       if (typeof msg.date !== 'string') throw new Error('Video is unavailable for this date');
       const expected = ReplayVideoViewSchema.optional().parse(msg.expectedView);
       const date = parseDate(msg.date);
@@ -309,7 +309,8 @@ export async function runHost(): Promise<void> {
           format === 'mp4' ? bundle : undefined, isCurrent);
         if (!ready) throw new ReplayChanged();
       }
-      await sendReplayVideo(bundle, outputDir, writeMessage, format, isCurrent, storyboard);
+      if (msg.action === 'getStandaloneReplay') await sendStandaloneReplay(bundle, outputDir, writeMessage, isCurrent, storyboard);
+      else await sendReplayVideo(bundle, outputDir, writeMessage, format, isCurrent, storyboard);
     } else {
       await writeMessage(await handleMessage(msg));
     }

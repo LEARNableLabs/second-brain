@@ -5,7 +5,7 @@ import type { ReplayBundle } from '@second-brain/shared/schemas';
 import { closeDatabase, getDatabase } from '../../src/db/connection.js';
 import { migrate } from '../../src/db/migrate.js';
 import { saveDatedCaptures } from '../../src/db/operations.js';
-import { ReplayChanged, sendReplayVideo } from '../../src/messaging/replay-video.js';
+import { ReplayChanged, sendReplayVideo, sendStandaloneReplay } from '../../src/messaging/replay-video.js';
 import { removeDay } from '../../src/privacy/remove-day.js';
 import { readReplay } from '../../src/replay/read.js';
 import { getSourceReview } from '../../src/replay/source-lesson.js';
@@ -149,7 +149,15 @@ it('embeds the cached phone movie and captions in a standalone daily replay', as
   expect(html).toContain('data-filename="' + date + '.second-brain.mp4"');
   expect(html).toContain(lesson.question);
   expect(html).not.toContain(date + '-mobile-video/');
-  await removeDay(date);
+  const chunks: Buffer[] = [];
+  await sendStandaloneReplay(focused, output, async frame => {
+    if (frame.kind === 'chunk') chunks.push(Buffer.from(frame.data, 'base64'));
+  });
+  expect(Buffer.concat(chunks).toString()).toBe(html);
+  const send = vi.fn(async () => removeDay(date));
+  await expect(sendStandaloneReplay(focused, output, send)).rejects.toBeInstanceOf(ReplayChanged);
+  expect(send).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledWith({ kind: 'start', bytes: Buffer.byteLength(html) });
   await expect(fs.stat(page)).rejects.toMatchObject({ code: 'ENOENT' });
   await saveReplayVideo(page, date, board, focused, 'standalone');
   await expect(fs.stat(page)).rejects.toMatchObject({ code: 'ENOENT' });

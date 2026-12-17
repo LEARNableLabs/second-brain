@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { loadReplayVideo, ReplayChanged, VideoToolsUnavailable } from '../components/replay-video';
+import { loadReplayVideo, loadStandaloneReplay, ReplayChanged, VideoToolsUnavailable } from '../components/replay-video';
 
 const day = '2026-11-18';
 
@@ -74,6 +74,21 @@ it('downloads the native phone replay as an MP4 for the selected source', async 
   const result = await loading;
   expect(result.video.type).toBe('video/mp4');
   expect(new Uint8Array(await result.video.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+});
+
+it('receives an offline HTML replay without requiring video captions in the stream header', async () => {
+  const { port, send } = mockPort();
+  const sourceUrl = 'https://example.org/selected';
+  const expectedView = { sourceUrl, lesson: null };
+  const loading = loadStandaloneReplay(day, new AbortController().signal, { sourceUrl, render: true, expectedView });
+  expect(port.postMessage).toHaveBeenCalledWith({ action: 'getStandaloneReplay', date: day, sourceUrl, render: true, expectedView });
+  const html = '<!doctype html><title>Local replay</title>';
+  send({ kind: 'start', bytes: html.length });
+  send({ kind: 'chunk', data: btoa(html) });
+  send({ kind: 'end' });
+  const result = await loading;
+  expect(result.type).toBe('text/html;charset=utf-8');
+  expect(await result.text()).toBe(html);
 });
 
 it('reads an ordered list of chapters without depending on it for video transfer', async () => {

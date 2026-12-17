@@ -1163,7 +1163,7 @@ try {
   const originalNote = readFileSync(dailyNote, 'utf8');
   writeFileSync(dailyNote, originalNote.replace('Compare two places fairly', 'An updated comparison'));
   try {
-    for (const selector of ['#watch-video', '#save-phone-video']) {
+    for (const selector of ['#watch-video', '#save-phone-video', '#save-standalone-replay']) {
       await evaluate(replay, `document.querySelector('#video-status').textContent = ''; document.querySelector('${selector}').click()`);
       await until(() => evaluate(replay, `document.querySelector('#video-status').textContent.includes('Reopen the day')
         && !document.querySelector('${selector}').hasAttribute('aria-disabled')`), 'reopen notice for changed lesson');
@@ -1263,6 +1263,40 @@ try {
   const [phoneDigest] = readdirSync(phoneMediaDir);
   assert.ok(!readFileSync(path.join(phoneMediaDir, phoneDigest, 'replay.vtt'), 'utf8').includes('shoulder height'));
   console.log('PASS exported the selected capture as one phone replay from the extension');
+
+  const portableDir = path.join(temporary, 'portable-replay');
+  mkdirSync(portableDir);
+  const portable = path.join(portableDir, date + '-standalone.html');
+  await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: portableDir });
+  try {
+    await evaluate(replay, "document.querySelector('#save-standalone-replay').click()");
+    await until(() => existsSync(portable) && readFileSync(portable, 'utf8').includes('</html>'),
+      'download the selected source as a standalone HTML replay', 180_000);
+  } finally {
+    await cdp('Browser.setDownloadBehavior', { behavior: 'default' });
+  }
+  const portableHTML = readFileSync(portable, 'utf8');
+  const embeddedPhone = portableHTML.match(/data:video\/mp4;base64,([A-Za-z0-9+/=]+)/u);
+  assert.ok(embeddedPhone);
+  assert.deepEqual(Buffer.from(embeddedPhone[1], 'base64'), readFileSync(path.join(phoneMediaDir, phoneDigest, 'replay.mp4')));
+  assert.ok(!portableHTML.includes('shoulder height'));
+  const { targetId: portableTarget } = await cdp('Target.createTarget', { url: 'about:blank' });
+  try {
+    const session = await attach(portableTarget);
+    await cdp('Network.enable', {}, session);
+    await cdp('Network.emulateNetworkConditions', {
+      offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    }, session);
+    await cdp('Page.navigate', { url: pathToFileURL(portable).href }, session);
+    await until(() => evaluate(session, "document.querySelector('video')?.readyState >= 2"), 'the downloaded replay works offline');
+    assert.ok(Math.abs(await evaluate(session, "document.querySelector('video').duration") - 300) < 0.5);
+    await evaluate(session, "document.querySelector('#start-recall').click()");
+    assert.equal(await evaluate(session, "document.querySelector('#video-recall').matches(':modal')"), true);
+  } finally {
+    await cdp('Target.closeTarget', { targetId: portableTarget });
+    await cdp('Page.bringToFront', {}, replay);
+  }
+  console.log('PASS saved the selected source as offline HTML with the exact phone replay and recall controls');
 
   const measurementSteps = 'Use shielded thermometers. Place both sensors at the same height. Read them at the same time.';
   const passage = measurementSteps.replace('height. Read', 'height.\nRead') + ' Record which sites you compared.';

@@ -5,7 +5,7 @@ import {
   chooseSourcePassage, focusReplay, getPreviousCompanionReplayDate, loadDailyReplay, loadSourceReview,
   type ReplayPassage, type SourceEvidence,
 } from '../../components/replay';
-import { loadReplayVideo, ReplayChanged, VideoToolsUnavailable, type TranscriptSection } from '../../components/replay-video';
+import { loadReplayVideo, loadStandaloneReplay, ReplayChanged, VideoToolsUnavailable, type TranscriptSection } from '../../components/replay-video';
 import { prepareReflectionEditor } from './reflection-editor';
 import { initializeDailyVideoSettings } from './daily-video-settings';
 import {
@@ -52,6 +52,7 @@ const removeButton = document.querySelector<HTMLButtonElement>('#remove-day')!;
 const videoSection = document.querySelector<HTMLElement>('#replay-video')!;
 const watchVideo = document.querySelector<HTMLButtonElement>('#watch-video')!;
 const savePhoneVideo = document.querySelector<HTMLButtonElement>('#save-phone-video')!;
+const saveStandalone = document.querySelector<HTMLButtonElement>('#save-standalone-replay')!;
 const continueWithText = document.querySelector<HTMLButtonElement>('#continue-with-text')!;
 const videoStatus = document.querySelector<HTMLElement>('#video-status')!;
 const videoToolsLink = document.getElementById('video-tools-link')!;
@@ -76,7 +77,7 @@ const editor = sampleMode ? undefined : prepareReflectionEditor((date, link) => 
 
 let displayed: ReplayBundle | undefined;
 type ReplayOptions = Pick<Awaited<ReturnType<typeof loadDailyReplay>>, 'passages' | 'video' | 'videoSources' | 'companionFocus'
-  | 'phoneVideo' | 'sourceLessons' | 'lessonAwaitingPassageSync'>;
+  | 'phoneVideo' | 'standaloneReplay' | 'sourceLessons' | 'lessonAwaitingPassageSync'>;
 let daily: { bundle: ReplayBundle } & ReplayOptions | undefined;
 type PassageConflict = { date: string; browser: ReplayPassage; desktop: ReplayPassage };
 let passageConflict: PassageConflict | undefined;
@@ -340,6 +341,7 @@ function refreshReplayMedia() {
   videoSection.hidden = !awaitingSync && !cached && !canRender;
   watchVideo.hidden = Boolean(awaitingSync);
   savePhoneVideo.hidden = sampleMode ? !cached : Boolean(awaitingSync) || !canRender || !daily?.phoneVideo;
+  saveStandalone.hidden = sampleMode || Boolean(awaitingSync) || !canRender || !daily?.standaloneReplay;
   watchVideo.textContent = sampleMode ? 'Watch the five-minute sample'
     : cached ? 'Watch replay video' : 'Make video for this source';
   if (sampleMode && cached) showTranscript(sampleTranscript);
@@ -535,7 +537,7 @@ function clearVideo(keepTranscript = false) {
   chapterSelect.replaceChildren();
   if (!keepTranscript) showTranscript([]);
   watchVideo.hidden = false;
-  setActionsPending(false, watchVideo, savePhoneVideo);
+  setActionsPending(false, watchVideo, savePhoneVideo, saveStandalone);
   videoStatus.textContent = '';
 }
 
@@ -586,18 +588,21 @@ function showSample() {
   prepareReplay(sampleReplay, { video: true });
 }
 
-watchVideo.addEventListener('click', () => { void requestVideo(false); });
-savePhoneVideo.addEventListener('click', () => { void requestVideo(true); });
+watchVideo.addEventListener('click', () => { void requestVideo('watch'); });
+savePhoneVideo.addEventListener('click', () => { void requestVideo('phone'); });
+saveStandalone.addEventListener('click', () => { void requestVideo('html'); });
 continueWithText.addEventListener('click', () => {
   const passageVisible = !document.getElementById('saved-passage')!.hidden;
   const target = passageVisible ? 'passage-heading' : displayed?.lesson ? 'idea-heading' : 'exercise-heading';
   document.getElementById(target)!.focus();
 });
 
-async function requestVideo(forPhone: boolean) {
-  if (videoSection.hidden || (forPhone && savePhoneVideo.hidden)) return;
+async function requestVideo(action: 'watch' | 'phone' | 'html') {
+  const button = { watch: watchVideo, phone: savePhoneVideo, html: saveStandalone }[action];
+  const saving = action !== 'watch';
+  if (videoSection.hidden || button.hidden) return;
   if (sampleMode) {
-    if (forPhone) {
+    if (action === 'phone') {
       downloadFile('second-brain-sample.second-brain.mp4', browser.runtime.getURL('demo/heat-map.second-brain.mp4'));
       videoStatus.textContent = phoneDownloadStarted;
     } else {
@@ -606,37 +611,44 @@ async function requestVideo(forPhone: boolean) {
     return;
   }
   if (!displayed || videoLoad) return;
-  if (!forPhone && readyVideo) {
+  if (!saving && readyVideo) {
     playReadyVideo(readyVideo);
     return;
   }
   const date = displayed.date;
   const source = replaySource(displayed);
   if (!source || source.url === daily?.lessonAwaitingPassageSync) return;
-  const expectRender = forPhone || sourceLessonActive || Boolean(focusSource.value) || !daily?.video;
+  const expectRender = saving || sourceLessonActive || Boolean(focusSource.value) || !daily?.video;
   const canRender = daily?.videoSources?.includes(source.url) === true;
-  if (forPhone && !canRender) return;
+  if (saving && !canRender) return;
   const selectedSource = sourceLessonActive || Boolean(focusSource.value) || source.url !== daily?.companionFocus;
-  const passage = !forPhone && !displayed.lesson && daily?.passages?.find(item => item.url === source.url);
+  const passage = !saving && !displayed.lesson && daily?.passages?.find(item => item.url === source.url);
   const videoRequest = {
     expectedView: { sourceUrl: source.url, lesson: displayed.lesson ?? null, ...(passage ? { passage: passage.text } : {}) },
     ...(canRender ? { render: true, ...(selectedSource ? { sourceUrl: source.url } : {}) } : {}),
-    ...(forPhone ? { format: 'mp4' as const } : {}),
     ...(sourceLessonActive ? { sourceLesson: true as const } : {}),
   };
   const controller = new AbortController();
   const focusWhenRequested = document.activeElement;
   videoLoad = controller;
-  setActionsPending(true, watchVideo, savePhoneVideo);
+  setActionsPending(true, watchVideo, savePhoneVideo, saveStandalone);
   continueWithText.hidden = false;
   videoToolsLink.hidden = true;
   videoStatus.textContent = canRender && expectRender
     ? 'Preparing the video on this computer. The first render may take a few minutes.'
     : 'Loading video from the local companion…';
   try {
-    const loaded = await loadReplayVideo(date, controller.signal, videoRequest);
+    if (action === 'html') {
+      const page = await loadStandaloneReplay(date, controller.signal, videoRequest);
+      if (controller.signal.aborted) return;
+      downloadBlob(`${date}-standalone.html`, page);
+      videoStatus.textContent = 'Offline HTML download started.';
+      return;
+    }
+    const loaded = await loadReplayVideo(date, controller.signal,
+      action === 'phone' ? { ...videoRequest, format: 'mp4' } : videoRequest);
     if (controller.signal.aborted) return;
-    if (forPhone) {
+    if (action === 'phone') {
       downloadBlob(`${date}.second-brain.mp4`, loaded.video);
       videoStatus.textContent = phoneDownloadStarted;
     } else {
@@ -655,13 +667,14 @@ async function requestVideo(forPhone: boolean) {
       videoStatus.textContent = error.message;
       videoToolsLink.hidden = false;
     } else if (error instanceof ReplayChanged) videoStatus.textContent = error.message;
-    else videoStatus.textContent = forPhone ? 'Could not save the phone replay. Try again or continue with the review below.'
-      : 'Could not load this video. The text replay is still available below.';
+    else videoStatus.textContent = action === 'html' ? 'Could not save the offline HTML. Try again or continue with the review below.'
+      : action === 'phone' ? 'Could not save the phone replay. Try again or continue with the review below.'
+        : 'Could not load this video. The text replay is still available below.';
   } finally {
     if (videoLoad === controller) {
       videoLoad = undefined;
-      setActionsPending(false, watchVideo, savePhoneVideo);
-      if (document.activeElement === continueWithText) (forPhone ? savePhoneVideo : watchVideo).focus();
+      setActionsPending(false, watchVideo, savePhoneVideo, saveStandalone);
+      if (document.activeElement === continueWithText) button.focus();
       continueWithText.hidden = true;
     }
   }

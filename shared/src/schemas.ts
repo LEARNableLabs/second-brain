@@ -104,9 +104,12 @@ export const ReplayTransferFrameSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('chunk'), data: z.string().min(4).max(Math.ceil(REPLAY_TRANSFER_CHUNK_BYTES / 3) * 4) }),
   z.object({ kind: z.literal('end') }),
 ]);
+export type ReplayTransferFrame = z.infer<typeof ReplayTransferFrameSchema>;
 
 export const REPLAY_VIDEO_CHUNK_BYTES = 512 * 1024;
 export const REPLAY_VIDEO_MAX_BYTES = 64 * 1024 * 1024;
+// Leave room for base64-encoded video, the captured-item list, and recall markup.
+export const REPLAY_HTML_MAX_BYTES = 2 * REPLAY_VIDEO_MAX_BYTES;
 export const REPLAY_CAPTION_MAX_BYTES = 128 * 1024;
 
 export const ReplayVideoFrameSchema = z.discriminatedUnion('kind', [

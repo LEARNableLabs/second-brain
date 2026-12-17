@@ -14,7 +14,8 @@ export type ReplayPassage = z.infer<typeof ReplayPassageSchema> & { pendingSync?
 
 type ReplayReply = {
   replay?: unknown; captureTimestamps?: unknown; passage?: unknown; removal?: unknown; error?: unknown;
-  video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; sourceLessons?: unknown; streamReplay?: unknown;
+  video?: unknown; videoOnDemand?: unknown; phoneVideo?: unknown; standaloneReplay?: unknown;
+  sourceLessons?: unknown; streamReplay?: unknown;
 };
 const replayRequestOptions = { videoOnDemand: true, includeCaptureTimestamps: true };
 const replayTransferFailure = 'Could not read the full day from the local companion.';
@@ -99,7 +100,7 @@ function streamDailyReplay(date: string): Promise<ReplayReply> {
 
 export async function loadDailyReplay(date: string): Promise<{
   bundle?: ReplayBundle; passages?: ReplayPassage[]; browserOnly: boolean; removal?: DayRemoval; video?: boolean; videoSources?: string[];
-  companionFocus?: string; phoneVideo?: boolean; sourceLessons?: boolean; lessonAwaitingPassageSync?: string;
+  companionFocus?: string; phoneVideo?: boolean; standaloneReplay?: boolean; sourceLessons?: boolean; lessonAwaitingPassageSync?: string;
   companionLoadFailed?: boolean;
 }> {
   const currentRemoval = await getDayRemoval(date);
@@ -178,6 +179,7 @@ export async function loadDailyReplay(date: string): Promise<{
     ...(companionFocus ? { companionFocus } : {}),
     ...(reply?.sourceLessons === true && fromCompanion ? { sourceLessons: true } : {}),
     ...(reply?.phoneVideo === true && fromCompanion ? { phoneVideo: true } : {}),
+    ...(reply?.standaloneReplay === true && fromCompanion ? { standaloneReplay: true } : {}),
     ...(lessonAwaitingPassageSync ? { lessonAwaitingPassageSync } : {}),
     ...(reply?.video === true && !lessonAwaitingPassageSync && videoSource === replaySource(bundle)?.url ? { video: true } : {}),
     bundle,

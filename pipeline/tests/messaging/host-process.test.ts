@@ -109,7 +109,8 @@ describe('native host executable', () => {
       replay: { format: 'second-brain-replay', version: 1, date, focusUrl: captures[0].url,
         captures: captures.map(({ url, title, domain, source }) => ({ url, title, domain, source })) },
       captureTimestamps: captures.map(({ timestamp }) => timestamp),
-      passage: { url: captures[0].url, ...passage }, videoOnDemand: true, phoneVideo: true, sourceLessons: true,
+      passage: { url: captures[0].url, ...passage }, videoOnDemand: true, phoneVideo: true,
+      standaloneReplay: true, sourceLessons: true,
     });
     expect(send({ action: 'removeDay', date })).toEqual({ removed: true });
     const removed = runFrames(request({ action: 'streamReplay', ...fields }));
@@ -158,7 +159,7 @@ describe('native host executable', () => {
       '- Question: What makes them comparable?', '- Answer: The setup',
     ].join('\n'));
     const expectedView = { sourceUrl: capture.url, lesson: null };
-    for (const action of ['getReplayVideo', 'getPhoneReplayVideo']) {
+    for (const action of ['getReplayVideo', 'getPhoneReplayVideo', 'getStandaloneReplay']) {
       expect(send({ action, date, expectedView, render: true })).toMatchObject({ code: 'replay-changed' });
     }
     expect(runFrames(request({ action: 'getReplayVideo', date, sourceUrl: capture.url, expectedView }))[1])

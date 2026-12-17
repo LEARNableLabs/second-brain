@@ -55,10 +55,13 @@ def has_no_default_network():
 
 
 def screen():
-    dump = adb('shell', 'uiautomator', 'dump', WINDOW_XML, check=False)
-    if 'dumped to:' not in dump:
+    try:
+        dump = adb('shell', 'uiautomator', 'dump', WINDOW_XML, check=False, timeout=12)
+        if 'dumped to:' not in dump:
+            return None
+        xml = adb('exec-out', 'cat', WINDOW_XML, timeout=5)
+    except subprocess.TimeoutExpired:
         return None
-    xml = adb('exec-out', 'cat', WINDOW_XML)
     return ElementTree.fromstring(xml)
 
 

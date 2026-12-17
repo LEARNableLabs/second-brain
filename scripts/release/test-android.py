@@ -367,6 +367,7 @@ def import_phone_replay(fixture):
     tap_text(entry, scroll=True)
     tap_text('Your reflection', scroll=True)
     find_text(response)
+    tap(scroll_to_text('Back to library', backwards=True))
     print('PASS imported a desktop phone replay, reopened its video offline through rotation, and kept the recall response after restart', flush=True)
 
 
@@ -548,7 +549,7 @@ def review_imported_source_offline():
     field = wait_for(lambda: find_node(screen(), 'class', 'android.widget.EditText'), 'imported replay passage field')
     tap(field)
     adb('shell', 'input', 'text', passage.replace(' ', '%s'))
-    tap_text('Save passage')
+    tap_text(re.compile('Save passage', re.IGNORECASE))
     tap_text('Show saved passage', scroll=True)
     find_text(passage)
     adb('shell', 'rm', staged)
@@ -839,7 +840,7 @@ def run(apk, phone_replay, listing_screenshots=None):
     field = wait_for(lambda: find_node(screen(), 'class', 'android.widget.EditText'), 'saved passage field')
     tap(field)
     adb('shell', 'input', 'text', PASSAGE.replace(' ', '%s'))
-    tap_text('Save passage')
+    tap_text(re.compile('Save passage', re.IGNORECASE))
     tap_text('Show saved passage', scroll=True)
     find_text(PASSAGE)
     tap_text('Hide saved passage', scroll=True)

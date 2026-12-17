@@ -103,7 +103,11 @@ try {
   renameSync(edge.manifest, recovery);
   const otherBucket = `captures:${prior}`;
   const reflection = `reflection:${date}`;
+  const bookmark = `playback:${date}`;
+  const otherBookmark = `playback:${prior}`;
+  const videoDigest = 'a'.repeat(64);
   await edge.write({ captureLayout: 1, [bucket]: [capture], [otherBucket]: [alternate],
+    [bookmark]: { [videoDigest]: 184 }, [otherBookmark]: { [videoDigest]: 48 },
     [reflection]: { prompt: 'What should I check?', text: 'Review the map.', revision: 'b2f39af2-f486-4dcf-bdd5-c60855d29bbb' } });
   assert.equal((await edge.sync()).success, false);
   assert.equal((await edge.read([bucket]))[bucket]?.[0]?.acknowledged, undefined);
@@ -115,14 +119,16 @@ try {
 
   renameSync(recovery, edge.manifest);
   assert.equal((await edge.sync()).success, true);
-  const stored = await edge.read([bucket, otherBucket, reflection, `removedDay:${date}`]);
+  const stored = await edge.read([bucket, otherBucket, reflection, bookmark, otherBookmark, `removedDay:${date}`]);
   assert.equal(stored[`removedDay:${date}`], 'removed');
   assert.deepEqual(stored[bucket], []);
   assert.equal(stored[reflection], null);
+  assert.equal(stored[bookmark], null);
+  assert.deepEqual(stored[otherBookmark], { [videoDigest]: 48 });
   assert.equal(stored[otherBucket]?.[0]?.acknowledged, true);
   assert.deepEqual(await chrome.native({ action: 'getReplay', date }), { replay: null, removal: 'removed' });
   assert.equal((await chrome.native({ action: 'getReplay', date: prior })).replay.captures[0]?.url, alternate.url);
-  console.log('PASS Chrome removal cleared Edge’s stale local day on reconnect and preserved the other day');
+  console.log('PASS Chrome removal cleared Edge’s stale local day and bookmark on reconnect and preserved the other day');
 
   const mixedDate = new Date(Date.parse(prior) - 86_400_000).toISOString().slice(0, 10);
   const mixedBucket = `captures:${mixedDate}`;

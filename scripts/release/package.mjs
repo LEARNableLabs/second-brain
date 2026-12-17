@@ -116,37 +116,53 @@ function packageExtension() {
 
 function packageDemo() {
   const source = values['demo-html'];
-  if (!source) throw new Error('Pass the generated standalone recap with --demo-html.');
+  if (!source) throw new Error('Pass a standalone Daily Replay HTML file with --demo-html.');
   const html = readFileSync(source, 'utf8');
-  const encoded = /<video class="sample-video"[^>]*\bsrc="data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})"/u.exec(html)?.[1];
+  const sample = /<video class="sample-video"[^>]*\bsrc="data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})"/u.exec(html);
+  const standalone = /<video\s+[^>]*>\s*<source src="data:video\/mp4;base64,([A-Za-z0-9+/]+={0,2})" type="video\/mp4">/u.exec(html);
+  const encoded = (sample ?? standalone)?.[1];
   const video = encoded && Buffer.from(encoded, 'base64');
   if (!video || video.length < 12 || video.subarray(4, 8).toString('ascii') !== 'ftyp'
       || video.toString('base64') !== encoded) {
     throw new Error('The standalone recap must contain its MP4 video.');
   }
-  checkDemoPhoneReplay(video);
+  const { date, captures } = checkDemoPhoneReplay(video, Boolean(sample));
+  const archiveName = sample ? 'second-brain-five-minute-recap.zip' : `second-brain-${date}-replay.zip`;
+  const htmlName = sample ? 'second-brain-generated-demo.html' : `${date}-standalone.html`;
+  const videoName = sample ? 'second-brain-five-minute-recap.mp4' : `${date}.second-brain.mp4`;
+  const instructions = sample ? `Second Brain Daily Replay
 
-  return publishArchive('second-brain-five-minute-recap.zip', archive => {
-    const directory = path.join(path.dirname(archive), 'preview');
-    mkdirSync(directory);
-    writeFileSync(path.join(directory, 'second-brain-generated-demo.html'), html);
-    writeFileSync(path.join(directory, 'second-brain-five-minute-recap.mp4'), video);
-    writeFileSync(path.join(directory, 'Open the demo.txt'), `Second Brain Daily Replay
-
-Extract the ZIP to a folder first. Open second-brain-generated-demo.html in a browser.
-Use Chapters to jump ahead. Choose Browse 9 captured items and select Review beside a visit
+Extract the ZIP to a folder first. Open ${htmlName} in a browser.
+Use Chapters to jump ahead. Choose Browse ${captures.length} captured items and select Review beside a visit
 to practice recalling it. Use Start recall to try the video’s question before revealing its answer.
 Choose Download reflection to keep the question and your answer in a local text file.
 
-Open second-brain-five-minute-recap.mp4 in a video player, or choose Download MP4 in the demo
+Open ${videoName} in a video player, or choose Download MP4 in the demo
 to save a copy. Both files work offline. You can import the MP4 into Second Brain on a phone.
-`);
+` : `Second Brain Daily Replay
+
+Extract the ZIP to a folder first. Open ${htmlName} in a browser to watch the replay offline.
+Use Chapters to revisit a section, or choose Read the video transcript to read the narration.
+The captured items button opens the day’s visits. Select Review beside a visit to revisit it.
+Choose Start recall to answer the question and Download reflection to save your answer locally.
+
+Open ${videoName} in a video player, or move it to your phone and choose Import replay in Second Brain.
+The MP4 includes the video, transcript, and captured titles and links.
+`;
+
+  return publishArchive(archiveName, archive => {
+    const directory = path.join(path.dirname(archive), 'preview');
+    mkdirSync(directory);
+    writeFileSync(path.join(directory, htmlName), html);
+    writeFileSync(path.join(directory, videoName), video);
+    writeFileSync(path.join(directory, sample ? 'Open the demo.txt' : 'Open the replay.txt'), instructions);
     run('zip', ['-qr', archive, '.'], directory);
   });
 }
 
-function checkDemoPhoneReplay(video) {
-  const missingLesson = 'The standalone recap MP4 must contain a valid phone replay with a lesson and its captures.';
+function checkDemoPhoneReplay(video, sample) {
+  const missingLesson = sample ? 'The standalone recap MP4 must contain a valid phone replay with a lesson and its captures.'
+    : 'The standalone recap MP4 must contain a valid phone replay and its captures.';
   if (video.length < 45 || video.length > 64 * 1024 * 1024 || video.subarray(-8).toString('ascii') !== 'SBMP4V01') {
     throw new Error(missingLesson);
   }
@@ -166,13 +182,19 @@ function checkDemoPhoneReplay(video) {
     throw new Error(missingLesson);
   }
   const lesson = replay?.lesson;
-  const lessonText = ['topic', 'sourceUrl', 'why', 'idea', 'example', 'exercise', 'question', 'answer'];
+  const lessonText = ['topic', 'sourceUrl', 'why', 'idea', 'exercise', 'question', 'answer'];
+  const hasText = value => typeof value === 'string' && value.trim().length > 0;
+  const captures = replay?.captures;
   if (replay?.format !== 'second-brain-replay' || replay.version !== 1
     || typeof replay.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(replay.date)
-    || !lessonText.every(field => typeof lesson?.[field] === 'string' && lesson[field].trim())
-    || !Array.isArray(replay.captures) || !replay.captures.some(capture => capture?.url === lesson.sourceUrl)) {
+    || !Array.isArray(captures) || captures.length === 0 || captures.some(capture => !hasText(capture?.url))
+    || (sample && !hasText(lesson?.example))
+    || (lesson !== undefined && (!lessonText.every(field => hasText(lesson?.[field]))
+      || !captures.some(capture => capture.url === lesson.sourceUrl)))
+    || (replay.focusUrl !== undefined && !captures.some(capture => capture.url === replay.focusUrl))) {
     throw new Error(missingLesson);
   }
+  return { date: replay.date, captures };
 }
 
 function packageCompanion() {

@@ -10,6 +10,8 @@ Second Brain turns browsing, saved pages, and captured conversations into search
 
 To try the demo without installing Second Brain, extract `dist/release/second-brain-five-minute-recap.zip` and open `second-brain-generated-demo.html` in a browser. Open the included MP4 in a video player or choose **Download MP4** on the demo page to save a copy. Both work offline.
 
+The fictional seat-occupancy demo is packaged in `dist/release/second-brain-2026-12-15-replay.zip`. Extract it and open `2026-12-15-standalone.html` to review five visits, read the transcript, and try the recall question. The ZIP also includes the same captioned video as `2026-12-15.second-brain.mp4` for phone import.
+
 Choose **Try the five-minute sample** in the extension popup at any time. The sample contains a narrated video with captions, a short exercise, and a recall question. Below the video, **9 example visits** pauses playback and shows the fictional day's browsing, with the deep-dive source marked. Return to the video to continue from the same point. The video and lesson are bundled with the extension and both phone apps so the sample opens offline. Choose **Read the video transcript** to read the narration by chapter. Transcripts are also available after a daily video is prepared in the extension or after a new phone replay is imported.
 
 In the browser sample, choose **Save phone replay** to download one MP4 with the movie, lesson, transcript, and nine example visits. Move it to your phone and choose **Import replay** in Second Brain.
@@ -68,6 +70,8 @@ npx second-brain recap --standalone         # Save one HTML file with the replay
 Replays live under `recaps/` in your configured output directory. The slideshow works offline. Running `recap` manually reuses your saved captures and existing lesson. A replay can contain browsing titles, links, and details from captured conversations. Review it before sharing. If your output directory syncs to a cloud vault, its replays can sync with it.
 
 In the browser extension, use **Save offline HTML** beside the video controls when the desktop companion is connected. Open the `YYYY-MM-DD-standalone.html` file in your browser to play the video, read the chapter-linked transcript, browse the day’s sources, and try recall offline. Use **Download reflection** to keep your answer with its original question and date. You can move the HTML file by itself. **Save phone replay** downloads its MP4 for import into Second Brain on a phone.
+
+To package that file with its phone replay and opening instructions, run `node scripts/release/package.mjs demo --demo-html YYYY-MM-DD-standalone.html`. The ZIP is named `second-brain-YYYY-MM-DD-replay.zip`.
 
 ### Check local video setup
 

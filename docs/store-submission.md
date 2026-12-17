@@ -13,7 +13,7 @@ python3 scripts/release/sign-macos-companion.py /path/to/second-brain-companion 
   --identity 'Developer ID Application: PUBLISHER NAME (TEAMID1234)'
 ```
 
-The script signs the bundled executables and native modules, then runs the installer smoke test against the signed copy. It verifies the disk image before writing the output. Repeat for each architecture you distribute. [Apple Developer ID code signing](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)
+The script signs the bundled executables and native modules, creates and verifies the signed disk image, then mounts it read-only. It runs the installer smoke test from the mounted volume and detaches it before writing the output. Repeat for each architecture you distribute. [Apple Developer ID code signing](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)
 
 When the publisher authorizes notarization, submit the image with the publisher’s existing notary Keychain profile. After Apple reports **Accepted**, staple and validate the ticket, check Gatekeeper, and write the checksum for the final image.
 

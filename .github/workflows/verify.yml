@@ -31,6 +31,8 @@ jobs:
         run: python3 scripts/release/test-package.py
       - name: Check iOS export validation with fixture profiles
         run: python3 scripts/release/test-export-ios.py
+      - name: Check macOS disk-image assembly with fixture commands
+        run: python3 scripts/release/test-sign-macos-companion.py
 
   replay-video:
     runs-on: ubuntu-24.04

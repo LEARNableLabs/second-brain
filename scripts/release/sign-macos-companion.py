@@ -57,12 +57,10 @@ def build_image(source, output, identity):
             run("codesign", "--force", "--sign", identity, "--timestamp", "--options", "runtime", *options, binary)
             run("codesign", "--verify", "--strict", binary)
 
-        smoke_test = Path(__file__).with_name("test-install.py")
-        run(sys.executable, smoke_test, bundle)
         (payload / "Install Second Brain.txt").write_text(
             "Install the Second Brain companion\n\n"
-            "Open Terminal and run the installer from the mounted disk image.\n\n"
-            '"/Volumes/Second Brain/second-brain-companion/install.sh"\n\n'
+            "Open Terminal. Drag install.sh from the second-brain-companion folder on this disk image "
+            "into the Terminal window, then press Return.\n\n"
             "If the installer asks for an extension ID, add --extension-id followed by the ID "
             "shown for Second Brain on your browser’s extensions page.\n"
             "Open the Second Brain popup and choose Sync now.\n",
@@ -74,6 +72,15 @@ def build_image(source, output, identity):
         run("codesign", "--sign", identity, "--timestamp", staged)
         run("codesign", "--verify", "--strict", staged)
         run("hdiutil", "verify", staged)
+
+        mount = work / "mounted"
+        mount.mkdir()
+        run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, staged)
+        try:
+            smoke_test = Path(__file__).with_name("test-install.py")
+            run(sys.executable, smoke_test, mount / bundle.name)
+        finally:
+            run("hdiutil", "detach", mount)
         os.link(staged, output)
 
 

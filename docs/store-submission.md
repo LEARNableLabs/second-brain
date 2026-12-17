@@ -44,7 +44,7 @@ bash scripts/release/sign-android.sh \
   /path/to/bundletool.jar
 ```
 
-Run the signer from the checkout used to build the bundle. It checks the packaged privacy notice, sample lesson, storyboard, and video against the checkout. Before signing, it validates the bundle and checks the application ID, Android API levels, Internet permission, debugging, and backup settings. It verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+Run the signer from the checkout used to build the bundle. It checks the packaged privacy notice, sample lesson, storyboard, and video against the checkout. Before signing, it validates the bundle and checks the application ID, Android API levels, Internet permission, debugging, and backup settings. It reads the compiled backup rules and checks that both cloud backup and device transfer exclude every storage domain. It verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
 
 ### Export an iPhone archive
 

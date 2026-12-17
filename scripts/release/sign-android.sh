@@ -57,9 +57,8 @@ with ZipFile(sys.argv[1]) as bundle:
             sys.exit(f"{member} in the Android App Bundle differs from the release checkout.")
 PY
 
-bundletool_command=(env -u SECOND_BRAIN_ANDROID_STORE_PASSWORD -u SECOND_BRAIN_ANDROID_KEY_PASSWORD
-                    java -jar "$bundletool")
-"${bundletool_command[@]}" dump manifest --bundle="$archive" > "$staging/manifest.xml"
+java_preflight=(env -u SECOND_BRAIN_ANDROID_STORE_PASSWORD -u SECOND_BRAIN_ANDROID_KEY_PASSWORD java)
+"${java_preflight[@]}" -jar "$bundletool" dump manifest --bundle="$archive" > "$staging/manifest.xml"
 python3 - "$staging/manifest.xml" <<'PY'
 import sys
 from xml.etree import ElementTree
@@ -81,7 +80,8 @@ if (app.get(android + "allowBackup"), app.get(android + "fullBackupContent"),
 if app.get(android + "debuggable", "false") != "false":
     sys.exit("The Android App Bundle permits debugging.")
 PY
-"${bundletool_command[@]}" validate --bundle="$archive"
+"${java_preflight[@]}" --class-path "$bundletool" "$repository/scripts/release/VerifyAndroidBackupRules.java" "$archive"
+"${java_preflight[@]}" -jar "$bundletool" validate --bundle="$archive"
 
 keystore=(-keystore "$SECOND_BRAIN_ANDROID_KEYSTORE" -storepass:env SECOND_BRAIN_ANDROID_STORE_PASSWORD)
 jarsigner "${keystore[@]}" -keypass:env SECOND_BRAIN_ANDROID_KEY_PASSWORD \

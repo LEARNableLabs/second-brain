@@ -176,18 +176,24 @@ jobs:
           fi
           grep -F 'base/assets/privacy.html in the Android App Bundle differs' "$signing_dir/stale.log"
           test ! -e "$signing_dir/stale-signed.aab"
-          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/wrong-app.aab" <<'PY'
+          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/wrong-app.aab" "$signing_dir/backup-gap.aab" <<'PY'
+          from copy import copy
           import sys
           from zipfile import ZipFile
 
           app_id = b'org.learnablelabs.secondbrain'
-          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as wrong:
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as wrong, ZipFile(sys.argv[3], 'w') as rules:
               for item in original.infolist():
                   data = original.read(item)
                   if item.filename == 'base/manifest/AndroidManifest.xml':
                       assert app_id in data
-                      data = data.replace(app_id, b'org.learnablelabs.secondbraim')
-                  wrong.writestr(item, data)
+                      wrong.writestr(copy(item), data.replace(app_id, b'org.learnablelabs.secondbraim'))
+                  else:
+                      wrong.writestr(copy(item), data)
+                  if item.filename == 'base/res/xml/local_data_rules.xml':
+                      assert data.count(b'device_root') == 2
+                      data = data.replace(b'device_root', b'device_file', 1)
+                  rules.writestr(item, data)
           PY
           if bash ../../scripts/release/sign-android.sh "$signing_dir/wrong-app.aab" "$signing_dir/wrong-app-signed.aab" "$bundletool" > "$signing_dir/wrong-app.log" 2>&1; then
             echo 'The signing script accepted the wrong application ID'
@@ -195,6 +201,12 @@ jobs:
           fi
           grep -F 'does not declare the Second Brain application and SDK' "$signing_dir/wrong-app.log"
           test ! -e "$signing_dir/wrong-app-signed.aab"
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/backup-gap.aab" "$signing_dir/backup-gap-signed.aab" "$bundletool" > "$signing_dir/backup-gap.log" 2>&1; then
+            echo 'The signing script accepted incomplete backup exclusions'
+            exit 1
+          fi
+          grep -F 'The Android App Bundle has incomplete backup exclusions' "$signing_dir/backup-gap.log"
+          test ! -e "$signing_dir/backup-gap-signed.aab"
       - uses: actions/upload-artifact@v4
         with:
           name: second-brain-android-debug-apk

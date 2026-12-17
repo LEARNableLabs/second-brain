@@ -1292,11 +1292,38 @@ try {
     assert.ok(Math.abs(await evaluate(session, "document.querySelector('video').duration") - 300) < 0.5);
     await evaluate(session, "document.querySelector('#start-recall').click()");
     assert.equal(await evaluate(session, "document.querySelector('#video-recall').matches(':modal')"), true);
+    const question = 'What backs up your idea? What remains uncertain?';
+    assert.equal(await evaluate(session, "document.querySelector('#recall-question').textContent"), question);
+    assert.equal(await evaluate(session, "document.querySelector('#download-replay-reflection').disabled"), true);
+    const reflection = 'I’d take both readings at the same height.\nI’d repeat them at the same time.';
+    assert.equal(await evaluate(session, `(() => {
+      const field = document.querySelector('#recall-response');
+      const download = document.querySelector('#download-replay-reflection');
+      field.value = '  ';
+      field.dispatchEvent(new Event('input'));
+      if (!download.disabled) return false;
+      field.value = ${JSON.stringify('  ' + reflection + '  ')};
+      field.dispatchEvent(new Event('input'));
+      download.focus();
+      return !download.disabled && document.activeElement === download;
+    })()`), true);
+    await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: portableDir });
+    try {
+      await cdp('Input.dispatchKeyEvent', {
+        type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+      }, session);
+      await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, session);
+      const saved = path.join(portableDir, date + '.second-brain-reflection.txt');
+      const expected = [alternate.title, date, question, reflection].join('\n\n') + '\n';
+      await until(() => existsSync(saved) && readFileSync(saved, 'utf8') === expected, 'download the exact offline reflection');
+    } finally {
+      await cdp('Browser.setDownloadBehavior', { behavior: 'default' });
+    }
   } finally {
     await cdp('Target.closeTarget', { targetId: portableTarget });
     await cdp('Page.bringToFront', {}, replay);
   }
-  console.log('PASS saved the selected source as offline HTML with the exact phone replay and recall controls');
+  console.log('PASS saved the selected source as offline HTML, played its phone movie, and downloaded a reflection offline');
 
   const measurementSteps = 'Use shielded thermometers. Place both sensors at the same height. Read them at the same time.';
   const passage = measurementSteps.replace('height. Read', 'height.\nRead') + ' Record which sites you compared.';

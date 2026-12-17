@@ -109,9 +109,27 @@ const videoRecallScript = `(() => {
   const video = document.querySelector('video');
   const recall = document.querySelector('#video-recall');
   const answer = document.querySelector('#recall-answer');
+  const response = document.querySelector('#recall-response');
+  const download = document.querySelector('#download-replay-reflection');
+  function updateDownload() { download.disabled = !response.value.trim(); }
+  response.addEventListener('input', updateDownload);
+  download.addEventListener('click', () => {
+    const text = response.value.trim();
+    if (!text) return;
+    const { date, topic } = recall.dataset;
+    const question = document.querySelector('#recall-question').textContent;
+    const reflection = [topic, date, question, text].join('\\n\\n') + '\\n';
+    const url = URL.createObjectURL(new Blob([reflection], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = date + '.second-brain-reflection.txt';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  });
   document.querySelector('#start-recall').addEventListener('click', () => {
     video.pause();
     if (answer) answer.open = false;
+    updateDownload();
     recall.showModal();
   });
   document.querySelector('#back-to-video').addEventListener('click', () => recall.close());
@@ -194,6 +212,8 @@ function renderReplayVideoPage(date: string, replay: ReplayBundle, format: Repla
   const chapters = readReplayChapters(captions);
   const chapterPicker = renderVideoChapters(chapters);
   const { captures, lesson } = replay;
+  const source = replaySource(replay);
+  const topic = lesson?.topic ?? (source?.title.trim() || source?.domain || 'Daily Replay');
   const question = lesson?.question ?? (phoneVideo && !standalone ? undefined : sourceRecallQuestion);
   const evidenceChapter = !lesson && !phoneVideo ? chapters.find(({ title }) =>
     title === savedPassageChapter || title === capturedPageChapter) : undefined;
@@ -254,7 +274,7 @@ ${visitReviewStyles}
   </video>
   ${chapterPicker}
   ${question ? `<button type="button" id="start-recall">Start recall</button>
-  <dialog id="video-recall" aria-labelledby="recall-heading" aria-describedby="recall-question">
+  <dialog id="video-recall" aria-labelledby="recall-heading" aria-describedby="recall-question" data-date="${date}" data-topic="${escapeHtml(topic)}">
     <h2 id="recall-heading" tabindex="-1" autofocus>Check your understanding</h2>
     <p id="recall-question">${escapeHtml(question)}</p>
     <label for="recall-response">Your answer (optional)</label>
@@ -262,12 +282,13 @@ ${visitReviewStyles}
     ${lesson ? `<details id="recall-answer"><summary>Reveal the answer</summary><p>${escapeHtml(lesson.answer)}</p></details>`
       : evidenceChapter ? `<p><button id="review-passage" type="button" data-chapter-start="${evidenceChapter.start}" disabled>${checkEvidence}</button></p>`
         : '<p>Check your answer against the original source in Daily Replay.</p>'}
+    <button type="button" id="download-replay-reflection" disabled>Download reflection</button>
     <button type="button" id="back-to-video">Back to video</button>
   </dialog>` : ''}
   ${captures.length ? `<button type="button" id="view-visits">${captures.length} captured ${captures.length === 1 ? 'item' : 'items'}</button>
   <dialog id="video-visits" aria-labelledby="video-visits-heading">
     <h2 id="video-visits-heading" tabindex="-1" autofocus>Captured items</h2>
-    ${renderVisitReview(captures, replaySource(replay)?.url, Boolean(lesson), true)}
+    ${renderVisitReview(captures, source?.url, Boolean(lesson), true)}
     <button type="button" id="close-visits">Back to video</button>
   </dialog>` : ''}
   ${phoneVideo ? '<p>The phone replay includes the lesson, captured titles and links, and the captioned video.</p>' : ''}

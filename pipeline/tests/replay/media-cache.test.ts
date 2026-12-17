@@ -148,6 +148,8 @@ it('embeds the cached phone movie and captions in a standalone daily replay', as
   expect(html).toContain('data:text/vtt;base64,' + Buffer.from(captions).toString('base64'));
   expect(html).toContain('data-filename="' + date + '.second-brain.mp4"');
   expect(html).toContain(lesson.question);
+  expect(html).toContain('data-topic="' + lesson.topic + '"');
+  expect(html).toContain('id="download-replay-reflection" disabled');
   expect(html).not.toContain(date + '-mobile-video/');
   const chunks: Buffer[] = [];
   await sendStandaloneReplay(focused, output, async frame => {

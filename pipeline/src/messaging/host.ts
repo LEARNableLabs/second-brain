@@ -18,7 +18,7 @@ import { ExportResponseSchema, REPLAY_TRANSFER_CHUNK_BYTES, ReplayVideoViewSchem
 import { z } from 'zod';
 import { getDatabase, closeDatabase } from '../db/connection.js';
 import { migrate } from '../db/migrate.js';
-import { saveDatedCaptures } from '../db/operations.js';
+import { getLatestCaptureDateBefore, saveDatedCaptures } from '../db/operations.js';
 import { loadConfig, getOutputDir } from '../config/reader.js';
 import { dailyVideoEnabled, hourlyAutomationActive, setDailyVideoEnabled } from '../config/daily-video.js';
 import { dateFromCaptureBucket, parseDate } from '../config/date.js';
@@ -47,6 +47,7 @@ export interface PingMessage {
 
 export type NativeMessage = GetCapturesMessage | PingMessage
   | { action: 'getReplay'; date: unknown; videoOnDemand?: unknown; includeCaptureTimestamps?: unknown; streamLargeReplay?: unknown }
+  | { action: 'getPreviousReplayDate'; before: unknown }
   | { action: 'getDailyVideoSettings' }
   | { action: 'checkVideoTools' }
   | { action: 'checkLocalCuration' }
@@ -175,12 +176,26 @@ async function setLocalLessonModel(value: unknown) {
   return { selected: value };
 }
 
+function getPreviousReplayDate(before: unknown) {
+  const parsed = z.iso.date().safeParse(before);
+  if (!parsed.success) return { error: 'Invalid replay date' };
+  const db = getDatabase();
+  try {
+    migrate(db);
+    return { date: getLatestCaptureDateBefore(db, parsed.data) };
+  } finally {
+    closeDatabase(db);
+  }
+}
+
 export function handleMessage(msg: NativeMessage): any {
   if (!msg || typeof msg !== 'object') return { error: 'Invalid message' };
   logger.info({ action: msg.action }, 'handling message');
   switch (msg.action) {
     case 'getReplay':
       return getReplay(msg.date, msg.videoOnDemand, msg.includeCaptureTimestamps, msg.streamLargeReplay);
+    case 'getPreviousReplayDate':
+      return getPreviousReplayDate(msg.before);
     case 'getDailyVideoSettings':
       return Promise.all([loadConfig().then(config => dailyVideoEnabled(config.dailyVideo)), hourlyAutomationActive()])
         .then(([enabled, automationActive]) => ({ enabled, automationActive,

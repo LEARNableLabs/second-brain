@@ -1,7 +1,10 @@
 import browser from 'webextension-polyfill';
 import { sampleChapters, sampleReplay, sampleTranscript } from '@second-brain/shared/sample-replay';
 import { lessonQuotesMatchPassage, replaySource, type ReplayBundle, type ReplayCapture, type ReplayChapter } from '@second-brain/shared/schemas';
-import { chooseSourcePassage, focusReplay, loadDailyReplay, loadSourceReview, type ReplayPassage, type SourceEvidence } from '../../components/replay';
+import {
+  chooseSourcePassage, focusReplay, getPreviousCompanionReplayDate, loadDailyReplay, loadSourceReview,
+  type ReplayPassage, type SourceEvidence,
+} from '../../components/replay';
 import { loadReplayVideo, ReplayChanged, VideoToolsUnavailable, type TranscriptSection } from '../../components/replay-video';
 import { prepareReflectionEditor } from './reflection-editor';
 import { initializeDailyVideoSettings } from './daily-video-settings';
@@ -9,7 +12,8 @@ import {
   enableReplayReminders, previousReplayDate, removeReplayReminderPermission, replayRemindersEnabled, REPLAY_REMINDERS_KEY,
 } from '../../components/replay-reminders';
 import {
-  captureDate, changedDayRemoval, createBrowserBackup, getReflection, hasReflectionChange, readRecallDraft, recordDayRemoval,
+  captureDate, changedDayRemoval, createBrowserBackup, getCaptureDates, getReflection, hasReflectionChange,
+  listReflectionDates, readRecallDraft, recordDayRemoval,
   REFLECTION_LIMIT, restoreBrowserBackup, writeRecallDraft, type DayRemoval,
 } from '../../components/capture-store';
 
@@ -697,6 +701,27 @@ function hasReview([replay, reflection]: Awaited<ReturnType<typeof readDay>>): b
     || (reflection.status === 'fulfilled' && Boolean(reflection.value));
 }
 
+async function readEarlierReview(before: string, isCurrent: () => boolean) {
+  const [captures, reflections, companionDate] = await Promise.all([
+    getCaptureDates().catch(() => []),
+    listReflectionDates().catch(() => []),
+    getPreviousCompanionReplayDate(before),
+  ]);
+  const localDates = [...new Set([...captures, ...reflections])].filter(date => date < before).sort().reverse();
+  let companion = companionDate;
+  let localIndex = 0;
+  while (isCurrent()) {
+    const local = localDates[localIndex];
+    const date = local && (!companion || local >= companion) ? local : companion;
+    if (!date) return;
+    const result = await readDay(date);
+    if (!isCurrent()) return;
+    if (hasReview(result)) return { date, result };
+    if (date === local) localIndex++;
+    if (date === companion) companion = await getPreviousCompanionReplayDate(date);
+  }
+}
+
 async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destination: 'lesson' | 'reflection' = 'lesson') {
   const id = ++request;
   const focusWhenRequested = focusFrom ?? (destination === 'reflection' ? document.activeElement : undefined);
@@ -734,9 +759,12 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
     if (fallbackDate && !hasReview(result)) {
       const fallback = await readDay(fallbackDate);
       if (id !== request || dateInput.value !== day) return;
-      if (hasReview(fallback)) {
-        result = fallback;
-        day = fallbackDate;
+      const earlier = hasReview(fallback) ? { date: fallbackDate, result: fallback }
+        : await readEarlierReview(day, () => id === request && dateInput.value === day);
+      if (id !== request || dateInput.value !== day) return;
+      if (earlier) {
+        result = earlier.result;
+        day = earlier.date;
         dateInput.value = day;
         openedDate = day;
       }

@@ -93,6 +93,17 @@ export function getByDate(db: Database.Database, date: string): CaptureRow[] {
   return stmt.all(date) as CaptureRow[];
 }
 
+export function getLatestCaptureDateBefore(db: Database.Database, before: string): string | null {
+  const row = db.prepare(`
+    SELECT MAX(captures.date) AS date
+    FROM captures
+    WHERE captures.date < ? AND NOT EXISTS (
+      SELECT 1 FROM removed_days WHERE removed_days.date = captures.date
+    )
+  `).get(before) as { date: string | null };
+  return row.date;
+}
+
 export function getCaptureStats(db: Database.Database): { total: number; byStatus: Record<string, number>; bySource: Record<string, number> } {
   logger.debug('querying capture stats');
   const total = (db.prepare('SELECT COUNT(*) as count FROM captures').get() as { count: number }).count;

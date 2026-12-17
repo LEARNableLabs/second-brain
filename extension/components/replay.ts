@@ -184,6 +184,13 @@ export async function loadDailyReplay(date: string): Promise<{
   };
 }
 
+export async function getPreviousCompanionReplayDate(before: string): Promise<string | undefined> {
+  const reply = await browser.runtime.sendNativeMessage(NATIVE_HOST, { action: 'getPreviousReplayDate', before })
+    .catch(() => null);
+  const date = z.object({ date: z.iso.date() }).safeParse(reply);
+  if (date.success && date.data.date < before) return date.data.date;
+}
+
 const SourceEvidenceSchema = z.object({ start: z.number().int().nonnegative(), end: z.number().int().positive() });
 export type SourceEvidence = z.infer<typeof SourceEvidenceSchema>;
 

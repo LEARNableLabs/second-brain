@@ -578,6 +578,36 @@ try {
 
   popup = await openPopup();
   assert.equal(await evaluate(popup, "document.querySelector('#todayCount').textContent"), '0');
+  const recentDay = new Date();
+  recentDay.setUTCDate(recentDay.getUTCDate() - 2);
+  const recentDate = recentDay.toISOString().slice(0, 10);
+  const archivedDay = new Date(recentDay);
+  archivedDay.setUTCDate(archivedDay.getUTCDate() - 1);
+  const archivedDate = archivedDay.toISOString().slice(0, 10);
+  const earlierDays = {
+    [`captures:${recentDate}`]: [{
+      url: 'https://example.org/removed-visit', title: 'Removed field notes', domain: 'example.org',
+      source: 'manual', timestamp: recentDay.getTime(),
+    }],
+    [`removedDay:${recentDate}`]: 'archived',
+    [`captures:${archivedDate}`]: [{
+      url: 'https://example.org/weekend-review', title: 'Weekend field notes', domain: 'example.org',
+      source: 'manual', timestamp: archivedDay.getTime(),
+    }],
+  };
+  await evaluate(popup, `chrome.storage.local.set(${JSON.stringify(earlierDays)})`);
+  const weekendPage = await cdp('Target.createTarget', { url: origin + '/replay.html' });
+  const weekend = await attach(weekendPage.targetId);
+  try {
+    await until(() => evaluate(weekend, `document.querySelector('#day')?.value === ${JSON.stringify(archivedDate)}
+      && document.querySelector('#primary-source')?.textContent.includes('Weekend field notes')`),
+      'return to the most recent available replay after a gap');
+  } finally {
+    await evaluate(weekend, `chrome.storage.local.remove(${JSON.stringify(Object.keys(earlierDays))})`);
+    await cdp('Target.closeTarget', { targetId: weekendPage.targetId });
+  }
+  console.log('PASS an undated replay reopened an earlier captured day and skipped a removed day during an offline gap');
+  popup = await openPopup();
   await evaluate(popup, "document.querySelector('#saveButton').click()");
   await until(() => evaluate(popup, "document.querySelector('#todayCount').textContent === '1'"), 'manual capture');
   await evaluate(popup, "document.querySelector('#syncButton').click()");

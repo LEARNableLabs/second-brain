@@ -69,6 +69,21 @@ describe('native host executable', () => {
     });
     expect(send({ action: 'getReplay', date: '../../config' })).toEqual({ error: 'Invalid replay date' });
   }, 30_000);
+  it('looks up the most recent earlier capture date without returning removed days', () => {
+    const removed = '2026-12-10';
+    const older = '2026-12-06';
+    const oldest = '2026-12-01';
+    const timestamp = Date.now();
+    const capture = { url: 'https://example.org/weekend', title: 'Field notes', domain: 'example.org', source: 'manual', timestamp };
+    send({ action: 'syncCaptures', exportedAt: timestamp, captures: {
+      '2026-12-11': [capture], [removed]: [capture], [older]: [capture], [oldest]: [capture],
+    } });
+    send({ action: 'removeDay', date: removed });
+    expect(send({ action: 'getPreviousReplayDate', before: '2026-12-11' })).toEqual({ date: older });
+    expect(send({ action: 'getPreviousReplayDate', before: older })).toEqual({ date: oldest });
+    expect(send({ action: 'getPreviousReplayDate', before: oldest })).toEqual({ date: null });
+    expect(send({ action: 'getPreviousReplayDate', before: '2026-02-30' })).toEqual({ error: 'Invalid replay date' });
+  }, 30_000);
   it('transfers a large replay with every capture, timestamp and saved passage', () => {
     const date = '2026-11-16';
     const capture = { url: 'https://example.org/large-day', title: 'An archived idea', domain: 'example.org', source: 'manual' };

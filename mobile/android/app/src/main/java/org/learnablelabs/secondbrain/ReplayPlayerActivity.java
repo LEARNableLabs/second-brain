@@ -41,6 +41,7 @@ public final class ReplayPlayerActivity extends Activity {
     private boolean restorePosition;
     private boolean startWhenReady;
     private int position;
+    private int pendingChapterPosition = -1;
     private ReplayPlaybackBookmark bookmark;
 
     @Override protected void onCreate(Bundle state) {
@@ -111,6 +112,7 @@ public final class ReplayPlayerActivity extends Activity {
             return true;
         });
         player.setOnPreparedListener(video -> {
+            video.setOnSeekCompleteListener(seeked -> pendingChapterPosition = -1);
             List<ReplayChapter> playable = new ArrayList<>();
             for (ReplayChapter chapter : chapters) {
                 if (chapter.position < player.getDuration()) playable.add(chapter);
@@ -122,6 +124,7 @@ public final class ReplayPlayerActivity extends Activity {
             preparePlayback();
         });
         player.setOnCompletionListener(video -> {
+            pendingChapterPosition = -1;
             if (bookmark != null) bookmark.remember(0, player.getDuration());
         });
         player.setVideoURI(source);
@@ -143,7 +146,7 @@ public final class ReplayPlayerActivity extends Activity {
 
     private void rememberPosition() {
         if (player != null && !restorePosition && player.getDuration() > 0) {
-            position = player.getCurrentPosition();
+            position = pendingChapterPosition >= 0 ? pendingChapterPosition : player.getCurrentPosition();
             if (bookmark != null) bookmark.remember(position, player.getDuration());
         }
     }
@@ -212,6 +215,7 @@ public final class ReplayPlayerActivity extends Activity {
                 .setItems(entries, (dialog, index) -> {
                     int target = chapters.get(index).position;
                     int mode = syncChapterPositions.contains(target) ? MediaPlayer.SEEK_CLOSEST_SYNC : MediaPlayer.SEEK_CLOSEST;
+                    pendingChapterPosition = target;
                     video.seekTo(target, mode);
                 })
                 .setNegativeButton("Cancel", null).create();
@@ -259,6 +263,7 @@ public final class ReplayPlayerActivity extends Activity {
             chaptersButton.setVisibility(View.GONE);
             chaptersButton.setOnClickListener(null);
             restorePosition = true;
+            pendingChapterPosition = -1;
             suspended = true;
             player.suspend();
         }

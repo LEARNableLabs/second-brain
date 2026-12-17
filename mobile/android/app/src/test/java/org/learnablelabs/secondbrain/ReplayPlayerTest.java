@@ -168,6 +168,30 @@ public class ReplayPlayerTest {
         }
     }
 
+    @Test public void keepsTheSelectedChapterWhenLeavingBeforeTheSeekFinishes() throws Exception {
+        Intent intent;
+        try (ActivityController<ReplayPlayerActivity> screen = openImportedPlayer().setup()) {
+            finishPreparation(screen);
+            video(screen).seekTo(10_000);
+            Shadows.shadowOf(openChapters(screen)).clickOnItem(3);
+            assertEquals(10_000, video(screen).getCurrentPosition());
+            intent = new Intent(screen.get().getIntent());
+            screen.pause().stop();
+        }
+        try (ActivityController<ReplayPlayerActivity> screen = Robolectric.buildActivity(ReplayPlayerActivity.class, intent).setup()) {
+            SeekRecordingPlayer decoder = finishPreparation(screen);
+            assertEquals(97_625, video(screen).getCurrentPosition());
+            Shadows.shadowOf(openChapters(screen)).clickOnItem(0);
+            decoder.seekComplete.onSeekComplete(decoder);
+            video(screen).seekTo(60_000);
+            screen.pause().stop();
+        }
+        try (ActivityController<ReplayPlayerActivity> screen = Robolectric.buildActivity(ReplayPlayerActivity.class, intent).setup()) {
+            finishPreparation(screen);
+            assertEquals(60_000, video(screen).getCurrentPosition());
+        }
+    }
+
     @Test public void removingAnImportedVideoClearsItsPlaybackPosition() throws Exception {
         try (ActivityController<ReplayPlayerActivity> screen = openImportedPlayer().setup()) {
             finishPreparation(screen);
@@ -255,6 +279,11 @@ public class ReplayPlayerTest {
     private static final class SeekRecordingPlayer extends MediaPlayer {
         long position = -1;
         int mode = -1;
+        OnSeekCompleteListener seekComplete;
+
+        @Override public void setOnSeekCompleteListener(OnSeekCompleteListener listener) {
+            seekComplete = listener;
+        }
 
         @Override public void seekTo(long position, int mode) {
             this.position = position;

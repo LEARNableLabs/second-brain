@@ -81,6 +81,20 @@ it('reveals each part of the worked example when its narration starts', () => {
   expect(worked?.pause).toBe(18);
 });
 
+it('leads with the lesson question before revealing visits and the deep-dive source', () => {
+  const why = 'Two playgrounds have different surface temperatures. Is that enough to tell where the air is hotter?';
+  const other = capture('museum.example', 'An art exhibit', 'live');
+  const { scenes: [opening] } = buildReplayStoryboard({ ...replay([main, other]), focusUrl: undefined, lesson: {
+    sourceUrl: main.url, topic: 'Compare air and ground', why,
+    idea: 'A surface measurement tells you about the ground.', exercise: 'Plan a comparison.',
+    question: 'What would you measure?', answer: 'Measure the air at both sites.',
+  } });
+  expect(opening.speech[0]).toBe(why);
+  expect(opening.panelCues).toEqual([0, 2, 3]);
+  expect(opening.speech[2]).toContain(other.title);
+  expect(opening.speech[3]).toContain(main.title);
+});
+
 it('teaches the quoted conditions before the example and holds the recall answer until after the pause', () => {
   const quote = '“Apply the same number of coats to both samples. Let both samples dry completely. Compare them in the intended light.”';
   const { scenes } = buildReplayStoryboard({ ...replay([main]), focusUrl: undefined, lesson: {

@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+Generated lessons now lead with the reason to explore the topic. The refreshed five-minute demo asks whether hotter ground means hotter air before narrating the nine-source browsing overview. Chrome played the extracted HTML offline, paused when the transcript opened, and jumped to recall with the answer hidden. The MP4 decoded in full and ran for exactly 300 seconds. The demo ZIP and updated Linux companion passed their package and installation checks. All 258 pipeline tests and the TypeScript check passed.
+
 Both GitHub release workflow definitions passed actionlint 1.7.12. All 12 staged release files with SHA-256 sidecars matched their recorded checksums. The packaged demo MP4 runs for exactly five minutes. Its H.264 video and AAC narration decoded in full without errors. The hosted workflow runs are still pending.
 
 The current Android release bundle signed with a disposable key and produced an Android 8 APK that matched the signing certificate and the installed bytes. With no active network, the non-debuggable app imported the fictional seat-occupancy replay through Files and reopened it after the transfer was deleted and the app restarted. Searching for `CYCLING WORKSHOP` opened the matching capture and allowed a return to the lesson. The player opened the recall chapter, kept the answer hidden until reveal, and exported the original video bytes, transcript, lesson, and all five captures. The test resumed on the same installation after dismissing the software emulator's Android System UI wait dialog. The current bundle still needs a successful Android 16 run and physical-device verification.

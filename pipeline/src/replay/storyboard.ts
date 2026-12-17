@@ -147,6 +147,7 @@ export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: Rep
   const countLabel = captures === 1 ? 'CAPTURED SOURCE' : 'CAPTURED SOURCES';
   const overview = [`You captured ${captures === 1 ? 'one source' : `${captures} sources`} for this day.`,
     ...examples.map(({ title }, index) => sentence(`${index === 0 ? 'One capture was' : 'Another was'} ${title}`))];
+  const hook = lesson ? speechCues(sentence(lesson.why)) : [];
   const introduceFocus = `Let’s focus on ${shortTitle(sourceTitle) || 'the selected source'}`;
   const minimumDuration = 5 * 60;
   const opening: Scene = {
@@ -157,13 +158,13 @@ export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: Rep
       ...examples.map(example => ({ label: example.domain, text: example.title })),
       { label: 'TODAY’S FOCUS', text: sourceTitle || 'Selected capture' },
     ],
-    panelCues: Array.from({ length: overview.length + 1 }, (_, index) => index),
+    panelCues: [0, ...overview.map((_, index) => hook.length + index + 1)],
     speech: [
+      ...hook,
       ...overview,
       sentence(introduceFocus),
-      ...(lesson ? speechCues(`${sentence(lesson.topic)} ${lesson.why}`)
-        : ['Think back to the source on screen. Name one question that brought you to it.',
-          'If you don’t remember, write a question you would like it to answer.']),
+      ...(!lesson ? ['Think back to the source on screen. Name one question that brought you to it.',
+        'If you don’t remember, write a question you would like it to answer.'] : []),
     ],
     ...(!lesson ? { pause: 20, timer: 'Pick a question' } : {}),
   };

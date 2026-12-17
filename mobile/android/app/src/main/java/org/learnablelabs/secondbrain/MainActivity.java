@@ -113,12 +113,14 @@ public final class MainActivity extends Activity {
         }
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
-        EdgeInsets.pad(scroll, true);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(20), dp(20), dp(20), dp(20));
         scroll.addView(body);
-        setContentView(scroll);
+        setContentView(EdgeInsets.libraryContent(scroll));
+        if (Build.VERSION.SDK_INT >= 35) {
+            getWindow().setNavigationBarContrastEnforced(false);
+        }
         if (state != null) {
             String restoredReplay = state.getString("openedReplay");
             String restoredDay = state.getString("reviewDay");

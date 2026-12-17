@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="LibraryBaseTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="LibraryTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:statusBarColor">?android:attr/colorBackground</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
-    <style name="LibraryTheme" parent="LibraryBaseTheme" />
 </resources>

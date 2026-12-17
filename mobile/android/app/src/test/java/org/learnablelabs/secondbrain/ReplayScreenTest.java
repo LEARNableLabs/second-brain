@@ -8,8 +8,10 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Rect;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Looper;
@@ -688,7 +690,8 @@ public class ReplayScreenTest {
             EditText answer = ReflectionHelpers.getField(screen.get(), "recallResponse");
             answer.setText("A satellite measures surface temperature.");
             ViewGroup content = screen.get().findViewById(android.R.id.content);
-            View root = content.getChildAt(0);
+            ViewGroup root = (ViewGroup) content.getChildAt(0);
+            View scroll = root.getChildAt(0);
 
             assertEquals(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
                     screen.get().getWindow().getAttributes().softInputMode
@@ -697,14 +700,18 @@ public class ReplayScreenTest {
                     .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, 24, 0, 0))
                     .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, 28));
             root.dispatchApplyWindowInsets(bars.build());
-            assertEquals(24, root.getPaddingTop());
+            assertEquals(Color.BLACK, ((ColorDrawable) root.getBackground()).getColor());
+            assertEquals(24, scroll.getPaddingTop());
             assertEquals(28, root.getPaddingBottom());
+            assertEquals(0, scroll.getPaddingBottom());
             root.dispatchApplyWindowInsets(bars.setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, 290))
                     .setVisible(WindowInsets.Type.ime(), true).build());
-            assertEquals(290, root.getPaddingBottom());
+            assertEquals(28, root.getPaddingBottom());
+            assertEquals(262, scroll.getPaddingBottom());
             root.dispatchApplyWindowInsets(bars.setInsets(WindowInsets.Type.ime(), Insets.NONE)
                     .setVisible(WindowInsets.Type.ime(), false).build());
             assertEquals(28, root.getPaddingBottom());
+            assertEquals(0, scroll.getPaddingBottom());
             assertEquals("A satellite measures surface temperature.", answer.getText().toString());
         }
     }

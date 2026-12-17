@@ -17,6 +17,8 @@ bundle = Path(sys.argv[1]).resolve()
 extension_id = "abcdefghijklmnopabcdefghijklmnop"
 host_json = "NativeMessagingHosts/com.second_brain.export_host.json"
 
+assert {path.name for path in (bundle / "pipeline/video").iterdir()} == {"check.py", "render.py"}
+
 with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
     home = Path(temporary) / "A home with 'quotes' & spaces %i ${HOME}"
     home.mkdir()

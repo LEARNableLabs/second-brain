@@ -159,7 +159,8 @@ function packageCompanion() {
     for (const name of [
       'package.json', 'package-lock.json', 'LICENSE', 'extension/package.json',
       'pipeline/package.json', 'pipeline/bin', 'pipeline/src', 'pipeline/tsconfig.json',
-      'pipeline/video', 'pipeline/manifests', 'pipeline/launchd', 'pipeline/systemd', 'shared/package.json', 'shared/src',
+      'pipeline/video/check.py', 'pipeline/video/render.py', 'pipeline/manifests', 'pipeline/launchd', 'pipeline/systemd',
+      'shared/package.json', 'shared/src',
       'mobile/demo/res/raw/sample_replay_video.mp4',
     ]) {
       cpSync(path.join(root, name), path.join(bundle, name), { recursive: true });

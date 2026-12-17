@@ -29,6 +29,10 @@ On the Android 8 release installation, selecting the 3:02 recall chapter display
 
 The updated desktop renderer encodes a keyframe at each phone video chapter. The regression test verifies a chapter boundary between identical frames. A fresh five-minute guided replay had a keyframe at every chapter, and the rebuilt Linux companion passed its installer, upgrade, scheduler, backup, and removal checks. Chrome Stable and Edge Stable each passed all 35 packaged smoke checks with the rebuilt companion. [FFmpeg keyframe options](https://ffmpeg.org/ffmpeg.html#Advanced-Video-options)
 
+New lessons keep an adjacent exception with the source instruction when both are in the same paragraph. When a generated practice or recall prompt repeats the method, Daily Replay asks the learner to supply it. On a fictional three-visit day, the five-minute lesson kept the warning to wait for the thermometers to settle. Both cloud-disabled Qwen2.5 models, 1.5B and 3B, produced prepared replays that kept the warning and left the method out of the practice and recall prompts. Chrome and Edge played the new replay offline at phone width. Its answer stayed hidden until requested. All 246 pipeline tests and TypeScript passed.
+
+The companion archive ships the video renderer and its dependency check as source files. The installer test checks the renderer directory against those two runtime files, so Python caches and renderer tests stay out of the archive.
+
 Both guided replays opened chapters while paused and offline on Android 8. The older video's 1:05 chapter falls between keyframes. The player reached the chapter position and held a frame from the preceding fraction of a second. The newly rendered video displayed the correct 1:06 chapter frame in a comparison against the source MP4.
 
 The APK generated from the updated App Bundle installed byte for byte on Android 8 with a disposable test signature. Android rejected `run-as` for the non-debuggable package. The installed release APK displayed the original 3:02 recall frame while paused and offline.

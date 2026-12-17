@@ -34,6 +34,7 @@ class DiskImageTests(unittest.TestCase):
         self.payload = None
         self.mount = None
         self.architectures = {"node": "arm64", "better_sqlite3.node": "arm64"}
+        self.build_versions = {}
 
         for relative, kind in (("runtime/node", 2), ("node_modules/sqlite/better_sqlite3.node", 8)):
             binary = self.source / relative
@@ -80,6 +81,10 @@ class DiskImageTests(unittest.TestCase):
     def inspect(self, args, **options):
         if args[:2] == ("lipo", "-archs"):
             return self.architectures[args[-1].name]
+        if args[:3] == ("xcrun", "vtool", "-arch"):
+            binary, architecture = args[-1].name, args[3]
+            self.assertIn(architecture, self.architectures[binary].split())
+            return self.build_versions.get((binary, architecture), "cmd LC_BUILD_VERSION\n    platform MACOS\n")
         return check_output(args, **options)
 
     def test_rejects_mismatched_sqlite_before_signing(self):
@@ -96,6 +101,25 @@ class DiskImageTests(unittest.TestCase):
         self.architectures["better_sqlite3.node"] = "arm64 x86_64"
         self.build()
         self.assertTrue(self.output.exists())
+
+    def test_rejects_a_simulator_slice_even_when_the_architecture_matches(self):
+        self.architectures = {"node": "arm64 x86_64", "better_sqlite3.node": "arm64 x86_64"}
+        self.build_versions[("better_sqlite3.node", "x86_64")] = "cmd LC_BUILD_VERSION\n    platform IOSSIMULATOR\n"
+        with self.assertRaisesRegex(ValueError, "does not target macOS on x86_64"):
+            self.build()
+        self.assertEqual(self.events, [])
+        self.assertFalse(self.output.exists())
+
+    def test_accepts_older_macos_load_commands_and_rejects_missing_platform(self):
+        for binary in self.architectures:
+            self.build_versions[(binary, "arm64")] = "cmd LC_VERSION_MIN_MACOSX\n    version 11.0\n"
+        with patch.object(signer.subprocess, "check_output", self.inspect):
+            self.assertEqual(len(signer.verify_binaries(self.source, "arm64")), 2)
+        self.build_versions[("node", "arm64")] = "Load command 0\n"
+        with self.assertRaisesRegex(ValueError, "runtime/node does not target macOS on arm64"):
+            self.build()
+        self.assertEqual(self.events, [])
+        self.assertFalse(self.output.exists())
 
     def test_architecture_must_include_the_packaging_runner(self):
         with patch.object(signer.subprocess, "check_output", self.inspect):

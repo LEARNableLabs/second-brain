@@ -39,6 +39,14 @@ def mach_objects(bundle):
             yield file
 
 
+def targets_macos(binary, architecture):
+    output = subprocess.check_output(("xcrun", "vtool", "-arch", architecture, "-show-build", binary), text=True)
+    fields = [line.split() for line in output.splitlines()]
+    modern = {row[1].upper() for row in fields if len(row) == 2 and row[0] == "platform"}
+    legacy = {row[1] for row in fields if len(row) == 2 and row[0] == "cmd" and row[1].startswith("LC_VERSION_MIN_")}
+    return bool(modern or legacy) and modern <= {"MACOS"} and legacy <= {"LC_VERSION_MIN_MACOSX"}
+
+
 def verify_binaries(bundle, expected_arch=None):
     node = bundle / "runtime/node"
     binaries = list(mach_objects(bundle))
@@ -55,11 +63,13 @@ def verify_binaries(bundle, expected_arch=None):
         raise ValueError(f"The bundled Node runtime is missing the {expected_arch} architecture.")
 
     for binary in binaries:
-        if binary == node:
-            continue
-        missing = node_archs - architectures(binary)
+        binary_archs = node_archs if binary == node else architectures(binary)
+        missing = node_archs - binary_archs
         if missing:
             raise ValueError(f"{binary.relative_to(bundle)} is missing Node's {', '.join(sorted(missing))} architecture.")
+        for architecture in sorted(binary_archs):
+            if not targets_macos(binary, architecture):
+                raise ValueError(f"{binary.relative_to(bundle)} does not target macOS on {architecture}.")
     return binaries
 
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -110,8 +110,8 @@ function seedDesktopCapture(date, capture) {
 
 try {
   mkdirSync(home);
-  cpSync(previousExtension, installed, { recursive: true });
-  cpSync(currentExtension, update, { recursive: true });
+  cpSync(realpathSync(previousExtension), installed, { recursive: true });
+  cpSync(realpathSync(currentExtension), update, { recursive: true });
   const manifestFile = path.join(installed, 'manifest.json');
   const previousManifest = JSON.parse(readFileSync(manifestFile, 'utf8'));
   const legacy = previousManifest.permissions.includes('history');

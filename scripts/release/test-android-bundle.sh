@@ -36,4 +36,5 @@ java -jar "$tool" build-apks --bundle="$staging/test-signed.aab" --output="$stag
   --ks-pass="file:$staging/password" --key-pass="file:$staging/password"
 
 python3 "$release_scripts/test-android.py" "$staging/release.apks" \
-  --bundletool "$tool" --phone-replay "$replay" --diagnostics "$diagnostics" "${guided_args[@]}"
+  --bundletool "$tool" --bundle-device-spec "$staging/device.json" \
+  --phone-replay "$replay" --diagnostics "$diagnostics" "${guided_args[@]}"

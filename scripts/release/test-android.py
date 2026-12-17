@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import date, timedelta
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -495,14 +496,33 @@ def verify_guided_video_recall(fixture):
     print('PASS playback opened guided recall offline, restored the source reflection after restart, and preserved the original video', flush=True)
 
 
-def run_release(apks, bundletool, replay, guided_replay=None):
+def verify_installed_apks(apks, bundletool, device_spec=None):
+    adb_path = Path(shutil.which('adb')).resolve()
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        expected = root / 'expected-apks'
+        if device_spec is None:
+            device_spec = root / 'device.json'
+            subprocess.run(['java', '-jar', str(bundletool), 'get-device-spec', f'--adb={adb_path}', f'--output={device_spec}'],
+                           check=True, timeout=60)
+        subprocess.run(['java', '-jar', str(bundletool), 'extract-apks', f'--apks={apks}',
+                        f'--device-spec={device_spec}', f'--output-dir={expected}'], check=True, timeout=60)
+        expected_digests = sorted(hashlib.sha256(apk.read_bytes()).hexdigest() for apk in expected.rglob('*.apk'))
+    installed = [line.removeprefix('package:') for line in adb('shell', 'pm', 'path', PACKAGE).splitlines()
+                 if line.startswith('package:')]
+    installed_digests = sorted(hashlib.sha256(adb('exec-out', 'cat', path, binary=True)).hexdigest() for path in installed)
+    assert expected_digests and installed_digests == expected_digests, 'Installed APKs differ from the selected bundle APKs'
+
+
+def run_release(apks, bundletool, replay, guided_replay=None, *, device_spec=None):
     adb_path = Path(shutil.which('adb')).resolve()
     subprocess.run(['java', '-jar', str(bundletool), 'install-apks', f'--apks={apks}', f'--adb={adb_path}'],
                    check=True, timeout=120)
+    verify_installed_apks(apks, bundletool, device_spec)
     run_as = subprocess.run(['adb', 'shell', 'run-as', PACKAGE, 'id'], capture_output=True, text=True, timeout=30)
     assert run_as.returncode != 0 and 'not debuggable' in run_as.stdout + run_as.stderr, run_as
     wait_for(has_no_default_network, 'the offline Android emulator')
-    print('PASS installed a non-debuggable APK set on an offline emulator', flush=True)
+    print('PASS installed the exact non-debuggable APK set on an offline emulator', flush=True)
 
     original_video, sample = phone_replay_contents(replay.read_bytes())
     lesson = sample['lesson']
@@ -911,6 +931,7 @@ if __name__ == '__main__':
     parser.add_argument('--phone-replay', type=Path)
     parser.add_argument('--guided-phone-replay', type=Path, help='Also exercise offline recall in an imported guided video')
     parser.add_argument('--bundletool', type=Path, help='Install a non-debuggable .apks set on an offline emulator')
+    parser.add_argument('--bundle-device-spec', type=Path, help='Use the device spec that was used to build the APK set')
     parser.add_argument('--upgrade-from', type=Path, help='Exercise an in-place update from an earlier compatible debug APK instead of a fresh install')
     parser.add_argument('--diagnostics', type=Path, required=True)
     parser.add_argument('--listing-screenshots', type=Path, help='Save portrait screenshots of the bundled lesson and recall prompt')
@@ -922,6 +943,8 @@ if __name__ == '__main__':
         parser.error('--bundletool requires --phone-replay and runs the release bundle checks only')
     if options.guided_phone_replay and not options.bundletool:
         parser.error('--guided-phone-replay requires --bundletool')
+    if options.bundle_device_spec and not options.bundletool:
+        parser.error('--bundle-device-spec requires --bundletool')
     if options.upgrade_from and not options.phone_replay:
         parser.error('--upgrade-from requires --phone-replay')
     if options.upgrade_from and options.listing_screenshots:
@@ -933,7 +956,8 @@ if __name__ == '__main__':
         parser.error('Use an Android emulator without an existing Second Brain installation')
     try:
         if options.bundletool:
-            run_release(options.package, options.bundletool, options.phone_replay, options.guided_phone_replay)
+            run_release(options.package, options.bundletool, options.phone_replay, options.guided_phone_replay,
+                        device_spec=options.bundle_device_spec)
         elif options.upgrade_from:
             run_upgrade(options.upgrade_from, options.package, options.phone_replay)
         elif options.minimum_sdk:

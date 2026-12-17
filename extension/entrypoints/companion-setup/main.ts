@@ -1,6 +1,8 @@
 import browser from 'webextension-polyfill';
 import { z } from 'zod';
-import { NATIVE_HOST } from '../../components/native-sync';
+import { NATIVE_HOST, PASSAGE_SYNC_CONFLICT, PASSAGE_SYNC_UNSUPPORTED } from '../../components/native-sync';
+import { captureDate } from '../../components/capture-store';
+import { loadStorage } from '../../components/storage';
 
 const picker = document.querySelector<HTMLSelectElement>('#setup-browser')!;
 const command = document.querySelector<HTMLTextAreaElement>('#install-command')!;
@@ -8,6 +10,10 @@ const commandPanel = document.getElementById('command-panel')!;
 const copyStatus = document.getElementById('copy-status')!;
 const check = document.querySelector<HTMLButtonElement>('#check-connection')!;
 const status = document.getElementById('connection-status')!;
+const syncPanel = document.getElementById('companion-sync')!;
+const syncButton = document.querySelector<HTMLButtonElement>('#sync-saved-pages')!;
+const syncStatus = document.getElementById('companion-sync-status')!;
+const reviewToday = document.querySelector<HTMLAnchorElement>('#review-synced-today')!;
 const tools = document.getElementById('video-tools')!;
 const checkTools = document.querySelector<HTMLButtonElement>('#check-video-tools')!;
 const toolsStatus = document.getElementById('video-tools-status')!;
@@ -40,7 +46,8 @@ async function checkConnection() {
   try {
     const reply = await browser.runtime.sendNativeMessage(NATIVE_HOST, { action: 'ping' }) as { pong?: boolean } | null;
     if (reply?.pong !== true) throw new Error('No companion response');
-    status.textContent = 'Desktop companion connected. Use Sync now in the toolbar to send your saved pages.';
+    status.textContent = 'Desktop companion connected.';
+    syncPanel.hidden = false;
     tools.hidden = false;
     modelSection.hidden = false;
     if (focusVideoTools) {
@@ -49,6 +56,9 @@ async function checkConnection() {
     }
   } catch {
     status.textContent = 'The desktop companion is unavailable. You can still save pages and review them in this browser.';
+    syncPanel.hidden = true;
+    syncStatus.textContent = '';
+    reviewToday.hidden = true;
     tools.hidden = true;
     toolsResults.hidden = true;
     toolsStatus.textContent = '';
@@ -58,6 +68,33 @@ async function checkConnection() {
     choiceStatus.textContent = '';
   } finally {
     check.removeAttribute('aria-disabled');
+  }
+}
+
+async function syncSavedPages() {
+  if (syncPanel.hidden || syncButton.hasAttribute('aria-disabled')) return;
+  syncButton.setAttribute('aria-disabled', 'true');
+  syncStatus.textContent = 'Syncing with the desktop companion…';
+  reviewToday.hidden = true;
+  const unavailable = 'Local sync unavailable. Your saved pages are still in this browser. Check the connection and try again.';
+  try {
+    const result = await browser.runtime.sendMessage({ action: 'syncCaptures' }) as { success?: boolean } | undefined;
+    if (result?.success) {
+      if (syncPanel.hidden) return;
+      syncStatus.textContent = 'Saved pages are synced to the desktop companion.';
+      reviewToday.href = `replay.html?date=${captureDate()}`;
+      reviewToday.hidden = false;
+    } else {
+      const { syncError } = await loadStorage();
+      if (!syncPanel.hidden) {
+        syncStatus.textContent = syncError === PASSAGE_SYNC_CONFLICT || syncError === PASSAGE_SYNC_UNSUPPORTED
+          ? syncError : unavailable;
+      }
+    }
+  } catch {
+    if (!syncPanel.hidden) syncStatus.textContent = unavailable;
+  } finally {
+    syncButton.removeAttribute('aria-disabled');
   }
 }
 
@@ -183,6 +220,7 @@ void browser.runtime.getPlatformInfo().then(({ os }) => {
 }).catch(() => { document.getElementById('unsupported-platform')!.hidden = false; });
 
 check.addEventListener('click', () => { void checkConnection(); });
+syncButton.addEventListener('click', () => { void syncSavedPages(); });
 checkTools.addEventListener('click', () => { void checkVideoReadiness(); });
 checkModel.addEventListener('click', () => { void checkLessonModel(); });
 listModels.addEventListener('click', () => { void chooseModel(); });

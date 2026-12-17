@@ -185,7 +185,7 @@ The phone apps accept links from the share sheet and keep saved links and import
 
 ## Desktop release packages
 
-The packaging workflow builds a Chromium ZIP and per-platform companion archives for Linux x64 and macOS Apple silicon and Intel. To try the release candidate, extract the Chromium ZIP and load its directory from the browser’s Extensions page in Developer Mode (`chrome://extensions` in Chrome, `edge://extensions` in Edge). Open **Desktop companion setup** in the toolbar popup and select your browser. The setup page supplies a command with the extension ID already filled in. Run it from the extracted companion folder. Then choose **Check connection**, followed by **Sync now** in the toolbar popup.
+The packaging workflow builds a Chromium ZIP and per-platform companion archives for Linux x64 and macOS Apple silicon and Intel. To try the release candidate, extract the Chromium ZIP and load its directory from the browser’s Extensions page in Developer Mode (`chrome://extensions` in Chrome, `edge://extensions` in Edge). Open **Desktop companion setup** in the toolbar popup and select your browser. The setup page supplies a command with the extension ID already filled in. Run it from the extracted companion folder. Then choose **Check connection**, **Sync saved pages**, and **Review today** on the setup page.
 
 Use **Check video tools** on that setup page to check browser video and phone export separately before rendering. It uses the same local probes as `second-brain doctor` and reports any missing dependency for each format.
 

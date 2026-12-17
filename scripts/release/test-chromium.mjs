@@ -618,6 +618,7 @@ try {
   await until(() => evaluate(desktopSetup, `document.querySelector('#desktop-install')?.hidden === false
     && document.querySelector('#connection-status')?.textContent.includes('unavailable')`), 'offline companion setup');
   assert.equal(await evaluate(desktopSetup, "document.querySelector('#command-panel').hidden"), true);
+  assert.equal(await evaluate(desktopSetup, "document.querySelector('#companion-sync').hidden"), true);
   assert.equal(await evaluate(desktopSetup, "document.querySelector('#setup-comet').disabled"), true);
   await evaluate(desktopSetup, `(() => {
     const picker = document.querySelector('#setup-browser');
@@ -931,15 +932,33 @@ try {
     rmSync(modelConfig);
   }
   assert.equal(modelRequests, 0, 'Readiness checks should not send prompts');
-  await cdp('Target.closeTarget', { targetId: setupPage.targetId });
   assert.equal(existsSync(path.join(data, 'data.db')), false, 'Checking availability should not create the library');
   console.log('PASS setup checked connection and missing and working video tools without syncing');
   console.log('PASS setup checked cloud settings and model availability without sending a prompt');
   const videoTools = execFileSync(path.join(data, 'bin', 'second-brain'), ['doctor'], { env, encoding: 'utf8', timeout: 30_000 });
   assert.match(videoTools, /Browser video \(WebM\) · Ready/);
   assert.match(videoTools, /Phone replay \(MP4\) · Ready/);
-  await until(() => evaluate(replay, `chrome.runtime.sendMessage({ action: 'syncCaptures' }).then(result => result.success)`),
-    'retry to the installed companion');
+  assert.equal(await evaluate(desktopSetup, "document.querySelector('#companion-sync').hidden"), false);
+  const setupManifest = path.join(profile, 'NativeMessagingHosts', 'com.second_brain.export_host.json');
+  renameSync(setupManifest, setupManifest + '.setup-offline');
+  try {
+    await evaluate(desktopSetup, "document.querySelector('#sync-saved-pages').click()");
+    await until(() => evaluate(desktopSetup, "document.querySelector('#companion-sync-status').textContent.includes('Local sync unavailable')"),
+      'setup sync reports a temporary local connection failure');
+    assert.equal(await evaluate(desktopSetup, "document.querySelector('#review-synced-today').hidden"), true);
+    assert.equal(existsSync(path.join(data, 'data.db')), false);
+  } finally {
+    renameSync(setupManifest + '.setup-offline', setupManifest);
+  }
+  await cdp('Page.bringToFront', {}, desktopSetup);
+  await evaluate(desktopSetup, "document.querySelector('#sync-saved-pages').focus(); document.querySelector('#sync-saved-pages').click()");
+  await until(() => evaluate(desktopSetup, `document.querySelector('#companion-sync-status').textContent.includes('Saved pages are synced')
+    && !document.querySelector('#review-synced-today').hidden`), 'setup sync retries to the installed companion');
+  assert.equal(await evaluate(desktopSetup, "document.activeElement.id"), 'sync-saved-pages');
+  await evaluate(desktopSetup, "document.querySelector('#review-synced-today').click()");
+  await until(() => evaluate(desktopSetup, `new URLSearchParams(location.search).get('date') === ${JSON.stringify(date)}
+    && document.querySelector('#primary-source')?.textContent.includes('Measuring shade')`), 'setup opens today’s synced replay');
+  await cdp('Target.closeTarget', { targetId: setupPage.targetId });
   const database = path.join(data, 'data.db');
   function query(sql, ...params) {
     const db = new DatabaseSync(database, { readOnly: true });
@@ -948,7 +967,7 @@ try {
   }
   assert.equal(query('SELECT source FROM captures WHERE date = ? AND url = ?', date, url)?.source, 'manual');
   assert.ok(readFileSync(database).includes(url));
-  console.log('PASS toolbar capture, offline review, and retry to the installed companion');
+  console.log('PASS toolbar capture, offline review, and setup sync retry opened today’s replay');
 
   for (const choice of ['browser', 'desktop']) {
     const conflictDay = new Date(`${date}T12:00:00Z`);

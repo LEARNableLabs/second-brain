@@ -14,7 +14,17 @@ const DailyResponseSchema = z.object({
   lesson: DailyLessonSchema.nullable(),
   topicClusters: z.array(z.object({ title: z.string(), items: z.array(z.string()) })),
 });
-export const dailyResponseFormat = z.toJSONSchema(DailyResponseSchema);
+export const dailyResponseFormat = z.toJSONSchema(DailyResponseSchema.extend({
+  summary: z.array(z.string().max(140)).min(1).max(4),
+  lesson: DailyLessonSchema.extend({
+    topic: z.string().min(1).max(90),
+    why: z.string().max(420),
+  }).nullable(),
+  topicClusters: z.array(z.object({
+    title: z.string().max(60),
+    items: z.array(z.string().max(96)).max(3),
+  })).max(4),
+}));
 const DailyOverviewSchema = DailyResponseSchema.extend({ lesson: z.unknown() });
 
 type LessonSource = { url: string; text: string };
@@ -154,10 +164,10 @@ export function buildCurationPrompt(
 
   const instructions = structured
     ? `Return a JSON object with three properties:
-- summary: Two to four brief highlights based on the captures. Lead with one memorable idea or concrete application supported by the material. With titles alone, only say what the reader explored. Use [[wikilinks]] when a listed note matches.
+- summary: Two to four brief highlights based on the captures, each at most 140 characters. Lead with one memorable idea or concrete application supported by the material. With titles alone, only say what the reader explored. Use [[wikilinks]] when a listed note matches.
 - lesson: Choose one useful idea from the numbered deep-dive candidates. Favor a reader-selected passage. Set sourceNumber to its capture number. Use null if none of the candidates supports a useful lesson. For a lesson, fill these plain text fields:
 ${lessonInstructions}
-- topicClusters: Up to four objects with a title and an items array of brief descriptions. Group related captures. Use an empty array if there are too few captures to group.
+- topicClusters: Up to four objects with a title (60 characters at most) and an items array containing up to three short descriptions (96 characters each). Group related captures. Use an empty array if there are too few captures to group.
 Do not infer work completed or results from page visits.`
     : `Produce a markdown summary with these sections:
 

@@ -144,8 +144,15 @@ describe('pipeline lifecycle', () => {
       saveContent(db, transit.url, date, { title: transit.title, body: transitEvidence,
         contentType: 'article', wordCount: 22, extractedAt: 2 });
     } finally { closeDatabase(db); }
-    complete.mockImplementationOnce(async prompt => {
+    complete.mockImplementationOnce(async (prompt, format) => {
       expect(Buffer.byteLength(prompt)).toBeLessThan(10_000);
+      expect(format).toMatchObject({ properties: {
+        summary: { maxItems: 4, items: { maxLength: 140 } },
+        topicClusters: { maxItems: 4, items: { properties: {
+          title: { maxLength: 60 },
+          items: { maxItems: 3, items: { maxLength: 96 } },
+        } } },
+      } });
       expect(prompt).toContain('54 captured pages');
       expect(prompt).toContain('Capture 1: Comparing paint samples');
       expect(prompt).toContain('2. Let both samples dry before comparing them.');

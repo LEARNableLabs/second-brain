@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 
 release = Path(__file__).resolve().parent
@@ -30,6 +31,9 @@ with tempfile.TemporaryDirectory(prefix='second-brain-package-test-') as directo
     checksum = archive.with_suffix('.zip.sha256')
     original_checksum = checksum.read_text()
     assert original_checksum == f'{hashlib.sha256(original_zip).hexdigest()}  {archive.name}\n'
+    policy = (release.parents[1] / 'docs/privacy/privacy.html').read_bytes()
+    with zipfile.ZipFile(archive) as package_zip:
+        assert package_zip.read('privacy.html') == policy
 
     relaxed_policy = manifest['content_security_policy']['extension_pages'].replace(
         "connect-src 'self'", "connect-src 'self' https:"
@@ -43,6 +47,14 @@ with tempfile.TemporaryDirectory(prefix='second-brain-package-test-') as directo
         failure = package()
         assert failure.returncode and 'unexpected' in failure.stderr, failure.stderr
     manifest_path.write_text(json.dumps(manifest))
+
+    privacy_path = extension / 'privacy.html'
+    privacy_path.write_bytes(policy + b'\n<!-- stale build -->\n')
+    failure = package()
+    assert failure.returncode and 'privacy notice differs' in failure.stderr, failure.stderr
+    assert archive.read_bytes() == original_zip
+    assert checksum.read_text() == original_checksum
+    privacy_path.write_bytes(policy)
 
     link = extension / 'unrelated-file'
     link.symlink_to(archive)
@@ -60,4 +72,4 @@ with tempfile.TemporaryDirectory(prefix='second-brain-package-test-') as directo
     assert archive.read_bytes() == original_zip
     assert checksum.read_text() == original_checksum
     assert set(output.iterdir()) == {archive, checksum}
-    print('Verified extension checksums, manifest permissions, local content policy, and interrupted archive recovery.')
+    print('Verified extension checksums, permissions, content policy, privacy notice, and archive recovery.')

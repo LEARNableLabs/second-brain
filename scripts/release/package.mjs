@@ -104,6 +104,11 @@ function packageExtension() {
       throw new Error(`Missing packaged extension entry: ${entry}`);
     }
   }
+  const packagedPrivacyPolicy = readFileSync(path.join(directory, 'privacy.html'));
+  const releasePrivacyPolicy = readFileSync(path.join(root, 'docs/privacy/privacy.html'));
+  if (!packagedPrivacyPolicy.equals(releasePrivacyPolicy)) {
+    throw new Error('The packaged extension privacy notice differs from docs/privacy/privacy.html. Rebuild the extension.');
+  }
   const icon = readFileSync(path.join(directory, manifest.icons['128']));
   if (icon.length < 33 || icon.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a'
     || icon.readUInt32BE(16) !== 128 || icon.readUInt32BE(20) !== 128) {

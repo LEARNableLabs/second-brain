@@ -420,8 +420,7 @@ def verify_visit_takeaways(entry, topic):
 
 
 def verify_guided_video_recall(fixture):
-    original = fixture.read_bytes()
-    _, replay = phone_replay_contents(original)
+    original_video, replay = phone_replay_contents(fixture.read_bytes())
     assert 'lesson' not in replay, 'Expected a guided replay without an authored lesson'
     source = next(capture for capture in replay['captures'] if capture['url'] == replay['focusUrl'])
     entry = f"{replay['date']} · Source review"
@@ -480,7 +479,7 @@ def verify_guided_video_recall(fixture):
     find_text(answer)
     tap_text('Back to library')
     tap_text(entry, scroll=True)
-    verify_replay_export(original, replay['date'])
+    verify_replay_export(original_video, replay)
     print('PASS playback opened guided recall offline, restored the source reflection after restart, and preserved the original video', flush=True)
 
 
@@ -493,8 +492,7 @@ def run_release(apks, bundletool, replay, guided_replay=None):
     wait_for(has_no_default_network, 'the offline Android emulator')
     print('PASS installed a non-debuggable APK set on an offline emulator', flush=True)
 
-    original = replay.read_bytes()
-    _, sample = phone_replay_contents(original)
+    original_video, sample = phone_replay_contents(replay.read_bytes())
     lesson = sample['lesson']
     entry = f"{sample['date']} · {lesson['topic']}"
     name = 'second-brain-release-recap'
@@ -523,7 +521,7 @@ def run_release(apks, bundletool, replay, guided_replay=None):
     tap(reveal)
     scroll_to_text(lesson['answer'])
     tap_text('Back to lesson', scroll=True)
-    verify_replay_export(original, sample['date'])
+    verify_replay_export(original_video, sample)
     print('PASS reopened the offline replay from the release APK, revealed the answer on request, '
           'and exported the original lesson and video', flush=True)
     if guided_replay:

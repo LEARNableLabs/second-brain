@@ -7,7 +7,7 @@ final class PhoneReplayImportTests: XCTestCase {
     @MainActor func testDesktopPhoneReplayPlaysAfterOriginalIsRemoved() async throws {
         try await verifyDesktopPhoneReplay(
             resource: "second-brain-sample.second-brain", chapterCount: 8,
-            firstTitle: "Nine captures. One question.", firstLine: "Today's browsing went",
+            firstTitle: "Nine captures. One question.", firstNarrationPrefix: "Today's browsing went",
             recallTitle: "Can you explain the gap?", recallRange: 229.625...229.875
         )
     }
@@ -15,7 +15,7 @@ final class PhoneReplayImportTests: XCTestCase {
     @MainActor func testGeneratedPhoneReplayPlaysAfterOriginalIsRemoved() async throws {
         try await verifyDesktopPhoneReplay(
             resource: "second-brain-five-minute-recap", chapterCount: 7,
-            firstTitle: "What a heat map can’t tell you", firstLine: "You captured 9 sources for this day.",
+            firstTitle: "What a heat map can’t tell you",
             recallTitle: "Check your understanding", recallRange: 150...220
         )
     }
@@ -23,7 +23,7 @@ final class PhoneReplayImportTests: XCTestCase {
     @MainActor func testOccupancyReplayPlaysAndExportsAfterOriginalIsRemoved() async throws {
         try await verifyDesktopPhoneReplay(
             resource: "second-brain-occupancy-replay", chapterCount: 7,
-            firstTitle: "Calculate the seat occupancy rate", firstLine: "You captured 5 sources for this day.",
+            firstTitle: "Calculate the seat occupancy rate",
             recallTitle: "Check your understanding", recallRange: 150...220,
             expected: (topic: "Calculate the seat occupancy rate", captures: 5,
                        answerPhrases: ["seats closed for repair", "only seats in the main hall", "75 percent"])
@@ -31,7 +31,7 @@ final class PhoneReplayImportTests: XCTestCase {
     }
 
     @MainActor private func verifyDesktopPhoneReplay(
-        resource: String, chapterCount: Int, firstTitle: String, firstLine: String,
+        resource: String, chapterCount: Int, firstTitle: String, firstNarrationPrefix: String? = nil,
         recallTitle: String, recallRange: ClosedRange<Double>,
         expected: (topic: String, captures: Int, answerPhrases: [String]) = ("What a heat map can’t tell you", 9, ["The map compares surfaces"])
     ) async throws {
@@ -74,7 +74,9 @@ final class PhoneReplayImportTests: XCTestCase {
         let transcript = try XCTUnwrap(ReplayTranscript.read(from: file))
         XCTAssertEqual(transcript.count, chapterCount)
         XCTAssertEqual(transcript.first?.title, firstTitle)
-        XCTAssertTrue(transcript.first?.speech.first?.hasPrefix(firstLine) == true)
+        let opening = try XCTUnwrap(transcript.first?.speech.joined(separator: " "))
+        let expectedOpening = firstNarrationPrefix ?? lesson.why.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(opening.hasPrefix(expectedOpening), "Unexpected opening narration: \(opening)")
         try await reopened.attachVideo(fixture, to: replay)
         XCTAssertEqual(ReplayPlaybackBookmark(file)?.position, 140)
         let existing = try Data(contentsOf: file)

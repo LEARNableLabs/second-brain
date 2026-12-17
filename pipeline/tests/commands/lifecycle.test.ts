@@ -169,6 +169,14 @@ describe('pipeline lifecycle', () => {
     });
     await recapCommand({ date, scheduled: true });
     expect(complete).toHaveBeenCalledOnce();
+    const note = fs.readFileSync(path.join(outputDir, date + '.md'), 'utf8');
+    const snapshot = note.match(/### Across the day\n([\s\S]*?)\n\n### Executive Summary/)?.[1];
+    expect(snapshot?.split('\n')).toEqual([
+      '- Comparing paint samples · paint.example',
+      '- Visit reference.example page 150 · reference.example',
+      '- Visit music.example page 2 · music.example',
+      '- Visit transit.example page 1 · transit.example',
+    ]);
     const replay = (await readReplay(date, outputDir))!.bundle;
     expect(replay.lesson?.sourceUrl).toBe(transit.url);
     expect(replay.lesson?.answer).toBe(`“${transitEvidence}”`);

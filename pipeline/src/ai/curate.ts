@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { ContentRow } from '../db/content-operations.js';
 import type { CaptureRow } from '../db/operations.js';
+import { escapeMarkdown } from '../generators/markdown.js';
 import { checkGeneratedLesson, GeneratedLessonSchema, lessonInstructions, numberedSentences } from './generated-lesson.js';
 
 export interface CurationResult {
@@ -28,6 +29,7 @@ export const dailyResponseFormat = z.toJSONSchema(DailyResponseSchema.extend({
 const DailyOverviewSchema = DailyResponseSchema.extend({ lesson: z.unknown() });
 
 type LessonSource = { url: string; text: string };
+type BrowsingSample = Pick<CaptureRow, 'title' | 'domain'>;
 
 function curationLabel(text: string, limit: number): string {
   return Array.from(text.replace(/\s+/gu, ' ').trim()).slice(0, limit).join('');
@@ -40,6 +42,12 @@ function scheduledCaptures(
   const rank = (capture: CaptureRow) => savedRank.get(capture.url) ?? (capture.source === 'manual' ? passages.size : passages.size + 1);
   const ordered = captures.slice().reverse().sort((a, b) => rank(a) - rank(b));
   const describe = (capture: CaptureRow) => `${curationLabel(capture.title, 140) || 'Untitled'} (${curationLabel(capture.domain, 60)})`;
+  const representative = new Map<string, BrowsingSample>();
+  for (const capture of ordered) {
+    if (representative.size === 5) break;
+    const domain = capture.domain.toLowerCase();
+    if (!representative.has(domain)) representative.set(domain, capture);
+  }
   const lessonSources: LessonSource[] = [];
   const rows: string[] = [];
   const evidenceDomains = new Set<string>();
@@ -92,17 +100,30 @@ function scheduledCaptures(
   }
   return {
     lessonSources,
+    browsingSample: [...representative.values()],
     items: `${captures.length} captured pages.\n\n## Deep-dive candidates\n\n${rows.join('\n\n') || 'No saved or stored text for a deep dive.'}`
       + (overview.length ? `\n\n## Other browsing captures\n\n${overview.join('\n')}` : ''),
   };
 }
 
-export function formatScheduledCuration(response: string, lessonSources: readonly LessonSource[]): string {
+export function formatScheduledCuration(
+  response: string, lessonSources: readonly LessonSource[], browsingSample: readonly BrowsingSample[] = [],
+): string {
   const { summary, lesson, topicClusters } = DailyOverviewSchema.parse(JSON.parse(response));
   const line = (value: string) => value.replace(/\s+/g, ' ').trim();
   const highlights = summary.map(line).filter(Boolean);
   if (highlights.length === 0) throw new Error('AI response is missing the Highlights section');
-  const lines = ['## Highlights', '', '### Executive Summary', ...highlights.map(item => '- ' + item)];
+  const lines = ['## Highlights'];
+  if (browsingSample.length > 1) {
+    const escapeLabel = (label: string) => escapeMarkdown(label.replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
+    lines.push('', '### Across the day');
+    for (const capture of browsingSample) {
+      const title = escapeLabel(curationLabel(capture.title, 140) || 'Untitled');
+      const domain = escapeLabel(curationLabel(capture.domain, 60));
+      lines.push(`- ${title} · ${domain}`);
+    }
+  }
+  lines.push('', '### Executive Summary', ...highlights.map(item => '- ' + item));
 
   const parsed = DailyLessonSchema.safeParse(lesson);
   if (parsed.success) {
@@ -164,7 +185,7 @@ export function buildCurationPrompt(
 
   const instructions = structured
     ? `Return a JSON object with three properties:
-- summary: Two to four brief highlights based on the captures, each at most 140 characters. Lead with one memorable idea or concrete application supported by the material. With titles alone, only say what the reader explored. Use [[wikilinks]] when a listed note matches.
+- summary: Two to four brief highlights based on the captures, each at most 140 characters. Lead with one memorable idea or concrete application supported by the material. When the day spans several sites, cover different sites across the highlights. With titles alone, only say what the reader explored. Use [[wikilinks]] when a listed note matches.
 - lesson: Choose one useful idea from the numbered deep-dive candidates. Favor a reader-selected passage. Set sourceNumber to its capture number. Use null if none of the candidates supports a useful lesson. For a lesson, fill these plain text fields:
 ${lessonInstructions}
 - topicClusters: Up to four objects with a title (60 characters at most) and an items array containing up to three short descriptions (96 characters each). Group related captures. Use an empty array if there are too few captures to group.
@@ -208,5 +229,5 @@ ${items}
 ## Instructions
 
 ${instructions}`;
-  return { prompt, lessonSources };
+  return { prompt, lessonSources, browsingSample: sources?.browsingSample };
 }

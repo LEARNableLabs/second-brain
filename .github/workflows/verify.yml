@@ -441,18 +441,21 @@ jobs:
           app='.build/device/Build/Products/Release-iphoneos/SecondBrain.app'
           python3 - "$app" "$PRIVACY_POLICY_FIXTURE" <<'PY'
           from pathlib import Path
-          import plistlib, subprocess, sys
+          import plistlib, runpy, subprocess, sys
           app = Path(sys.argv[1])
           share = app / 'PlugIns' / 'SecondBrainShare.appex'
-          assert plistlib.loads((app / 'Info.plist').read_bytes())['SecondBrainPrivacyPolicyURL'] == sys.argv[2]
+          app_info = plistlib.loads((app / 'Info.plist').read_bytes())
+          share_info = plistlib.loads((share / 'Info.plist').read_bytes())
+          assert app_info['SecondBrainPrivacyPolicyURL'] == sys.argv[2]
+          preflight = runpy.run_path('../../scripts/release/export-ios.py')
+          preflight['verify_distribution_targets'](app_info, share_info)
+          preflight['verify_resources'](app, share)
           policy = plistlib.loads(Path('PrivacyInfo.xcprivacy').read_bytes())
           assert any(entry['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryFileTimestamp'
                      and 'C617.1' in entry['NSPrivacyAccessedAPITypeReasons']
                      for entry in policy['NSPrivacyAccessedAPITypes'])
           versions = []
-          for bundle, bundle_id in ((app, 'org.learnablelabs.secondbrain'),
-                                    (share, 'org.learnablelabs.secondbrain.share')):
-              info = plistlib.loads((bundle / 'Info.plist').read_bytes())
+          for bundle, bundle_id, info in ((app, preflight['APP'], app_info), (share, preflight['SHARE'], share_info)):
               assert info['CFBundleIdentifier'] == bundle_id
               versions.append((info['CFBundleShortVersionString'], info['CFBundleVersion']))
               binary = bundle / info['CFBundleExecutable']
@@ -461,7 +464,6 @@ jobs:
               ).splitlines() if line.split()[:1] == ['platform']]
               assert platforms and set(platforms) == {'IOS'}, platforms
               assert 'arm64' in subprocess.check_output(['xcrun', 'lipo', '-archs', binary], text=True).split()
-              assert plistlib.loads((bundle / 'PrivacyInfo.xcprivacy').read_bytes()) == policy
               assert b'SECOND_BRAIN_UI_TEST_LIBRARY' not in binary.read_bytes(), bundle_id
           assert versions[0] == versions[1], versions
           PY

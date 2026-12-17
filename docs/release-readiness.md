@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+The unsigned iOS device build and signed IPA exporter now use the same check for device targets, iPhone and iPad support, and share-extension metadata. Local fixtures rejected a simulator target, an iPhone-only app, an unresolved share-controller class, and activation rules with missing input types. The fixture run also exercised the unsigned workflow's actual check. The built app and signed share sheet still need verification on Apple hardware.
+
 Desktop day removal now retries the SQLite cleanup checkpoint within the existing database timeout. In a disposable Chrome profile, a single removal request waited for a real reader to release its snapshot and then cleared the captured title from the database and its write-ahead log. A longer-lived reader leaves the date blocked and cleanup pending until a retry succeeds. Both cases passed in the 257-test pipeline suite.
 
 The Chromium extension and offline HTML replays now filter captured pages locally by title or site. In Edge with networking disabled, the packaged extension found Europa Clipper by site. The extracted occupancy replay found the cycling workshop by title, opened its source review, and returned to the same filtered list. Chrome for Testing opened a 621-visit fictional archive using the local companion's streamed replay, found its last archive page, showed the empty state for an unmatched query, and restored all visits after clearing it. The same-ID upgrade, 136 extension tests, Linux installer check, and demo packaging checks passed.

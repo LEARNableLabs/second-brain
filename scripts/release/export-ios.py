@@ -54,6 +54,30 @@ def verify_resources(app, share):
             raise ValueError(f"{source.name} in the exported app differs from the release checkout")
 
 
+def verify_distribution_targets(app_info, share_info):
+    for bundle_id, info in ((APP, app_info), (SHARE, share_info)):
+        if info.get("CFBundleSupportedPlatforms") != ["iPhoneOS"]:
+            raise ValueError(f"The exported target {bundle_id} must be built for iOS devices")
+
+    families = app_info.get("UIDeviceFamily")
+    if not isinstance(families, list) or families not in ([1, 2], [2, 1]):
+        raise ValueError("The exported app must support both iPhone and iPad")
+
+    extension = share_info.get("NSExtension")
+    if not isinstance(extension, dict) or extension.get("NSExtensionPointIdentifier") != "com.apple.share-services":
+        raise ValueError("The exported share extension must use the iOS share-services extension point")
+    principal = extension.get("NSExtensionPrincipalClass")
+    if not isinstance(principal, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*\.ShareViewController", principal):
+        raise ValueError("The exported share extension must name its compiled ShareViewController")
+    attributes = extension.get("NSExtensionAttributes")
+    rule = attributes.get("NSExtensionActivationRule") if isinstance(attributes, dict) else None
+    if not isinstance(rule, str) or any(
+        f'UTI-CONFORMS-TO "{content_type}"' not in rule
+        for content_type in ("public.url", "public.text", "public.json", "public.mpeg-4")
+    ):
+        raise ValueError("The exported share extension must declare its URL, text, JSON, and MP4 activation rules")
+
+
 def verify_privacy_policy_link(info):
     address = info.get("SecondBrainPrivacyPolicyURL")
     if isinstance(address, str) and len(address.encode()) <= 16_384 and not any(
@@ -145,6 +169,7 @@ def main():
             share_bundle = app / "PlugIns" / "SecondBrainShare.appex"
             info, app_id = verify_app(app, APP, args.team)
             share, share_id = verify_app(share_bundle, SHARE, args.team)
+            verify_distribution_targets(info, share)
             app_devices = verify_profile(app, APP, args.team, app_id, args.method)
             share_devices = verify_profile(share_bundle, SHARE, args.team, share_id, args.method)
             if args.method == "release-testing":

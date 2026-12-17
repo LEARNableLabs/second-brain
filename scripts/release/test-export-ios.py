@@ -35,12 +35,30 @@ class ExportTests(unittest.TestCase):
         self.entitlements = {}
         for bundle, identifier in ((self.app, exporter.APP), (self.share, exporter.SHARE)):
             bundle.mkdir(parents=True)
-            (bundle / "Info.plist").write_bytes(plistlib.dumps({
+            info = {
                 "CFBundleIdentifier": identifier,
                 "CFBundleVersion": "1",
                 "CFBundleShortVersionString": "0.1.0",
                 "SecondBrainPrivacyPolicyURL": "https://example.org/privacy",
-            }))
+                "CFBundleSupportedPlatforms": ["iPhoneOS"],
+            }
+            if bundle == self.app:
+                info["UIDeviceFamily"] = [1, 2]
+            else:
+                supported = " OR ".join(
+                    f'ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "{content_type}"'
+                    for content_type in ("public.url", "public.text", "public.json", "public.mpeg-4")
+                )
+                info["NSExtension"] = {
+                    "NSExtensionPointIdentifier": "com.apple.share-services",
+                    "NSExtensionPrincipalClass": "SecondBrainShare.ShareViewController",
+                    "NSExtensionAttributes": {
+                        "NSExtensionActivationRule": "SUBQUERY(extensionItems, $item, "
+                        "$item.attributedContentText != nil OR SUBQUERY($item.attachments, $attachment, "
+                        f"{supported}).@count > 0).@count > 0",
+                    },
+                }
+            (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
             self.entitlements[bundle.name] = {
                 "application-identifier": f"{TEAM}.{identifier}",
                 "com.apple.developer.team-identifier": TEAM,
@@ -124,6 +142,38 @@ class ExportTests(unittest.TestCase):
     def test_app_store_requires_the_share_profile(self):
         (self.share / "embedded.mobileprovision").unlink()
         self.export(failure="Missing the provisioning profile")
+
+    def test_export_rejects_simulator_targets_and_iphone_only_apps(self):
+        for bundle, overrides, expected in (
+            (self.app, {"CFBundleSupportedPlatforms": ["iPhoneSimulator"]}, "must be built for iOS devices"),
+            (self.share, {"CFBundleSupportedPlatforms": ["iPhoneSimulator"]}, "must be built for iOS devices"),
+            (self.app, {"UIDeviceFamily": [1]}, "must support both iPhone and iPad"),
+        ):
+            with self.subTest(bundle=bundle.name, overrides=overrides):
+                plist = bundle / "Info.plist"
+                original = plist.read_bytes()
+                plist.write_bytes(plistlib.dumps(plistlib.loads(original) | overrides))
+                try:
+                    self.export(failure=expected)
+                finally:
+                    plist.write_bytes(original)
+
+    def test_export_rejects_incomplete_share_extension_metadata(self):
+        plist = self.share / "Info.plist"
+        info = plistlib.loads(plist.read_bytes())
+        extension = info["NSExtension"]
+        activation = extension["NSExtensionAttributes"]["NSExtensionActivationRule"]
+        for overrides, expected in (
+            ({"NSExtensionPointIdentifier": "com.apple.widgetkit-extension"}, "share-services extension point"),
+            ({"NSExtensionPrincipalClass": "$(PRODUCT_MODULE_NAME).ShareViewController"}, "compiled ShareViewController"),
+            ({"NSExtensionAttributes": {"NSExtensionActivationRule": True}}, "activation rules"),
+            ({"NSExtensionAttributes": {"NSExtensionActivationRule":
+                activation.replace('UTI-CONFORMS-TO "public.mpeg-4"', 'UTI-CONFORMS-TO "public.data"')}},
+             "activation rules"),
+        ):
+            with self.subTest(overrides=overrides):
+                plist.write_bytes(plistlib.dumps(info | {"NSExtension": extension | overrides}))
+                self.export(failure=expected)
 
     def test_release_testing_matches_device_in_both_profiles(self):
         self.write_profile(self.app, ProvisionedDevices=[DEVICE])

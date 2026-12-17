@@ -253,12 +253,17 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertTrue(lessonTitle.waitForExistence(timeout: 10))
         lessonTitle.tap()
         func saveTakeaway(from source: String, answer: String, alreadySaved: Bool = false) {
-            let visit = app.staticTexts[source]
+            let browse = app.descendants(matching: .any)["browse-replay-captures"].firstMatch
+            scrollTo(browse, in: app)
+            browse.tap()
+            let capturesNavigation = app.navigationBars["Captured items"]
+            XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
+            let visit = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", source)).firstMatch
             scrollTo(visit, in: app)
             visit.tap()
             let visitNavigation = app.navigationBars["Source review"]
             XCTAssertTrue(visitNavigation.waitForExistence(timeout: 5))
-            XCTAssertTrue(visit.exists)
+            XCTAssertTrue(app.staticTexts[source].exists)
             let takeaway = app.textViews["Your takeaway"]
             scrollTo(takeaway, in: app)
             takeaway.tap()
@@ -269,6 +274,8 @@ final class SampleReplayTests: XCTestCase {
             let result = alreadySaved ? "This answer is already in your reflection." : "Answer saved to your reflection."
             XCTAssertTrue(app.staticTexts[result].waitForExistence(timeout: 5))
             visitNavigation.buttons.element(boundBy: 0).tap()
+            XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
+            capturesNavigation.buttons.element(boundBy: 0).tap()
             XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         }
 

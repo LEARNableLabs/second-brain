@@ -1040,6 +1040,11 @@ public final class MainActivity extends Activity {
                 }
             }
         }
+        if (!recalling) {
+            int count = replay.captures.length();
+            button("Browse " + count + (count == 1 ? " captured item" : " captured items"),
+                    () -> chooseReplayVisit(id, replay));
+        }
         String sourceLabel = ReplayFile.captureLabel(replay.reviewSource);
         String prompt = lesson == null ? "What did you learn from “" + sourceLabel + "”?" : lesson.optString("question");
         if (lesson == null && !recalling) {
@@ -1099,14 +1104,6 @@ public final class MainActivity extends Activity {
         if (!sample) {
             button("Your reflection", () -> showReflection(replay.date, prompt));
         }
-        if (!recalling) {
-            heading(sample ? "Example visits" : "Captured items");
-            for (int index = 0; index < replay.captures.length(); index++) {
-                JSONObject capture = replay.captures.optJSONObject(index);
-                int position = index;
-                button(ReplayFile.captureLabel(capture), () -> showReplay(id, replay, false, false, position));
-            }
-        }
         namePane(recalling ? "Replay recall" : sample ? "Sample Daily Replay" : lesson == null ? "Source review" : "Daily Replay");
         if (sample) return;
         button("Export replay", () -> {
@@ -1142,6 +1139,21 @@ public final class MainActivity extends Activity {
         button("Remove replay", () -> confirmDeletion("Remove this replay?", () -> {
             try (LocalLibrary library = new LocalLibrary(this)) { library.removeReplay(id); }
         }));
+    }
+
+    private void chooseReplayVisit(String id, ReplayFile replay) {
+        String[] choices = new String[replay.captures.length()];
+        for (int index = 0; index < choices.length; index++) {
+            JSONObject capture = replay.captures.optJSONObject(index);
+            String title = ReplayFile.captureLabel(capture);
+            String domain = capture.optString("domain");
+            choices[index] = domain.isEmpty() || domain.equals(title) ? title : title + "\n" + domain;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(id == null ? "Example visits" : "Captured items")
+                .setItems(choices, (dialog, position) -> showReplay(id, replay, false, false, position))
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void showRecallEvidence(String content, boolean passage) {

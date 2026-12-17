@@ -830,6 +830,8 @@ private struct ReplayView: View {
                 }
             }
             .disabled(removingReplay)
+            Section { capturedItemsLink }
+                .disabled(removingReplay)
             if let lesson = replay.lesson {
                 Section("Understand it") { Text(verbatim: lesson.idea) }
                 if let example = lesson.example { Section("Worked example") { Text(verbatim: example) } }
@@ -855,16 +857,6 @@ private struct ReplayView: View {
             if saved != nil {
                 NavigationLink("Your reflection") {
                     ReflectionView(day: replay.date, prompt: recallPrompt, onChanged: onReflectionChanged)
-                }
-            }
-            Section(saved == nil ? "Example visits" : "Captured items") {
-                ForEach(Array(replay.captures.enumerated()), id: \.offset) { _, capture in
-                    NavigationLink {
-                        ReplayVisitReview(source: capture, day: replay.date, isSample: saved == nil,
-                                          onReflectionChanged: onReflectionChanged)
-                    } label: {
-                        Text(verbatim: capture.label)
-                    }
                 }
             }
             if let saved {
@@ -1017,6 +1009,31 @@ private struct ReplayView: View {
         .onChange(of: scenePhase) { phase in
             if phase != .active { rememberRecallDraft() }
         }
+    }
+
+    private var capturedItemsLink: some View {
+        NavigationLink {
+            List(Array(replay.captures.enumerated()), id: \.offset) { _, capture in
+                NavigationLink {
+                    ReplayVisitReview(source: capture, day: replay.date, isSample: saved == nil,
+                                      onReflectionChanged: onReflectionChanged)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: capture.label)
+                        if !capture.domain.isEmpty && capture.domain != capture.label {
+                            Text(verbatim: capture.domain)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(saved == nil ? "Example visits" : "Captured items")
+            .navigationBarTitleDisplayMode(.inline)
+        } label: {
+            Text(replay.captures.count == 1 ? "Browse 1 captured item" : "Browse \(replay.captures.count) captured items")
+        }
+        .accessibilityIdentifier("browse-replay-captures")
     }
 
     private func beginRecall() {

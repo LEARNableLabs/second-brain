@@ -130,6 +130,8 @@ def scroll_to_text(text, attribute='text', *, backwards=False):
         tree = screen()
         node = find_node(tree, attribute, text)
         scroll_view = find_node(tree, 'class', 'android.widget.ScrollView')
+        if scroll_view is None:
+            scroll_view = find_node(tree, 'class', 'android.widget.ListView')
         return (node, scroll_view) if node is not None or scroll_view is not None else None
 
     def stationary_node():
@@ -399,7 +401,8 @@ def enter_recall_text(description, response):
 
 
 def save_visit_takeaway(title, response):
-    tap_text(title, scroll=True)
+    tap_text(re.compile(r'Browse \d+ captured items?'), scroll=True)
+    tap_text(re.compile(re.escape(title) + r'(?:\s+[^\n]+)?'), scroll=True)
     find_text('Source review')
     enter_recall_text('Your takeaway', response)
     tap_text('Save takeaway to reflection', scroll=True)

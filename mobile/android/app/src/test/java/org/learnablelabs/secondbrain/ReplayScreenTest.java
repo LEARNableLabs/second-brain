@@ -339,7 +339,7 @@ public class ReplayScreenTest {
         String takeaway = "A moon can have an ocean beneath its ice.";
         try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
             click(screen, replay.date + " · " + replay.lesson.getString("topic"));
-            click(screen, "Europa Clipper");
+            chooseVisit(screen, replay, "Europa Clipper");
             label(screen, "Source review");
             label(screen, "Open source");
             assertNull(find(screen.get().findViewById(android.R.id.content), "Watch replay video"));
@@ -388,25 +388,25 @@ public class ReplayScreenTest {
         String title = replay.date + " · " + replay.lesson.getString("topic");
         try (ActivityController<MainActivity> screen = Robolectric.buildActivity(MainActivity.class).setup()) {
             click(screen, title);
-            click(screen, "Europa Clipper");
+            chooseVisit(screen, replay, "Europa Clipper");
             ((EditText) ReflectionHelpers.getField(screen.get(), "visitResponse")).setText("Look for evidence of an ocean.");
             click(screen, "Save takeaway to reflection");
             click(screen, "Back to replay");
-            click(screen, "Streams API concepts");
+            chooseVisit(screen, replay, "Streams API concepts");
             ((EditText) ReflectionHelpers.getField(screen.get(), "visitResponse")).setText("A stream can transform data in chunks.");
             click(screen, "Save takeaway to reflection");
             click(screen, "Back to replay");
         }
         try (ActivityController<MainActivity> reopened = Robolectric.buildActivity(MainActivity.class).setup()) {
             click(reopened, title);
-            click(reopened, "Europa Clipper");
+            chooseVisit(reopened, replay, "Europa Clipper");
             ((EditText) ReflectionHelpers.getField(reopened.get(), "visitResponse")).setText("Check how the instruments infer what is beneath the ice.");
             click(reopened, "Save takeaway to reflection");
             label(reopened, "Answer saved to your reflection.");
             click(reopened, "Save takeaway to reflection");
             label(reopened, "This answer is already in your reflection.");
             click(reopened, "Back to replay");
-            click(reopened, "Streams API concepts");
+            chooseVisit(reopened, replay, "Streams API concepts");
             ((EditText) ReflectionHelpers.getField(reopened.get(), "visitResponse")).setText("A stream can transform data in chunks.");
             click(reopened, "Save takeaway to reflection");
             label(reopened, "This answer is already in your reflection.");
@@ -494,7 +494,7 @@ public class ReplayScreenTest {
             View content = screen.get().findViewById(android.R.id.content);
             assertNull(find(content, "Understand it"));
             assertNull(find(content, "Worked example"));
-            assertNull(find(content, "Example visits"));
+            assertNull(find(content, "Browse " + replay.captures.length() + " captured items"));
             assertNull(find(content, "Read the video transcript"));
             label(screen, "The map measures the surface.");
             TextView answer = label(screen, replay.lesson.getString("answer"));
@@ -1148,6 +1148,22 @@ public class ReplayScreenTest {
 
     private static void click(ActivityController<MainActivity> screen, String text) {
         assertTrue(label(screen, text).performClick());
+    }
+
+    private static void chooseVisit(ActivityController<MainActivity> screen, ReplayFile replay, String title) {
+        click(screen, "Browse " + replay.captures.length() + " captured items");
+        android.widget.ListView visits = ShadowAlertDialog.getLatestAlertDialog().getListView();
+        ListAdapter adapter = visits.getAdapter();
+        assertEquals(replay.captures.length(), adapter.getCount());
+        for (int index = 0; index < adapter.getCount(); index++) {
+            String label = adapter.getItem(index).toString();
+            if (label.equals(title) || label.startsWith(title + "\n")) {
+                assertTrue(visits.performItemClick(null, index, adapter.getItemId(index)));
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                return;
+            }
+        }
+        throw new AssertionError("Could not find capture " + title);
     }
 
     private static TextView label(ActivityController<MainActivity> screen, String text) {

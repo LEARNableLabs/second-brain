@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+Phone replays now open captured pages from a **Browse captured items** control beside the video. The list shows each page title and site, and a selected visit still opens its existing source review. On Android 16, the updated APK imported the fictional occupancy video in airplane mode, removed its transfer file, reopened it after restart, reviewed the cycling workshop from the list, and returned to play the original lesson. All 79 Android tests passed, lint reported five warnings and zero errors, and the unsigned App Bundle validated. The iPhone and iPad navigation and UI test parsed on Linux and still need a simulator run.
+
 Scheduled curation now bounds the summary and topic groups in the local model's response schema. In a 54-capture fictional stress test, the earlier Qwen2.5 1.5B reply reached 1,024 tokens and ended mid-JSON. With the bounded schema and domain-aware candidate order, the cloud-disabled run returned a complete overview in 86 generated tokens. All three highlights still described the archive, which accounted for 50 of the captures. The model left the lesson empty. Daily Replay used the stored seat-occupancy guide, quoted both exclusions and the worked calculation in the captions, and rendered a 300-second replay with all 54 captures.
 
 The scheduled note now opens with **Across the day**, a selection of captured titles from up to five sites. The same cloud-disabled trial showed the archive, waterfront map, audio guide, paint guide, and concert occupancy guide. The note kept the full browsing log, and Daily Replay still focused on the occupancy guide.

@@ -16,6 +16,10 @@ it('opens the bundled sample without reading the browser library or contacting t
   window.history.replaceState(null, '', '?sample=1');
   const playback = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  const downloads: { file: string; url: string }[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push({ file: this.download, url: this.href });
+  });
   chrome.runtime.sendNativeMessage = vi.fn() as any;
 
   await import('../entrypoints/replay/main');
@@ -27,10 +31,20 @@ it('opens the bundled sample without reading the browser library or contacting t
   expect(chrome.storage.local.get).not.toHaveBeenCalled();
   expect(chrome.runtime.sendNativeMessage).not.toHaveBeenCalled();
 
+  const phoneDownload = document.querySelector<HTMLButtonElement>('#save-phone-video')!;
+  expect(phoneDownload.hidden).toBe(false);
+  phoneDownload.click();
+  expect(downloads).toEqual([{
+    file: 'second-brain-sample.second-brain.mp4',
+    url: 'chrome-extension://mock-id/demo/heat-map.second-brain.mp4',
+  }]);
+  expect(playback).not.toHaveBeenCalled();
+
   const picker = document.querySelector<HTMLSelectElement>('#focus-source')!;
   picker.value = picker.options[1].value;
   picker.dispatchEvent(new Event('change'));
   expect(document.querySelector<HTMLElement>('#replay-video')?.hidden).toBe(true);
+  expect(phoneDownload.hidden).toBe(true);
   expect(document.querySelector<HTMLElement>('#worked-example')?.hidden).toBe(true);
   expect(document.querySelector('#primary-source')?.textContent).toContain(picker.options[1].text);
   picker.value = '';
@@ -45,6 +59,7 @@ it('opens the bundled sample without reading the browser library or contacting t
   expect(player.querySelector('track')?.getAttribute('src')).toBe('chrome-extension://mock-id/demo/heat-map.vtt');
   expect(player.hidden).toBe(false);
   expect(playback).toHaveBeenCalledOnce();
+  expect(phoneDownload.parentElement?.id).toBe('video-actions');
 
   const visitsButton = document.querySelector<HTMLButtonElement>('#sources-from-video')!;
   const visitsDialog = document.querySelector<HTMLDialogElement>('#sources-dialog')!;

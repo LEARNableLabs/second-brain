@@ -96,7 +96,8 @@ function packageExtension() {
   validateContentPolicy(manifest);
   for (const entry of [
     manifest.action?.default_popup, manifest.background?.service_worker, manifest.icons?.['128'], 'replay.html',
-    'capture-setup.html', 'companion-setup.html', 'demo/heat-map.webm', 'demo/heat-map.vtt', 'privacy.html',
+    'capture-setup.html', 'companion-setup.html', 'demo/heat-map.webm', 'demo/heat-map.vtt', 'demo/heat-map.second-brain.mp4',
+    'privacy.html',
   ]) {
     if (!entry || path.isAbsolute(entry) || entry.split('/').includes('..')
       || !existsSync(path.join(directory, entry)) || !statSync(path.join(directory, entry)).isFile()) {

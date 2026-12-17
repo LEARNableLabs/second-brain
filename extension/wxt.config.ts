@@ -1,16 +1,22 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
+import { readBundledSampleVideo } from '../pipeline/src/replay/bundled-sample-video.js';
 
 const iconFiles = { '16': 'icon-16.png', '48': 'icon-48.png', '128': 'icon-128.png' };
 
 export default defineConfig({
   srcDir: '.',
   hooks: {
-    'build:publicAssets': (wxt, assets) => {
+    'build:publicAssets': async (wxt, assets) => {
       assets.push({
         absoluteSrc: resolve(wxt.config.root, '../docs/privacy/privacy.html'),
         relativeDest: 'privacy.html',
       });
+      await mkdir(wxt.config.wxtDir, { recursive: true });
+      const sample = resolve(wxt.config.wxtDir, 'heat-map.second-brain.mp4');
+      await writeFile(sample, await readBundledSampleVideo('phone-replay'));
+      assets.push({ absoluteSrc: sample, relativeDest: 'demo/heat-map.second-brain.mp4' });
     },
   },
   manifest: ({ command, manifestVersion }) => ({

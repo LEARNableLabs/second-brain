@@ -63,6 +63,7 @@ const confirmation = document.querySelector<HTMLDialogElement>('#remove-confirma
 const sampleLink = document.querySelector<HTMLAnchorElement>('#sample-link')!;
 const query = new URLSearchParams(location.search);
 const sampleMode = query.get('sample') === '1';
+const phoneDownloadStarted = 'Phone replay download started. Move the MP4 to your phone, then choose Import replay in Second Brain.';
 const reviewQuestion = 'Without looking back, what makes your example a good fit for the idea?';
 const editor = sampleMode ? undefined : prepareReflectionEditor((date, link) => {
   dateInput.value = date;
@@ -325,8 +326,7 @@ function showSelectedSource(): string {
 }
 
 function refreshReplayMedia() {
-  const hadVideoFocus = document.activeElement === player || document.activeElement === chapterSelect
-    || document.activeElement === recallFromVideo || document.activeElement === sourcesFromVideo
+  const hadVideoFocus = document.activeElement === player || videoActions.contains(document.activeElement)
     || transcript.contains(document.activeElement);
   clearVideo();
   const cached = !focusSource.value && !sourceLessonActive && daily?.video;
@@ -335,7 +335,7 @@ function refreshReplayMedia() {
   const canRender = source && daily?.videoSources?.includes(source.url);
   videoSection.hidden = !awaitingSync && !cached && !canRender;
   watchVideo.hidden = Boolean(awaitingSync);
-  savePhoneVideo.hidden = Boolean(awaitingSync) || !canRender || !daily?.phoneVideo;
+  savePhoneVideo.hidden = sampleMode ? !cached : Boolean(awaitingSync) || !canRender || !daily?.phoneVideo;
   watchVideo.textContent = sampleMode ? 'Watch the five-minute sample'
     : cached ? 'Watch replay video' : 'Make video for this source';
   if (sampleMode && cached) showTranscript(sampleTranscript);
@@ -523,6 +523,7 @@ function clearVideo(keepTranscript = false) {
   mediaURLs = [];
   player.hidden = true;
   videoActions.hidden = true;
+  if (sampleMode && savePhoneVideo.parentElement === videoActions) watchVideo.after(savePhoneVideo);
   recallFromVideo.hidden = true;
   sourcesFromVideo.hidden = true;
   chapterControls.hidden = true;
@@ -550,6 +551,7 @@ function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapte
   player.hidden = false;
   recallFromVideo.hidden = !displayed || !replaySource(displayed);
   sourcesFromVideo.hidden = !displayed?.captures.length;
+  if (sampleMode) videoActions.append(savePhoneVideo);
   videoActions.hidden = chapterControls.hidden && recallFromVideo.hidden && sourcesFromVideo.hidden;
   watchVideo.hidden = true;
   videoStatus.textContent = '';
@@ -591,7 +593,12 @@ continueWithText.addEventListener('click', () => {
 async function requestVideo(forPhone: boolean) {
   if (videoSection.hidden || (forPhone && savePhoneVideo.hidden)) return;
   if (sampleMode) {
-    playVideo(browser.runtime.getURL('demo/heat-map.webm'), browser.runtime.getURL('demo/heat-map.vtt'), sampleChapters);
+    if (forPhone) {
+      downloadFile('second-brain-sample.second-brain.mp4', browser.runtime.getURL('demo/heat-map.second-brain.mp4'));
+      videoStatus.textContent = phoneDownloadStarted;
+    } else {
+      playVideo(browser.runtime.getURL('demo/heat-map.webm'), browser.runtime.getURL('demo/heat-map.vtt'), sampleChapters);
+    }
     return;
   }
   if (!displayed || videoLoad) return;
@@ -627,7 +634,7 @@ async function requestVideo(forPhone: boolean) {
     if (controller.signal.aborted) return;
     if (forPhone) {
       downloadBlob(`${date}.second-brain.mp4`, loaded.video);
-      videoStatus.textContent = 'Phone replay download started. On your phone, open Second Brain and choose Import replay.';
+      videoStatus.textContent = phoneDownloadStarted;
     } else {
       showTranscript(loaded.transcript);
       if (!lessonRecall.open && (document.activeElement === focusWhenRequested || document.activeElement === watchVideo)) {
@@ -856,11 +863,15 @@ function downloadJson(file: string, data: object) {
 
 function downloadBlob(file: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
+  downloadFile(file, url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadFile(file: string, url: string) {
   const link = document.createElement('a');
   link.href = url;
   link.download = file;
   link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 document.getElementById('download')!.addEventListener('click', () => {

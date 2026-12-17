@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { readReplayChapters } from '@second-brain/shared/schemas';
-import { sampleReplay, sampleTranscript } from '@second-brain/shared/sample-replay';
+import { sampleReplay } from '@second-brain/shared/sample-replay';
 import { localDate, parseDate } from '../config/date.js';
 import { getOutputDir, loadConfig, type Config } from '../config/reader.js';
 import { dailyVideoEnabled } from '../config/daily-video.js';
@@ -9,7 +9,7 @@ import { finishRecap, getRecapRevision, isRecapRevisionCurrent, takeOlderRecap, 
 import { renderDemoRecap, renderRecap } from '../generators/recap.js';
 import { saveDayNote } from '../generators/writer.js';
 import type { DayPublishCheck } from '../privacy/publish-day.js';
-import { phoneReplayBox } from '../replay/phone-video.js';
+import { readBundledSampleVideo } from '../replay/bundled-sample-video.js';
 import { readReplay } from '../replay/read.js';
 import { buildReplayStoryboard } from '../replay/storyboard.js';
 import { renderStandalonePhoneReplay, saveReplayVideo } from '../replay/video.js';
@@ -37,13 +37,9 @@ export async function recapCommand(options: RecapOptions): Promise<void> {
   }
   if (options.demo) {
     const video = (options.video || options.mp4)
-      ? await fs.readFile(new URL('../../../mobile/demo/res/raw/sample_replay_video.mp4', import.meta.url))
+      ? await readBundledSampleVideo(options.mp4 ? 'phone-replay' : 'video')
       : undefined;
-    if (options.mp4 && video) {
-      const scenes = sampleTranscript.map(({ title, paragraphs }) => ({ title, speech: paragraphs }));
-      process.stdout.write(Buffer.concat([video, phoneReplayBox(sampleReplay, scenes)]));
-    }
-    else process.stdout.write(renderDemoRecap(video));
+    process.stdout.write(options.mp4 && video ? video : renderDemoRecap(video));
     return;
   }
 

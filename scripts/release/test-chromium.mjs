@@ -388,6 +388,10 @@ try {
   const sampleTarget = await findTarget(origin + '/replay.html?sample=1');
   const sample = await attach(sampleTarget.targetId);
   await until(() => evaluate(sample, "document.querySelector('#mode')?.textContent.includes('Fictional activity')"), 'sample lesson');
+  await cdp('Network.enable', {}, sample);
+  await cdp('Network.emulateNetworkConditions', {
+    offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+  }, sample);
   assert.equal(await evaluate(sample, "!document.querySelector('#worked-example').hidden && document.querySelector('#example').textContent.includes('45°C')"), true);
   await evaluate(sample, "document.querySelector('#video-transcript summary').click()");
   assert.equal(await evaluate(sample, `document.querySelector('#video-transcript').matches('[open]:not([hidden])')
@@ -411,6 +415,27 @@ try {
   assert.equal(await evaluate(sample, "!document.querySelector('#replay-video').hidden && !document.querySelector('#worked-example').hidden"), true);
   assert.equal(await evaluate(sample, "document.querySelectorAll('#sources > li').length"), 9);
   assert.equal(await evaluate(sample, "document.querySelector('#personal-replay-settings').hidden"), true);
+  const samplePhone = execFileSync(path.join(companion, 'runtime/node'), [
+    path.join(companion, 'pipeline/bin/second-brain.js'), 'recap', '--demo', '--mp4',
+  ], { env, maxBuffer: 8 * 1024 * 1024 });
+  const sampleDownloadDir = path.join(temporary, 'sample-phone-download');
+  mkdirSync(sampleDownloadDir);
+  const sampleDownloaded = path.join(sampleDownloadDir, 'second-brain-sample.second-brain.mp4');
+  await cdp('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: sampleDownloadDir });
+  try {
+    await cdp('Page.bringToFront', {}, sample);
+    await evaluate(sample, "document.querySelector('#save-phone-video').focus()");
+    assert.equal(await evaluate(sample, 'document.activeElement.id'), 'save-phone-video');
+    await cdp('Input.dispatchKeyEvent', {
+      type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r',
+    }, sample);
+    await cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }, sample);
+    await until(() => existsSync(sampleDownloaded) && readFileSync(sampleDownloaded).equals(samplePhone),
+      'download the same phone replay the companion packages, with networking disabled');
+  } finally {
+    await cdp('Browser.setDownloadBehavior', { behavior: 'default' });
+  }
+  console.log('PASS the packaged sample downloaded its portable MP4 by keyboard without a companion or network connection');
   await evaluate(sample, "document.querySelector('#watch-video').click()");
   await until(() => evaluate(sample, `(() => {
     const player = document.querySelector('#video-player');
@@ -487,10 +512,10 @@ try {
       const video = document.querySelector('#video-player');
       return !video.seeking && video.readyState >= 2 && Math.abs(video.currentTime - 53) < 0.1;
     })()`), 'sample screenshot frame');
-    assert.ok(await evaluate(sample, `['.hero', '#video-player', '#video-chapters', '#recall-from-video', '#sources-from-video'].every(selector => {
+    assert.ok(await evaluate(sample, `['.hero', '#video-player', '#video-chapters', '#recall-from-video', '#sources-from-video', '#save-phone-video'].every(selector => {
       const { width, height, top, bottom } = document.querySelector(selector).getBoundingClientRect();
       return width > 0 && height > 0 && top >= 0 && bottom <= innerHeight;
-    })`), 'The lesson, video, chapter menu, recall, and visits must fit in the listing screenshot');
+    })`), 'The lesson, video, and all video controls must fit in the listing screenshot');
     await captureListingScreenshot(sample, sampleScreenshot);
   }
   if (recallScreenshot) {

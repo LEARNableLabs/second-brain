@@ -34,16 +34,17 @@ Verify a fresh download on a clean Mac with Gatekeeper enabled. Mount the image,
 
 ### Sign an Android App Bundle
 
-Build the unsigned bundle from `mobile/android` with `gradle :app:bundleRelease`. From the repository root, run the signer with JDK 17 and Python 3 available. Set `SECOND_BRAIN_ANDROID_KEYSTORE` to the upload keystore path and `SECOND_BRAIN_ANDROID_KEY_ALIAS` to the alias in that keystore. Set `SECOND_BRAIN_ANDROID_STORE_PASSWORD` and `SECOND_BRAIN_ANDROID_KEY_PASSWORD` in the shell environment through your secret manager or a hidden prompt. Keep the upload key outside the source tree.
+Build the unsigned bundle from `mobile/android` with `gradle :app:bundleRelease`. From the repository root, run the signer with JDK 17 and Python 3 available. Use the bundletool JAR and SHA-256 check from the verification workflow. Set `SECOND_BRAIN_ANDROID_KEYSTORE` to the upload keystore path and `SECOND_BRAIN_ANDROID_KEY_ALIAS` to the alias in that keystore. Set `SECOND_BRAIN_ANDROID_STORE_PASSWORD` and `SECOND_BRAIN_ANDROID_KEY_PASSWORD` in the shell environment through your secret manager or a hidden prompt. Keep the upload key outside the source tree. [Android verification workflow](../.github/workflows/verify.yml)
 
 ```sh
 mkdir -p dist/release
 bash scripts/release/sign-android.sh \
   mobile/android/app/build/outputs/bundle/release/app-release.aab \
-  dist/release/SecondBrain.aab
+  dist/release/SecondBrain.aab \
+  /path/to/bundletool.jar
 ```
 
-Run the signer from the checkout used to build the bundle. It checks the packaged privacy notice, sample lesson, storyboard, and video against the checkout. It verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+Run the signer from the checkout used to build the bundle. It checks the packaged privacy notice, sample lesson, storyboard, and video against the checkout. Before signing, it validates the bundle and checks the application ID, Android API levels, Internet permission, debugging, and backup settings. It verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
 
 ### Export an iPhone archive
 

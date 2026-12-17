@@ -133,6 +133,13 @@ jobs:
                   assert package.read(prefix + 'assets/sample-replay.json') == lesson
                   assert package.read(prefix + 'assets/sample-storyboard.json') == storyboard
           PY
+      - name: Download and verify bundletool for signing
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output bundletool.jar
+          printf '%s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum --check
       - name: Verify the release bundle signing path
         env:
           SECOND_BRAIN_ANDROID_KEY_ALIAS: verification
@@ -145,8 +152,9 @@ jobs:
           keytool -genkeypair -noprompt -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 2 \
             -alias "$SECOND_BRAIN_ANDROID_KEY_ALIAS" -dname 'CN=Second Brain package verification' \
             -keystore "$SECOND_BRAIN_ANDROID_KEYSTORE" -storepass:env SECOND_BRAIN_ANDROID_STORE_PASSWORD
-          bash ../../scripts/release/sign-android.sh app/build/outputs/bundle/release/app-release.aab "$signing_dir/verified.aab"
-          if bash ../../scripts/release/sign-android.sh "$signing_dir/verified.aab" "$signing_dir/second.aab"; then
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          bash ../../scripts/release/sign-android.sh app/build/outputs/bundle/release/app-release.aab "$signing_dir/verified.aab" "$bundletool"
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/verified.aab" "$signing_dir/second.aab" "$bundletool"; then
             echo 'The signing script accepted an already signed bundle'
             exit 1
           fi
@@ -162,12 +170,31 @@ jobs:
                       data = bytes([data[0] ^ 1]) + data[1:]
                   stale.writestr(item, data)
           PY
-          if bash ../../scripts/release/sign-android.sh "$signing_dir/stale.aab" "$signing_dir/stale-signed.aab" > "$signing_dir/stale.log" 2>&1; then
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/stale.aab" "$signing_dir/stale-signed.aab" "$bundletool" > "$signing_dir/stale.log" 2>&1; then
             echo 'The signing script accepted a stale privacy notice'
             exit 1
           fi
           grep -F 'base/assets/privacy.html in the Android App Bundle differs' "$signing_dir/stale.log"
           test ! -e "$signing_dir/stale-signed.aab"
+          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/wrong-app.aab" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          app_id = b'org.learnablelabs.secondbrain'
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as wrong:
+              for item in original.infolist():
+                  data = original.read(item)
+                  if item.filename == 'base/manifest/AndroidManifest.xml':
+                      assert app_id in data
+                      data = data.replace(app_id, b'org.learnablelabs.secondbraim')
+                  wrong.writestr(item, data)
+          PY
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/wrong-app.aab" "$signing_dir/wrong-app-signed.aab" "$bundletool" > "$signing_dir/wrong-app.log" 2>&1; then
+            echo 'The signing script accepted the wrong application ID'
+            exit 1
+          fi
+          grep -F 'does not declare the Second Brain application and SDK' "$signing_dir/wrong-app.log"
+          test ! -e "$signing_dir/wrong-app-signed.aab"
       - uses: actions/upload-artifact@v4
         with:
           name: second-brain-android-debug-apk

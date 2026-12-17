@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -ne 2 ]; then
-  echo 'Usage: bash scripts/release/sign-android.sh UNSIGNED.aab SIGNED.aab' >&2
+if [ "$#" -ne 3 ]; then
+  echo 'Usage: bash scripts/release/sign-android.sh UNSIGNED.aab SIGNED.aab BUNDLETOOL.jar' >&2
   exit 2
 fi
 : "${SECOND_BRAIN_ANDROID_KEYSTORE:?Set the path to the Play upload keystore}"
@@ -12,10 +12,13 @@ fi
 
 unsigned="$1"
 destination="$2"
-if [ ! -f "$unsigned" ] || [ ! -f "$SECOND_BRAIN_ANDROID_KEYSTORE" ]; then
-  echo 'The unsigned bundle and upload keystore must be readable files.' >&2
-  exit 2
-fi
+bundletool="$3"
+for input in "$unsigned" "$SECOND_BRAIN_ANDROID_KEYSTORE" "$bundletool"; do
+  if [ ! -f "$input" ] || [ ! -r "$input" ]; then
+    echo 'The unsigned bundle, upload keystore, and bundletool JAR must be readable files.' >&2
+    exit 2
+  fi
+done
 if [ -e "$destination" ] || [ -L "$destination" ]; then
   echo 'Choose a new path for the signed bundle.' >&2
   exit 2
@@ -37,6 +40,9 @@ with ZipFile(sys.argv[1]) as bundle:
     names = bundle.namelist()
     if len(names) != len(set(names)) or not {"BundleConfig.pb", "base/manifest/AndroidManifest.xml"}.issubset(names):
         sys.exit("Choose an unsigned Android App Bundle built by Gradle.")
+    if any(name != "base/manifest/AndroidManifest.xml" and name.endswith("/manifest/AndroidManifest.xml")
+           for name in names):
+        sys.exit("The Android App Bundle contains an unexpected feature module.")
     if any(re.fullmatch(r"META-INF/(SIG-[^/]+|[^/]+\.(SF|RSA|DSA|EC))", name, re.I) for name in names):
         sys.exit("The input already has a signature. Build a new unsigned bundle.")
     repository = Path(sys.argv[2])
@@ -50,6 +56,32 @@ with ZipFile(sys.argv[1]) as bundle:
         if member not in names or bundle.getinfo(member).file_size != len(expected) or bundle.read(member) != expected:
             sys.exit(f"{member} in the Android App Bundle differs from the release checkout.")
 PY
+
+bundletool_command=(env -u SECOND_BRAIN_ANDROID_STORE_PASSWORD -u SECOND_BRAIN_ANDROID_KEY_PASSWORD
+                    java -jar "$bundletool")
+"${bundletool_command[@]}" dump manifest --bundle="$archive" > "$staging/manifest.xml"
+python3 - "$staging/manifest.xml" <<'PY'
+import sys
+from xml.etree import ElementTree
+
+android = "{http://schemas.android.com/apk/res/android}"
+manifest = ElementTree.parse(sys.argv[1]).getroot()
+app = manifest.find("application")
+sdk = manifest.find("uses-sdk")
+if manifest.get("package") != "org.learnablelabs.secondbrain" or app is None or sdk is None:
+    sys.exit("The Android App Bundle does not declare the Second Brain application and SDK.")
+if (sdk.get(android + "minSdkVersion"), sdk.get(android + "targetSdkVersion")) != ("26", "36"):
+    sys.exit("The Android App Bundle has unexpected SDK levels.")
+if any(permission.tag.startswith("uses-permission")
+       and permission.get(android + "name") == "android.permission.INTERNET" for permission in manifest):
+    sys.exit("The Android App Bundle declares Internet permission.")
+if (app.get(android + "allowBackup"), app.get(android + "fullBackupContent"),
+    app.get(android + "dataExtractionRules")) != ("false", "false", "@xml/local_data_rules"):
+    sys.exit("The Android App Bundle is missing its local data backup controls.")
+if app.get(android + "debuggable", "false") != "false":
+    sys.exit("The Android App Bundle permits debugging.")
+PY
+"${bundletool_command[@]}" validate --bundle="$archive"
 
 keystore=(-keystore "$SECOND_BRAIN_ANDROID_KEYSTORE" -storepass:env SECOND_BRAIN_ANDROID_STORE_PASSWORD)
 jarsigner "${keystore[@]}" -keypass:env SECOND_BRAIN_ANDROID_KEY_PASSWORD \

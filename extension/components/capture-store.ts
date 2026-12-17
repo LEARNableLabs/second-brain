@@ -7,6 +7,7 @@ const prefix = 'captures:';
 const removalPrefix = 'removedDay:';
 const reflectionPrefix = 'reflection:';
 const recallDraftPrefix = 'recallDraft:';
+const playbackPrefix = 'playback:';
 const layoutKey = 'captureLayout';
 const StoredCaptureSchema = CaptureEntrySchema.extend({ acknowledged: z.boolean().optional() });
 const DaySchema = z.array(StoredCaptureSchema);
@@ -21,6 +22,8 @@ const ReflectionDraftSchema = z.object({
 });
 const ReflectionSchema = ReflectionDraftSchema.extend({ revision: z.uuid() });
 const RecallDraftsSchema = z.array(z.object({ url: z.url(), prompt: z.string(), text: z.string().max(REFLECTION_LIMIT) }));
+const PlaybackKeySchema = z.string().regex(/^[0-9a-f]{64}$/u);
+const PlaybackPositionsSchema = z.record(PlaybackKeySchema, z.number().min(5));
 type RecallDraftContext = { date: string; url: string; prompt: string };
 export type ReplayReflection = z.infer<typeof ReflectionSchema>;
 
@@ -148,6 +151,7 @@ export async function restoreBrowserBackup(data: unknown) {
         if (current.length === 0 && state[reflectionPrefix + date] == null) {
           update[removalPrefix + date] = 'archived';
           update[recallDraftPrefix + date] = null;
+          update[playbackPrefix + date] = null;
           result.archivedDates++;
         } else {
           result.excludedDates++;
@@ -190,6 +194,27 @@ export function getCaptureDates(): Promise<string[]> {
     await migrateLegacy();
     const keys = await storageKeys();
     return keys.filter(key => key.startsWith(prefix)).map(key => key.slice(prefix.length)).sort();
+  });
+}
+
+export async function readPlaybackPosition(date: string, video: string): Promise<number | undefined> {
+  const key = playbackPrefix + z.iso.date().parse(date);
+  const values = await browser.storage.local.get([key, removalPrefix + date]);
+  if (isRemoval(values[removalPrefix + date])) return;
+  return PlaybackPositionsSchema.parse(values[key] ?? {})[PlaybackKeySchema.parse(video)];
+}
+
+export function writePlaybackPosition(date: string, video: string, seconds: number | undefined): Promise<void> {
+  return withCaptureLock(async () => {
+    const key = playbackPrefix + z.iso.date().parse(date);
+    const values = await browser.storage.local.get([key, removalPrefix + date]);
+    if (isRemoval(values[removalPrefix + date])) return;
+    const positions = PlaybackPositionsSchema.parse(values[key] ?? {});
+    const digest = PlaybackKeySchema.parse(video);
+    if (seconds === undefined) delete positions[digest];
+    else positions[digest] = seconds;
+    if (Object.keys(positions).length) await browser.storage.local.set({ [key]: PlaybackPositionsSchema.parse(positions) });
+    else await browser.storage.local.remove(key);
   });
 }
 
@@ -307,6 +332,7 @@ export function recordDayRemoval(date: string, state: Exclude<DayRemoval, 'archi
       [prefix + date]: [],
       [reflectionPrefix + date]: null,
       [recallDraftPrefix + date]: null,
+      [playbackPrefix + date]: null,
       dwellTimestamps: remaining,
     });
   });

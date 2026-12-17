@@ -1155,7 +1155,41 @@ try {
   const firstStep = captionText.indexOf(workedSteps[0]);
   assert.ok(firstStep >= 0, 'The worked example should appear in the local captions');
   assert.deepEqual(captionText.slice(firstStep, firstStep + workedSteps.length), workedSteps);
-  console.log('PASS real browser playback with separate narration cues for the worked example');
+  const playbackKey = 'playback:' + date;
+  const playbackSeconds = `chrome.storage.local.get(${JSON.stringify(playbackKey)}).then(state =>
+    Object.values(state[${JSON.stringify(playbackKey)}] ?? {}))`;
+  await evaluate(replay, `(() => {
+    const player = document.querySelector('#video-player');
+    player.pause();
+    player.currentTime = 135.25;
+  })()`);
+  await until(async () => (await evaluate(replay, playbackSeconds)).includes(135), 'a local playback bookmark');
+  const { targetId: resumedTarget } = await cdp('Target.createTarget', { url: `${origin}/replay.html?date=${date}` });
+  try {
+    const resumed = await attach(resumedTarget);
+    await cdp('Page.bringToFront', {}, resumed);
+    await cdp('Network.enable', {}, resumed);
+    await cdp('Network.emulateNetworkConditions', {
+      offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0,
+    }, resumed);
+    await until(() => evaluate(resumed, `!document.querySelector('#replay-video').hidden
+      && document.querySelector('#topic').textContent === 'Compare two places fairly'`), 'the bookmarked replay in a fresh tab');
+    await evaluate(resumed, "document.querySelector('#watch-video').focus(); document.querySelector('#watch-video').click()");
+    await until(() => evaluate(resumed, `(() => {
+      const player = document.querySelector('#video-player');
+      return player.readyState >= 2 && !player.seeking && Math.abs(player.currentTime - 135) < 2;
+    })()`), 'the bookmarked position playing offline in a fresh tab', 35_000);
+    await evaluate(resumed, `(() => {
+      const player = document.querySelector('#video-player');
+      player.pause();
+      player.currentTime = player.duration - 1;
+    })()`);
+    await until(async () => (await evaluate(resumed, playbackSeconds)).length === 0, 'clear playback progress at the end');
+  } finally {
+    await cdp('Target.closeTarget', { targetId: resumedTarget });
+    await cdp('Page.bringToFront', {}, replay);
+  }
+  console.log('PASS separate narration cues and offline playback resumed in a fresh tab and cleared at the end');
 
   await evaluate(replay, "document.querySelector('#day-form').requestSubmit()");
   await until(() => evaluate(replay, `document.querySelector('#topic').textContent === 'Compare two places fairly'

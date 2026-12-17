@@ -13,8 +13,8 @@ import {
 } from '../../components/replay-reminders';
 import {
   captureDate, changedDayRemoval, createBrowserBackup, getCaptureDates, getReflection, hasReflectionChange,
-  listReflectionDates, readRecallDraft, recordDayRemoval,
-  REFLECTION_LIMIT, restoreBrowserBackup, writeRecallDraft, type DayRemoval,
+  listReflectionDates, readPlaybackPosition, readRecallDraft, recordDayRemoval,
+  REFLECTION_LIMIT, restoreBrowserBackup, writePlaybackPosition, writeRecallDraft, type DayRemoval,
 } from '../../components/capture-store';
 
 const form = document.querySelector<HTMLFormElement>('#day-form')!;
@@ -89,8 +89,10 @@ let removalState: DayRemoval | undefined;
 let openingDay = false;
 const removingDates = new Set<string>();
 let videoLoad: AbortController | undefined;
-type ReadyReplayVideo = Awaited<ReturnType<typeof loadReplayVideo>>;
+type PlaybackPosition = { date: string; digest: string; seconds?: number };
+type ReadyReplayVideo = Awaited<ReturnType<typeof loadReplayVideo>> & { playback?: PlaybackPosition };
 let readyVideo: ReadyReplayVideo | undefined;
+let activePlayback: PlaybackPosition | undefined;
 let mediaURLs: string[] = [];
 let recallKey = '';
 let activeRecall: (Parameters<typeof readRecallDraft>[0] & { loaded: boolean; edited: boolean }) | undefined;
@@ -520,6 +522,8 @@ function clearVideo(keepTranscript = false) {
   videoLoad = undefined;
   readyVideo = undefined;
   continueWithText.hidden = true;
+  savePlaybackPosition();
+  activePlayback = undefined;
   if (player.hasAttribute('src')) {
     player.removeAttribute('src');
     player.replaceChildren();
@@ -541,7 +545,7 @@ function clearVideo(keepTranscript = false) {
   videoStatus.textContent = '';
 }
 
-function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapter[]) {
+function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapter[], playback?: PlaybackPosition) {
   const hadWatchFocus = document.activeElement === watchVideo;
   const track = document.createElement('track');
   track.kind = 'captions';
@@ -553,6 +557,7 @@ function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapte
   chapterControls.hidden = chapters.length < 2;
   chapterSelect.replaceChildren(new Option('Jump to a chapter', ''),
     ...chapters.map(chapter => new Option(chapter.title, String(chapter.start))));
+  activePlayback = playback;
   player.src = videoURL;
   player.hidden = false;
   recallFromVideo.hidden = !displayed || !replaySource(displayed);
@@ -565,14 +570,47 @@ function playVideo(videoURL: string, captionsURL: string, chapters: ReplayChapte
   void player.play().catch(() => {});
 }
 
-function playReadyVideo({ video, captions, chapters }: ReadyReplayVideo) {
+function playReadyVideo({ video, captions, chapters, playback }: ReadyReplayVideo) {
   readyVideo = undefined;
   mediaURLs = [URL.createObjectURL(video), URL.createObjectURL(captions)];
-  playVideo(mediaURLs[0], mediaURLs[1], chapters);
+  playVideo(mediaURLs[0], mediaURLs[1], chapters, playback);
 }
 
 player.addEventListener('loadedmetadata', () => {
   chapterSelect.disabled = chapterControls.hidden || !Number.isFinite(player.duration);
+  const saved = activePlayback?.seconds;
+  if (saved !== undefined && player.duration - saved >= 5) player.currentTime = saved;
+});
+
+async function loadPlaybackPosition(date: string, video: Blob): Promise<PlaybackPosition | undefined> {
+  try {
+    const hash = await crypto.subtle.digest('SHA-256', await video.arrayBuffer());
+    const digest = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    return { date, digest, seconds: await readPlaybackPosition(date, digest) };
+  } catch {
+    return undefined;
+  }
+}
+
+function savePlaybackPosition(periodic = false) {
+  const playback = activePlayback;
+  if (!playback || !Number.isFinite(player.duration) || player.readyState < HTMLMediaElement.HAVE_METADATA) return;
+  const time = Math.floor(player.currentTime);
+  const seconds = time >= 5 && player.duration - time >= 5 && !player.ended ? time : undefined;
+  if (seconds === playback.seconds || (periodic && Math.abs((seconds ?? 0) - (playback.seconds ?? 0)) < 10)) return;
+  const previous = playback.seconds;
+  playback.seconds = seconds;
+  void writePlaybackPosition(playback.date, playback.digest, seconds).catch(() => {
+    if (playback.seconds === seconds) playback.seconds = previous;
+  });
+}
+
+player.addEventListener('timeupdate', () => savePlaybackPosition(true));
+player.addEventListener('seeked', () => savePlaybackPosition());
+player.addEventListener('pause', () => savePlaybackPosition());
+player.addEventListener('ended', () => savePlaybackPosition());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) savePlaybackPosition();
 });
 
 chapterSelect.addEventListener('change', () => {
@@ -652,11 +690,14 @@ async function requestVideo(action: 'watch' | 'phone' | 'html') {
       downloadBlob(`${date}.second-brain.mp4`, loaded.video);
       videoStatus.textContent = phoneDownloadStarted;
     } else {
+      const playback = await loadPlaybackPosition(date, loaded.video);
+      if (controller.signal.aborted) return;
+      const prepared = { ...loaded, playback };
       showTranscript(loaded.transcript);
       if (!lessonRecall.open && (document.activeElement === focusWhenRequested || document.activeElement === watchVideo)) {
-        playReadyVideo(loaded);
+        playReadyVideo(prepared);
       } else {
-        readyVideo = loaded;
+        readyVideo = prepared;
         watchVideo.textContent = 'Play replay video';
         videoStatus.textContent = 'Video ready to play.';
       }

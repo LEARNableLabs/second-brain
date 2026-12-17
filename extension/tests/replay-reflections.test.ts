@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { beforeEach, expect, it, vi } from 'vitest';
 import {
   createBrowserBackup, exportBrowserCaptures, getDayRemoval, getReflection, getStoredDay, listReflectionDates,
-  pendingDayRemovals, pruneAcknowledgedDates, readRecallDraft, recordDayRemoval, restoreBrowserBackup, writeRecallDraft, writeReflection,
+  pendingDayRemovals, pruneAcknowledgedDates, readPlaybackPosition, readRecallDraft, recordDayRemoval, restoreBrowserBackup,
+  writePlaybackPosition, writeRecallDraft, writeReflection,
 } from '../components/capture-store';
 import { prepareReflectionEditor } from '../entrypoints/replay/reflection-editor';
 
@@ -72,6 +73,32 @@ it('isolates recall drafts by source and question and discards them when the dat
   await Promise.all([recordDayRemoval(day), writeRecallDraft(context, 'A stale edit')]);
   expect(await readRecallDraft(anotherSource)).toBe('');
   expect(state['recallDraft:' + day]).toBeNull();
+});
+
+it('keeps video progress for that movie and date and clears it on completion or removal', async () => {
+  const original = '1'.repeat(64);
+  const another = '2'.repeat(64);
+  await Promise.all([
+    writePlaybackPosition(day, original, 184), writePlaybackPosition(day, another, 48),
+    writePlaybackPosition(earlier, original, 24),
+  ]);
+  expect(await readPlaybackPosition(day, original)).toBe(184);
+  expect(await readPlaybackPosition(day, another)).toBe(48);
+  expect(await readPlaybackPosition(earlier, original)).toBe(24);
+  expect(await readPlaybackPosition(earlier, another)).toBeUndefined();
+  expect(JSON.stringify(await createBrowserBackup())).not.toContain(original);
+
+  await writePlaybackPosition(day, original, undefined);
+  expect(await readPlaybackPosition(day, original)).toBeUndefined();
+  expect(await readPlaybackPosition(day, another)).toBe(48);
+  await Promise.all([recordDayRemoval(day), writePlaybackPosition(day, another, 49)]);
+  expect(await readPlaybackPosition(day, another)).toBeUndefined();
+  expect(state['playback:' + day]).toBeNull();
+
+  await restoreBrowserBackup({ format: 'second-brain-browser-backup', version: 1,
+    captures: {}, exportedAt: 0, reflections: {}, removedDates: [earlier] });
+  expect(await readPlaybackPosition(earlier, original)).toBeUndefined();
+  expect(state['playback:' + earlier]).toBeNull();
 });
 
 it('merges a recall answer into an unsaved reflection draft and writes only when the reader saves', async () => {

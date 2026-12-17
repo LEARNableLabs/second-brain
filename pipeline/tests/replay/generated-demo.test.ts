@@ -1,6 +1,8 @@
+import { sampleReplay } from '@second-brain/shared/sample-replay';
 import { expect, it } from 'vitest';
 import { recapCommand } from '../../src/commands/recap.js';
 import { renderDemoRecap } from '../../src/generators/recap.js';
+import { buildReplayStoryboard, buildSampleReplayStoryboard } from '../../src/replay/storyboard.js';
 
 it('embeds the generated movie, chapter times, and escaped transcript in the offline demo', () => {
   const movie = Buffer.from('test video');
@@ -37,4 +39,21 @@ it('embeds the generated movie, chapter times, and escaped transcript in the off
 
 it('requires the fictional demo before rendering a generated shareable video', async () => {
   await expect(recapCommand({ generated: true })).rejects.toThrow('--generated requires --demo');
+});
+
+it('illustrates the demo example at the three measurement cues without changing its lesson', () => {
+  const ordinary = buildReplayStoryboard(sampleReplay).scenes.find(scene => scene.label === 'WORKED EXAMPLE');
+  const demo = buildSampleReplayStoryboard().scenes.find(scene => scene.label === 'WORKED EXAMPLE');
+  expect(ordinary?.diagram).toBe('worked_steps');
+  expect(demo).toMatchObject({
+    diagram: 'surface_gap',
+    surface: [45, 30],
+    panelCues: [0, 1, 2],
+    pause: 18,
+    timer: 'Explain the example',
+    speech: ordinary?.speech,
+  });
+  expect(demo?.speech[0]).toContain('45°C');
+  expect(demo?.speech[1]).toContain('15°C surface difference');
+  expect(demo?.speech[2]).toContain('To compare the air');
 });

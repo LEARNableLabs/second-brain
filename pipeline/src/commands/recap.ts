@@ -11,7 +11,7 @@ import { saveDayNote } from '../generators/writer.js';
 import type { DayPublishCheck } from '../privacy/publish-day.js';
 import { readBundledSampleVideo } from '../replay/bundled-sample-video.js';
 import { readReplay } from '../replay/read.js';
-import { buildReplayStoryboard } from '../replay/storyboard.js';
+import { buildReplayStoryboard, buildSampleReplayStoryboard } from '../replay/storyboard.js';
 import { renderStandalonePhoneReplay, saveReplayVideo } from '../replay/video.js';
 
 interface RecapOptions {
@@ -30,7 +30,7 @@ interface RecapOptions {
 export async function recapCommand(options: RecapOptions): Promise<void> {
   if (options.generated) {
     if (!options.demo) throw new Error('--generated requires --demo');
-    const storyboard = buildReplayStoryboard(sampleReplay);
+    const storyboard = buildSampleReplayStoryboard();
     const { video, captions } = await renderStandalonePhoneReplay(storyboard, sampleReplay);
     const transcript = storyboard.scenes.map(({ title, speech }) => ({ title, paragraphs: speech }));
     process.stdout.write(options.mp4 ? video : renderDemoRecap(video, readReplayChapters(captions), transcript));

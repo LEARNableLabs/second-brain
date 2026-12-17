@@ -415,9 +415,12 @@ def artwork(scene, index, total, panels, progress, remaining, pause):
     timer_label = timer if isinstance(timer, str) else "Practice time"
     footer = scene.get("note", "") if remaining is None else f"{timer_label}  ·  {remaining} s"
     footer_y = 416 if len(scene["panels"]) == 1 or diagram == "worked_steps" else 365
-    if diagram != "surface_gap":
+    if diagram == "surface_gap":
+        if remaining is not None:
+            draw.text((907, 36), footer, fill=MUTED, font=label_font, anchor="ra")
+    else:
         draw.text((53, footer_y), footer, fill=MUTED, font=label_font)
-    if remaining is not None and isinstance(timer, str):
+    if remaining is not None and isinstance(timer, str) and diagram != "surface_gap":
         width = 854 * min(1, remaining / pause)
         draw.rounded_rectangle((53, footer_y + 36, 907, footer_y + 44), radius=4, fill="#524765")
         draw.rounded_rectangle((53, footer_y + 36, 53 + width, footer_y + 44), radius=4, fill=WARM)

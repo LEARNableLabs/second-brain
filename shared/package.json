@@ -15,6 +15,7 @@
       "types": "./src/sample-replay.ts",
       "default": "./src/sample-replay.ts"
     },
+    "./sample-storyboard": "./src/demo/sample-storyboard.json",
     "./logger": {
       "types": "./src/logger.ts",
       "default": "./src/logger.ts"

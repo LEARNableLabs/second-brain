@@ -44,6 +44,11 @@ class ReplayVideoTest(unittest.TestCase):
         self.assertNotEqual(readings.getpixel((650, 354)), surface_gap.getpixel((650, 354)))
         self.assertEqual(surface_gap.getpixel((650, 354)), ImageColor.getrgb(render.WHITE))
         self.assertNotEqual(surface_gap.getpixel((600, 420)), air_readings.getpixel((600, 420)))
+        timed = render.artwork({**scene, "timer": "Explain the example"}, 3, 8, 3, 1, 14, 18)
+        chart = (53, 166, 908, 480)
+        timer = (540, 29, 909, 65)
+        self.assertEqual(timed.crop(chart).tobytes(), air_readings.crop(chart).tobytes())
+        self.assertNotEqual(timed.crop(timer).tobytes(), air_readings.crop(timer).tobytes())
 
     def test_day_examples_reveal_in_order_and_give_way_to_the_focus(self):
         opening = {

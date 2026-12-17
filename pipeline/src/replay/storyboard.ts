@@ -1,4 +1,6 @@
 import { replaySource, type ReplayBundle, type ReplayCapture } from '@second-brain/shared/schemas';
+import { sampleReplay } from '@second-brain/shared/sample-replay';
+import sampleArtwork from '@second-brain/shared/sample-storyboard' with { type: 'json' };
 
 type Panel = { label: string } & ({ text: string } | { items: string[] });
 
@@ -8,7 +10,8 @@ interface Scene {
   panels: Panel[];
   speech: string[];
   panelCues?: number[];
-  diagram?: 'worked_steps' | 'day_overview';
+  diagram?: 'worked_steps' | 'day_overview' | 'surface_gap';
+  surface?: number[];
   pausePanel?: { label: string; text: string };
   pause?: number;
   timer?: string;
@@ -135,6 +138,18 @@ export const savedPassageChapter = 'Saved passage';
 export const capturedPageChapter = 'From the captured page';
 
 export type ReplayVideoEvidence = { url: string; text: string; cached?: true };
+
+export function buildSampleReplayStoryboard() {
+  const storyboard = buildReplayStoryboard(sampleReplay);
+  const example = storyboard.scenes.find(scene => scene.label === 'WORKED EXAMPLE');
+  const surface = sampleArtwork.scenes.find(scene => scene.diagram === 'surface_gap')?.surface;
+  if (example && example.speech.length >= 3 && surface?.length === 2) {
+    example.diagram = 'surface_gap';
+    example.surface = surface;
+    example.panelCues = [0, 1, 2];
+  }
+  return storyboard;
+}
 
 export function buildReplayStoryboard(bundle: ReplayBundle, sourceEvidence?: ReplayVideoEvidence): {
   title: string; minimumDuration: number; scenes: Scene[];

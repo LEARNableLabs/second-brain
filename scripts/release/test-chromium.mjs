@@ -122,12 +122,12 @@ try {
     }, url);
   }
 
-  async function assertRecallDescriptions(session, draftHelp = '') {
-    const question = await evaluate(session, "document.querySelector('#question').textContent.trim()");
+  async function assertRecallDescriptions(session, dialogSelector, questionSelector, draftHelp = '') {
+    const question = await evaluate(session, `document.querySelector(${JSON.stringify(questionSelector)}).textContent.trim()`);
     assert.ok(question);
     const { root } = await cdp('DOM.getDocument', {}, session);
     for (const [selector, role, description] of [
-      ['#lesson-recall', 'dialog', question],
+      [dialogSelector, 'dialog', question],
       ['#recall-response', 'textbox', [question, draftHelp].filter(Boolean).join(' ')],
     ]) {
       const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector }, session);
@@ -494,7 +494,7 @@ try {
   assert.equal(await evaluate(sample, `document.querySelector('#video-player').paused
     && document.querySelector('#lesson-recall').matches(':modal') && !document.querySelector('#answer-box').open`), true);
   assert.equal(await evaluate(sample, "document.querySelector('#recall-reflection').hidden"), true);
-  await assertRecallDescriptions(sample);
+  await assertRecallDescriptions(sample, '#lesson-recall', '#question');
   console.log('PASS the sample recall dialog and answer editor expose the question to assistive technology');
   await evaluate(sample, "document.querySelector('#lesson-recall button[type=submit]').click()");
   await until(() => evaluate(sample, `!document.querySelector('#lesson-recall').open
@@ -1054,6 +1054,8 @@ try {
     start.click();
     return dialog.matches(':modal') && !answer.open && draft.value === 'I would check that both instruments are shielded.';
   })()`), true);
+  await assertRecallDescriptions(offlineVideo, '#video-recall', '#recall-question');
+  console.log('PASS the standalone video recall dialog and answer editor expose the question offline');
   assert.equal(await evaluate(offlineVideo, `(async () => {
     document.querySelector('#back-to-video').click();
     const video = document.querySelector('video');
@@ -1311,7 +1313,7 @@ try {
   assert.equal(await evaluate(replay, "document.querySelector('#answer-box').open"), false);
   await pressReplayKey('Tab', 9);
   assert.equal(await evaluate(replay, 'document.activeElement.id'), 'recall-response');
-  await assertRecallDescriptions(replay, 'Your draft stays in this browser.');
+  await assertRecallDescriptions(replay, '#lesson-recall', '#question', 'Your draft stays in this browser.');
   console.log('PASS the focused answer editor exposes the current question and local draft note');
   await evaluate(replay, `(() => {
     const response = document.querySelector('#recall-response');

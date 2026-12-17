@@ -215,7 +215,7 @@ ${visitReviewStyles}
   </video>
   ${chapterPicker}
   ${question ? `<button type="button" id="start-recall">Start recall</button>
-  <dialog id="video-recall" aria-labelledby="recall-heading">
+  <dialog id="video-recall" aria-labelledby="recall-heading" aria-describedby="recall-question">
     <h2 id="recall-heading" tabindex="-1" autofocus>Check your understanding</h2>
     <p id="recall-question">${escapeHtml(question)}</p>
     <label for="recall-response">Your answer (optional)</label>

@@ -48,6 +48,7 @@ jobs:
           node pipeline/bin/second-brain.js recap --demo --mp4 > "$fixtures/second-brain-sample.second-brain.mp4"
           node pipeline/bin/second-brain.js recap --demo --generated > "$RUNNER_TEMP/second-brain-generated-demo.html"
           node scripts/release/package.mjs demo --demo-html "$RUNNER_TEMP/second-brain-generated-demo.html" --out "$RUNNER_TEMP"
+          node scripts/release/test-demo-package.mjs "$RUNNER_TEMP/second-brain-generated-demo.html"
           unzip -j "$RUNNER_TEMP/second-brain-five-minute-recap.zip" second-brain-five-minute-recap.mp4 -d "$fixtures"
           node --import tsx scripts/release/render-guided-phone-fixture.mjs > "$fixtures/second-brain-guided-recap.mp4"
       - uses: actions/upload-artifact@v4

@@ -6,6 +6,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 The offline preview is `dist/release/second-brain-five-minute-recap.zip`. Extract it and open `second-brain-generated-demo.html` to play the lesson, browse and review nine fictional visits, and answer the recall question. Use **Download reflection** to keep the question and answer in a local text file. Use **Download MP4** on the demo page or open the MP4 included in the ZIP. The video can also be imported into Second Brain on a phone.
 
+The demo packager checks that the MP4 contains a phone replay record with a lesson and its source. The packaging test confirmed that removing the record or corrupting its JSON leaves the existing ZIP and checksum intact. A freshly rendered preview measured 300 seconds. The portable Swift reader re-exported its lesson, nine visits, and seven transcript sections with identical video bytes.
+
 The bundled sample in Chrome and Edge also offers **Save phone replay**. Both packaged browsers downloaded the same MP4 as the companion's sample command with networking disabled and before the companion was installed. The portable file contains the five-minute video, lesson, nine fictional visits, and eight transcript sections. The Swift file reader round-tripped it and preserved the media and metadata. On test-signed Android 8 and Android 16 releases, Files imported the exact browser asset. The app reopened it offline and reached the 3:50 recall chapter after a restart with the transfer copy removed. The recall answer appeared on request.
 
 | Platform | Verified locally | Still required for release |

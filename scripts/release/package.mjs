@@ -124,7 +124,7 @@ function packageDemo() {
       || video.toString('base64') !== encoded) {
     throw new Error('The standalone recap must contain its MP4 video.');
   }
-  const phoneReplay = video.subarray(-8).toString('ascii') === 'SBMP4V01';
+  checkDemoPhoneReplay(video);
 
   return publishArchive('second-brain-five-minute-recap.zip', archive => {
     const directory = path.join(path.dirname(archive), 'preview');
@@ -139,10 +139,40 @@ to practice recalling it. Use Start recall to try the video’s question before 
 Choose Download reflection to keep the question and your answer in a local text file.
 
 Open second-brain-five-minute-recap.mp4 in a video player, or choose Download MP4 in the demo
-to save a copy. Both files work offline.${phoneReplay ? ' You can import the MP4 into Second Brain on a phone.' : ''}
+to save a copy. Both files work offline. You can import the MP4 into Second Brain on a phone.
 `);
     run('zip', ['-qr', archive, '.'], directory);
   });
+}
+
+function checkDemoPhoneReplay(video) {
+  const missingLesson = 'The standalone recap MP4 must contain a valid phone replay with a lesson and its captures.';
+  if (video.length < 45 || video.length > 64 * 1024 * 1024 || video.subarray(-8).toString('ascii') !== 'SBMP4V01') {
+    throw new Error(missingLesson);
+  }
+  const size = video.readUInt32BE(video.length - 12);
+  const boxSize = size + 36;
+  const offset = video.length - boxSize;
+  // The same UUID and footer delimit the replay JSON in the Android and iOS readers.
+  if (size === 0 || size > 2 * 1024 * 1024 || offset < 8 || video.readUInt32BE(offset) !== boxSize
+    || video.subarray(offset + 4, offset + 24).toString('hex') !== '757569648d6ee87dd43645b1aca8138a04e6992d') {
+    throw new Error(missingLesson);
+  }
+  const json = video.subarray(offset + 24, video.length - 12);
+  let replay;
+  try {
+    replay = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(json));
+  } catch {
+    throw new Error(missingLesson);
+  }
+  const lesson = replay?.lesson;
+  const lessonText = ['topic', 'sourceUrl', 'why', 'idea', 'example', 'exercise', 'question', 'answer'];
+  if (replay?.format !== 'second-brain-replay' || replay.version !== 1
+    || typeof replay.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/u.test(replay.date)
+    || !lessonText.every(field => typeof lesson?.[field] === 'string' && lesson[field].trim())
+    || !Array.isArray(replay.captures) || !replay.captures.some(capture => capture?.url === lesson.sourceUrl)) {
+    throw new Error(missingLesson);
+  }
 }
 
 function packageCompanion() {

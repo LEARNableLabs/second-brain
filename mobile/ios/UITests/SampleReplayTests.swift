@@ -82,8 +82,9 @@ final class SampleReplayTests: XCTestCase {
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Reveal the answer")).firstMatch
         let answer = app.staticTexts["replay-answer"]
         XCTAssertFalse(answer.exists)
-        let response = app.textViews["Your answer (optional)"]
+        let response = app.textViews["recall-response"]
         scrollTo(response, in: app)
+        XCTAssertTrue(response.label.contains("Can you conclude the air in the lot is 15°C warmer too?"))
         attachListingScreenshot("02-recall")
         response.tap()
         response.typeText("The map measures surfaces.")
@@ -91,6 +92,12 @@ final class SampleReplayTests: XCTestCase {
         disclosure.tap()
         scrollTo(answer, in: app)
         XCTAssertTrue(answer.label.contains("The map compares surfaces"))
+        scrollTo(disclosure, in: app)
+        disclosure.tap()
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: answer)
+        wait(for: [hidden], timeout: 5)
+        scrollTo(response, in: app)
+        XCTAssertEqual(response.value as? String, "The map measures surfaces.")
         let backToLesson = app.buttons["Back to lesson"]
         scrollTo(backToLesson, in: app)
         backToLesson.tap()
@@ -121,8 +128,9 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["replay-answer"].exists)
         XCTAssertFalse(app.buttons["Reveal the answer"].exists)
-        let response = app.textViews["Your answer (optional)"]
+        let response = app.textViews["recall-response"]
         scrollTo(response, in: app)
+        XCTAssertEqual(response.label, "Your answer (optional). \(question)")
         response.tap()
         response.typeText(note)
         let disclosure = app.descendants(matching: .any)
@@ -167,6 +175,9 @@ final class SampleReplayTests: XCTestCase {
             startRecall.tap()
             XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
             XCTAssertFalse(app.staticTexts["replay-answer"].exists)
+            let response = app.textViews["recall-response"]
+            scrollTo(response, in: app)
+            XCTAssertEqual(response.label, "Your answer (optional). \(question)")
         }
 
         verifyRecall(copy: 2, question: revised)
@@ -195,7 +206,7 @@ final class SampleReplayTests: XCTestCase {
         startRecall.tap()
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["replay-answer"].exists)
-        let response = app.textViews["Your answer (optional)"]
+        let response = app.textViews["recall-response"]
         scrollTo(response, in: app)
         response.tap()
         response.typeText(note)

@@ -938,9 +938,11 @@ private struct ReplayView: View {
                     Section("Check your understanding") {
                         Text(verbatim: recallPrompt)
                         Text("Your answer (optional)")
+                            .accessibilityHidden(true)
                         TextEditor(text: $recallResponse)
                             .frame(minHeight: 110)
-                            .accessibilityLabel("Your answer (optional)")
+                            .accessibilityLabel(Text("Your answer (optional). \(recallPrompt)"))
+                            .accessibilityIdentifier("recall-response")
                             .disabled(savingRecall)
                             .onChange(of: recallResponse) { value in
                                 if value.utf16.count > SavedReflection.characterLimit {

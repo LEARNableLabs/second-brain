@@ -80,6 +80,33 @@ PASSAGES = {
         "The collection lists ten prints. The first room has five of them. "
         "The opening date was a Friday, and the catalogue has a blue cover.",
     ),
+    "festival": (
+        "Saturday cycling workshop",
+        "The workshop starts at ten. Volunteers meet at the west gate. "
+        "Spare helmets are stored in the blue box. The lunch break is at noon.",
+    ),
+    "ferry": (
+        "Ferry timetable notice",
+        "The first ferry leaves at 7:30 on weekdays. On Saturdays the first departure is at 9:00. "
+        "Bicycles are accepted on the upper deck. The last ferry returns at 18:20.",
+    ),
+    "print": (
+        "Making two ink colours comparable",
+        "To compare two ink colours, use the same paper, printer and print settings. Keep the prints under the same light. "
+        "If the ink is still wet, wait until both prints dry. Otherwise, compare the prints side by side. "
+        "A screen preview may show different colours.",
+    ),
+    "survey": (
+        "Reading a survey from a single trail",
+        "Readers were asked to answer a survey at the busiest trail entrance. People who entered elsewhere were not asked. "
+        "The results describe that entrance sample. They cannot establish how often the entire trail network is used.",
+    ),
+    "flour": (
+        "How spooning and packing affect a cup of flour",
+        "When measuring flour by volume, spoon it loosely into the cup and level the top. "
+        "Pressing the flour down fits more flour into the same volume. Weighing the flour gives a mass measurement "
+        "that does not depend on how tightly the cup was packed.",
+    ),
 }
 
 

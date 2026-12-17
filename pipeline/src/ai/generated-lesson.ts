@@ -112,21 +112,26 @@ const darkerImage = /^it (?:also )?lets in less light, so the (?:image|photo) (?
 const conditionContinuation = /^(?:unless|except\s+(?:if|when)|provided\s+that|as\s+long\s+as)\b/iu;
 const purposeBeforeInstruction = /^(?:to |if you (?:plan|want|need) to )(?:compare|calculate|measure|photograph) [^,?!]+,\s+/iu;
 const paragraphBreak = /\r?\n[^\S\r\n]*\r?\n/u;
-const lookupRecord = /\b(?:catalog(?:ue)?|directory|exhibition|inventory|opening (?:date|hours)|timetable)\b/iu;
+const lookupRecord = /\b(?:catalog(?:ue)?|directory|exhibition|inventory|opening (?:date|hours)|timetable|(?:class|event|festival|meeting|session|workshop)\s+(?:begins?|ends?|starts?))\b/iu;
+const matchedConditions = /^(?:check|hold|keep|measure|place|read|record|use|view)\s+[^.!?]*\b(?:the same|equal|identical|matching)\b/iu;
 const instruction = /^(?:(?:to|when|if|unless|then|otherwise)\b[^,]*,\s*)?(?:add|allow|apply|avoid|choose|check|compare|divide|do not|hold|keep|let|match|measure|multiply|open|place|read|record|remove|select|set|shield|start|subtract|take|try|use|view|wait|write)\b/iu;
 const explanation = /\b(?:because|therefore|whereas|rather than|so that|depends? on|means|refers to|differs? from|(?:more|less|better|higher|lower|larger|smaller|warmer|colder) than|(?:can|may) (?:affect|cause|change|distort|exceed|improve|lead to|make|mislead|prevent|preserve|reduce)|does not (?:distinguish|measure|recover|restore))\b/iu;
 
 function conditionalProcedure(source: string, sentences: ReturnType<typeof sourceSentences>, index: number) {
-  const setup = sentences[index - 1];
+  const previous = sentences[index - 1];
   const branch = sentences[index];
   const alternative = sentences[index + 1];
-  if (!setup || !branch || !alternative || !/^otherwise\b/iu.test(alternative.text)) return;
-  if (paragraphBreak.test(source.slice(setup.end, branch.start))
+  if (!previous || !branch || !alternative || !/^otherwise\b/iu.test(alternative.text)) return;
+  if (paragraphBreak.test(source.slice(previous.end, branch.start))
     || paragraphBreak.test(source.slice(branch.end, alternative.start))) return;
 
+  let first = index - 1;
+  while (first > 0 && matchedConditions.test(sentences[first].text)
+    && !paragraphBreak.test(source.slice(sentences[first - 1].end, sentences[first].start))) first--;
+  const setup = sentences[first];
   const method = /^to\s+([^,?!]{1,150}),\s+(?:use|choose|set|keep|record|measure|place|take|hold|add)\s+(.+)/isu.exec(setup.text);
   const object = /^if\s+(?:the|your)\s+(\p{L}+)/iu.exec(branch.text)?.[1];
-  if (method && object && words(method[2]).includes(object.toLowerCase())) {
+  if (method && object && words(source.slice(setup.start, previous.end)).includes(object.toLowerCase())) {
     const condition = /^if\s+([^,?!]+),/iu.exec(branch.text)?.[1];
     return { goal: method[1].replace(/\s+/gu, ' '), condition: condition?.replace(/\s+/gu, ' ') };
   }
@@ -138,6 +143,9 @@ function linkedRange(source: string, sentences: ReturnType<typeof sourceSentence
     const { text: sentence, start } = sentences[index];
     const gap = source.slice(end, start);
     if (conditionContinuation.test(sentence)) return !paragraphBreak.test(gap);
+    if (matchedConditions.test(sentence) && (/^to compare\b/iu.test(previous) || matchedConditions.test(previous))) {
+      return !paragraphBreak.test(gap);
+    }
     if (conditionalProcedure(source, sentences, index)) return true;
     return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
       || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
@@ -169,9 +177,12 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
   const stepRange = candidate && candidate.start >= start && candidate.end <= end
     ? linkedRange(source, sentences, exampleStep - 1, exampleStep - 1)
     : undefined;
-  const procedure = stepRange && stepRange.last - stepRange.first >= 2
-    ? conditionalProcedure(source, sentences, stepRange.first + 1)
-    : undefined;
+  let procedure;
+  if (stepRange) {
+    for (let index = stepRange.first + 1; index < stepRange.last && !procedure; index++) {
+      procedure = conditionalProcedure(source, sentences, index);
+    }
+  }
   const goal = procedure?.goal ?? proposedGoal;
   const usableGoal = /\p{L}/u.test(goal) && !/[?!？！]/u.test(goal) && sourceSentences(goal).length === 1
     && !goal.match(writtenNumbers)?.some(number => !sourceNumbers.has(number));
@@ -206,7 +217,8 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
 
   return {
     lesson: {
-      topic, why: sourceRationale ? `“${rationale}”` : 'As you read the excerpt, look for when the guidance applies.',
+      topic: procedure ? goal[0].toUpperCase() + goal.slice(1) : topic,
+      why: sourceRationale ? `“${rationale}”` : 'As you read the excerpt, look for when the guidance applies.',
       idea: sourceQuote,
       ...(example ? { example } : {}),
       exercise, question,

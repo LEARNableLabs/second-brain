@@ -76,6 +76,40 @@ it('uses the documented goal and choice when a model invents a different outcome
   expect(checked?.lesson.answer).toBe(`“${source}”`);
 });
 
+it('keeps intermediate controls and both branches with an explicit comparison', () => {
+  const setup = 'To compare two ink colours, use the same paper, printer and print settings.';
+  const lighting = 'Keep the prints under the same light.';
+  const condition = 'If the ink is still wet, wait until both prints dry.';
+  const alternative = 'Otherwise, compare the prints side by side.';
+  const passage = `${setup} ${lighting} ${condition} ${alternative}`;
+  const source = `${passage} A screen preview may show different colours.`;
+  const automatic = reviewExplicitProcedure(source);
+  expect(automatic?.lesson.answer).toBe(`“${passage}”`);
+  expect(automatic?.lesson.exercise).toBe('Imagine you want to compare two ink colours. Suppose the ink is still wet. What would you do next, and why?');
+
+  for (const sentence of [1, 2, 3, 4]) {
+    const checked = checkGeneratedLesson(source, {
+      ...lesson, topic: 'Use the same light when comparing prints', exampleGoal: 'choose a brighter ink for the signs',
+      evidenceStart: sentence, evidenceEnd: sentence, exampleStep: sentence,
+    });
+    expect(checked?.lesson.topic).toBe('Compare two ink colours');
+    expect(checked?.lesson.example).toBe(`Imagine you want to compare two ink colours. Here is the guidance to apply. “${passage}”`);
+    expect(source.slice(checked?.evidence.start, checked?.evidence.end)).toBe(passage);
+  }
+  const separate = `${setup} ${lighting}\n\n${condition} ${alternative}`;
+  expect(reviewExplicitProcedure(separate)?.lesson.answer).toBe(`“${setup} ${lighting}”`);
+});
+
+it('keeps a workshop schedule as a source review and allows its practical guidance', () => {
+  const listing = 'The workshop starts at ten. Volunteers meet at the west gate. Spare helmets are stored in the blue box. The lunch break is at noon.';
+  const response = { ...lesson, topic: 'Understanding the importance of preparation and organization',
+    why: '', exampleGoal: 'arrive on time and be prepared for the workshop', evidenceEnd: 4 };
+  expect(checkGeneratedLesson(listing, response)).toBeUndefined();
+
+  const procedure = 'To compare two ink colours, use the same paper and print settings.';
+  expect(reviewExplicitProcedure(`${listing}\n\n${procedure}`)?.lesson.answer).toBe(`“${procedure}”`);
+});
+
 it.each([
   {
     instruction: 'Use matching shielded thermometers to compare air temperatures under a tree and in the open.',

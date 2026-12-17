@@ -1290,6 +1290,20 @@ try {
     await cdp('Page.navigate', { url: pathToFileURL(portable).href }, session);
     await until(() => evaluate(session, "document.querySelector('video')?.readyState >= 2"), 'the downloaded replay works offline');
     assert.ok(Math.abs(await evaluate(session, "document.querySelector('video').duration") - 300) < 0.5);
+    const transcriptJump = await evaluate(session, `(() => {
+      const transcript = document.querySelector('.transcript');
+      if (transcript.open || !transcript.textContent.includes('Find a passage, diagram, or number')) return null;
+      transcript.querySelector('summary').click();
+      const chapter = transcript.querySelector('button[aria-label^="Jump to Find an answer"]');
+      if (!transcript.open || !chapter || chapter.disabled) return null;
+      chapter.click();
+      return Number(chapter.dataset.chapterStart);
+    })()`);
+    assert.ok(transcriptJump > 0);
+    await until(() => evaluate(session, `(() => {
+      const video = document.querySelector('video');
+      return video.paused && Math.abs(video.currentTime - ${transcriptJump}) < 0.3;
+    })()`), 'jump to a chapter from the offline transcript');
     await evaluate(session, "document.querySelector('#start-recall').click()");
     assert.equal(await evaluate(session, "document.querySelector('#video-recall').matches(':modal')"), true);
     const question = 'What backs up your idea? What remains uncertain?';
@@ -1323,7 +1337,7 @@ try {
     await cdp('Target.closeTarget', { targetId: portableTarget });
     await cdp('Page.bringToFront', {}, replay);
   }
-  console.log('PASS saved the selected source as offline HTML, played its phone movie, and downloaded a reflection offline');
+  console.log('PASS saved the selected source as offline HTML with transcript navigation and reflection download');
 
   const measurementSteps = 'Use shielded thermometers. Place both sensors at the same height. Read them at the same time.';
   const passage = measurementSteps.replace('height. Read', 'height.\nRead') + ' Record which sites you compared.';

@@ -12,6 +12,8 @@ The browser replay now offers **Save offline HTML** when its local companion sup
 
 An exported replay can save a recall answer as a local text file with the lesson, date, and original question. Chrome and Edge each opened the refreshed occupancy replay offline, kept the download disabled for blank answers, and exported a multiline reflection by keyboard with its text intact.
 
+Saved-day video pages include the narration in a chapter-linked transcript. In Chrome and Edge, opening the occupancy transcript offline paused playback. Selecting the recall chapter by keyboard sought to the chapter and returned focus to the video. The HTML still downloaded the original MP4, captions, and reflection.
+
 The demo packager checks that the MP4 contains a phone replay record with a lesson and its source. The packaging test confirmed that removing the record or corrupting its JSON leaves the existing ZIP and checksum intact. A freshly rendered preview measured 300 seconds. The portable Swift reader re-exported its lesson, nine visits, and seven transcript sections with identical video bytes.
 
 The bundled sample in Chrome and Edge also offers **Save phone replay**. Both packaged browsers downloaded the same MP4 as the companion's sample command with networking disabled and before the companion was installed. The portable file contains the five-minute video, lesson, nine fictional visits, and eight transcript sections. The Swift file reader round-tripped it and preserved the media and metadata. On test-signed Android 8 and Android 16 releases, Files imported the exact browser asset. The app reopened it offline and reached the 3:50 recall chapter after a restart with the transfer copy removed. The recall answer appeared on request.

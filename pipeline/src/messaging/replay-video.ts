@@ -91,7 +91,7 @@ export async function sendStandaloneReplay(
   isCurrent?: (db: Database.Database) => boolean, storyboard = buildReplayStoryboard(replay),
 ): Promise<void> {
   await withAvailableReplayMedia(replay, outputDir, 'mp4', storyboard, isCurrent, async ({ video, captions }, checkAvailable) => {
-    const page = Buffer.from(renderStandaloneReplayPage(replay, readFileSync(video.fd), captions));
+    const page = Buffer.from(renderStandaloneReplayPage(replay, storyboard, readFileSync(video.fd), captions));
     if (page.length > REPLAY_HTML_MAX_BYTES) throw new Error('The offline replay is too large to download');
     checkAvailable();
     await send({ kind: 'start', bytes: page.length });

@@ -4,7 +4,7 @@ import { closeSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSyn
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { escapeHtml, renderVideoChapters, videoChapterScript } from '../generators/video-chapters.js';
+import { escapeHtml, renderVideoChapters, renderVideoTranscript, videoChapterScript, videoTranscriptStyles } from '../generators/video-chapters.js';
 import { renderVisitReview, visitReviewScript, visitReviewStyles } from '../generators/visit-review.js';
 import { saveDayNote } from '../generators/writer.js';
 import { replayStagingPrefix } from '../privacy/day-files.js';
@@ -192,7 +192,7 @@ export async function saveReplayVideo(
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !publishForDay(date, () => {})) return;
     throw error;
   }
-  const player = renderReplayVideoPage(date, replay, format, standalone, videoSource, captions, `${prefix}.vtt`);
+  const player = renderReplayVideoPage(date, replay, storyboard, format, standalone, videoSource, captions, `${prefix}.vtt`);
   try {
     if (await fs.readFile(filepath, 'utf8') === player) return;
   } catch (error) {
@@ -201,16 +201,17 @@ export async function saveReplayVideo(
   if (await saveDayNote(date, filepath, player, isCurrent)) console.error(`Wrote ${filepath}`);
 }
 
-export function renderStandaloneReplayPage(replay: ReplayBundle, video: Buffer, captions: string): string {
+export function renderStandaloneReplayPage(replay: ReplayBundle, storyboard: Storyboard, video: Buffer, captions: string): string {
   const source = `data:video/mp4;base64,${video.toString('base64')}`;
-  return renderReplayVideoPage(replay.date, replay, 'mp4', true, source, captions);
+  return renderReplayVideoPage(replay.date, replay, storyboard, 'mp4', true, source, captions);
 }
 
-function renderReplayVideoPage(date: string, replay: ReplayBundle, format: ReplayVideoFormat, standalone: boolean,
+function renderReplayVideoPage(date: string, replay: ReplayBundle, storyboard: Storyboard, format: ReplayVideoFormat, standalone: boolean,
   videoSource: string, captions: string, captionsFile?: string): string {
   const phoneVideo = format === 'mp4';
   const chapters = readReplayChapters(captions);
   const chapterPicker = renderVideoChapters(chapters);
+  const transcript = renderVideoTranscript(storyboard.scenes.map(({ title, speech }) => ({ title, paragraphs: speech })), chapters);
   const { captures, lesson } = replay;
   const source = replaySource(replay);
   const topic = lesson?.topic ?? (source?.title.trim() || source?.domain || 'Daily Replay');
@@ -218,7 +219,7 @@ function renderReplayVideoPage(date: string, replay: ReplayBundle, format: Repla
   const evidenceChapter = !lesson && !phoneVideo ? chapters.find(({ title }) =>
     title === savedPassageChapter || title === capturedPageChapter) : undefined;
   const checkEvidence = evidenceChapter?.title === capturedPageChapter ? 'Check the captured excerpt' : 'Check the saved passage';
-  const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : '',
+  const scripts = [chapterPicker || transcript ? videoChapterScript : '', question ? videoRecallScript : '',
     captures.length ? `${visitReviewScript}\n${videoVisitsScript}` : '',
     standalone ? embeddedReplayDownload : '',
   ].filter(Boolean).join('\n');
@@ -261,6 +262,7 @@ function renderReplayVideoPage(date: string, replay: ReplayBundle, format: Repla
   #visit-list li { padding-block: .6rem; border-bottom: 1px solid #ffffff38; }
   #visit-list small { display: block; }
   :focus-visible { outline: 2px solid #ffce91; outline-offset: 3px; }
+${videoTranscriptStyles}
 ${visitReviewStyles}
 </style>
 </head>
@@ -293,6 +295,7 @@ ${visitReviewStyles}
   </dialog>` : ''}
   ${phoneVideo ? '<p>The phone replay includes the lesson, captured titles and links, and the captioned video.</p>' : ''}
   <p>${saveVideo} · <a href="${captionsSource}" download="${date}.vtt">Save captions</a></p>
+  ${transcript}
 </main>
 ${scripts ? `<script>${scripts}</script>` : ''}
 </body>

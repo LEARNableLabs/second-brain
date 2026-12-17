@@ -15,6 +15,33 @@ export function renderVideoChapters(chapters: ReplayChapter[]): string {
     </select></label></p>`;
 }
 
+export type TranscriptSection = { title: string; paragraphs: string[] };
+
+export function renderVideoTranscript(sections: TranscriptSection[], chapters: ReplayChapter[]): string {
+  if (!sections.length) return '';
+  const chapterStarts = new Map(chapters.map(({ title, start }) => [title, start]));
+  return `<details class="transcript">
+    <summary>Read the video transcript</summary>
+    ${sections.map(({ title, paragraphs }) => {
+      const start = chapterStarts.get(title);
+      const heading = `<h3>${escapeHtml(title)}</h3>`;
+      const seconds = Math.floor(start ?? 0);
+      const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+      return `${start === undefined ? heading : `<header class="transcript-chapter">${heading}
+        <button type="button" data-chapter-start="${start}" aria-label="Jump to ${escapeHtml(title)} at ${time}" disabled>${time}</button>
+        </header>`}
+        ${paragraphs.map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}`;
+    }).join('')}
+  </details>`;
+}
+
+export const videoTranscriptStyles = `
+  .transcript { max-width: 68ch }
+  .transcript-chapter { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: 1.25rem }
+  .transcript-chapter h3 { margin: 0 }
+  .transcript-chapter button { font-variant-numeric: tabular-nums }
+`;
+
 export const videoChapterScript = `(() => {
   const video = document.querySelector('video');
   const chapters = document.querySelector('#video-chapter');

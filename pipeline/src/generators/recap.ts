@@ -1,6 +1,6 @@
 import { samplePhoneChapters, sampleReplay, sampleTranscript } from '@second-brain/shared/sample-replay';
 import { chooseReviewSource, type ReplayCapture as RecapCapture, type ReplayChapter } from '@second-brain/shared/schemas';
-import { escapeHtml, renderVideoChapters, videoChapterScript } from './video-chapters.js';
+import { escapeHtml, renderVideoChapters, renderVideoTranscript, videoChapterScript, videoTranscriptStyles, type TranscriptSection } from './video-chapters.js';
 import { renderVisitReview, sourceLink, visitReviewScript, visitReviewStyles } from './visit-review.js';
 export type { ReplayCapture as RecapCapture } from '@second-brain/shared/schemas';
 
@@ -68,10 +68,7 @@ const styles = `
   .sample-video { display: block; width: 100%; max-height: min(54svh, 32rem); margin-top: 1rem; border-radius: .75rem; background: #14111b }
   .cover-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .75rem }
   #return-to-lesson { align-self: start; margin-top: 1rem }
-  .transcript { max-width: 68ch }
-  .transcript-chapter { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-top: 1.25rem }
-  .transcript-chapter h3 { margin: 0 }
-  .transcript-chapter button { font-variant-numeric: tabular-nums }
+${videoTranscriptStyles}
   .sources { background: radial-gradient(ellipse at 98% 0%, #2d5044, transparent 65%), #1c3430 }
   .recall { background: radial-gradient(ellipse at 98% 0%, #623d32, transparent 65%), #3b2628 }
   .recall-response { display: grid; gap: .4rem; width: min(100%, 36rem); margin-top: 1rem }
@@ -181,12 +178,11 @@ interface RecapViewOptions {
   demo?: boolean;
   sourceUrl?: string;
   sampleVideo?: { bytes: Buffer; chapters: ReplayChapter[] };
-  transcript?: { title: string; paragraphs: string[] }[];
+  transcript?: TranscriptSection[];
 }
 
 export function renderRecap(date: string, captures: RecapCapture[], lesson?: ReplayLesson, options: RecapViewOptions = {}): string {
   const { demo, sourceUrl, sampleVideo, transcript } = options;
-  const chapterStarts = new Map(sampleVideo?.chapters.map(({ title, start }) => [title, start]));
   const source = lesson?.source ?? captures.find(capture => capture.url === sourceUrl) ?? chooseReviewSource(captures);
   const displayDate = new Intl.DateTimeFormat('en', { dateStyle: 'long', timeZone: 'UTC' })
     .format(new Date(date + 'T12:00:00Z'));
@@ -217,19 +213,7 @@ export function renderRecap(date: string, captures: RecapCapture[], lesson?: Rep
       ${captures.length ? `<button id="browse-captures" type="button">Browse ${captures.length} captured ${captures.length === 1 ? 'item' : 'items'}</button>` : ''}
       ${sampleVideo ? '<button id="download-mp4" type="button">Download MP4</button>' : ''}
     </div>` : ''}
-    ${transcript?.length ? `<details class="transcript">
-      <summary>Read the video transcript</summary>
-      ${transcript.map(({ title, paragraphs }) => {
-        const start = chapterStarts.get(title);
-        const heading = `<h3>${escapeHtml(title)}</h3>`;
-        const seconds = Math.floor(start ?? 0);
-        const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-        return `${start === undefined ? heading : `<header class="transcript-chapter">${heading}
-          <button type="button" data-chapter-start="${start}" aria-label="Jump to ${escapeHtml(title)} at ${time}" disabled>${time}</button>
-          </header>`}
-          ${paragraphs.map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}`;
-      }).join('')}
-    </details>` : ''}
+    ${renderVideoTranscript(transcript ?? [], sampleVideo?.chapters ?? [])}
   </section>
   ${lesson ? `<section class="slide">
     <h2 tabindex="-1">Understand it</h2>

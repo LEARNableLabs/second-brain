@@ -110,7 +110,7 @@ it('lets a guided desktop video return to the evidence available for recall', as
   expect(unannotated).toContain('Check your answer against the original source in Daily Replay.');
   expect(unannotated).toContain('id="view-visits">1 captured item');
   expect(unannotated).toContain('data-review-visit aria-label="Review Shade"');
-  expect(unannotated).not.toContain('data-chapter-start=');
+  expect(unannotated).not.toContain('id="review-passage"');
 
   const text = 'Measure at the same height.';
   await saveReplayVideo(page, date, buildReplayStoryboard(replay, { url: source.url, text }), replay);
@@ -130,12 +130,13 @@ it('embeds the cached phone movie and captions in a standalone daily replay', as
   const recaps = path.join(output, 'recaps');
   await fs.writeFile(path.join(output, 'config.json'), JSON.stringify({ outputDir: output }));
   const video = Buffer.concat([Buffer.from([0, 0, 0, 12]), Buffer.from('ftypisom')]);
-  const captions = 'WEBVTT\n\n';
+  const board = buildReplayStoryboard(focused);
+  const chapterMarks = board.scenes.map(({ title }, index) => ({ title, start: index * 30 }));
+  const captions = `WEBVTT\n\nNOTE Second Brain chapters\n${JSON.stringify(chapterMarks)}\n\n`;
   const render = vi.mocked(renderVideo).mockClear().mockImplementation(async ([, , destination]) => {
     await fs.writeFile(destination, video);
     await fs.writeFile(path.join(path.dirname(destination), 'replay.vtt'), captions);
   });
-  const board = buildReplayStoryboard(focused);
   const media = await ensureReplayMedia(recaps, date, board, 'mp4', focused);
   const original = await fs.readFile(path.join(media!, 'replay.mp4'));
   const page = path.join(recaps, `${date}-standalone.html`);
@@ -150,6 +151,9 @@ it('embeds the cached phone movie and captions in a standalone daily replay', as
   expect(html).toContain(lesson.question);
   expect(html).toContain('data-topic="' + lesson.topic + '"');
   expect(html).toContain('id="download-replay-reflection" disabled');
+  expect(html).toContain('<summary>Read the video transcript</summary>');
+  expect(html).toContain('data-chapter-start="30" aria-label="Jump to ' + chapterMarks[1].title + ' at 0:30"');
+  expect(html).toContain('<p>' + board.scenes[1].speech[0] + '</p>');
   expect(html).not.toContain(date + '-mobile-video/');
   const chunks: Buffer[] = [];
   await sendStandaloneReplay(focused, output, async frame => {

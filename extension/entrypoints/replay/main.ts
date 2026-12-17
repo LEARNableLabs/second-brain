@@ -93,7 +93,7 @@ let activeRecall: (Parameters<typeof readRecallDraft>[0] & { loaded: boolean; ed
 recallResponse.maxLength = REFLECTION_LIMIT;
 recallReflection.hidden = sampleMode;
 document.getElementById('recall-draft-help')!.hidden = sampleMode;
-if (sampleMode) recallResponse.removeAttribute('aria-describedby');
+if (sampleMode) recallResponse.setAttribute('aria-describedby', 'question');
 function openRecall(from: 'lesson' | 'slides' | 'video' = 'lesson') {
   player.pause();
   answerBox.open = false;

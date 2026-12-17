@@ -95,7 +95,8 @@ it('opens the bundled sample without reading the browser library or contacting t
   dialog.close = () => { dialog.open = false; };
   const answer = document.querySelector<HTMLDetailsElement>('#answer-box')!;
   const response = document.querySelector<HTMLTextAreaElement>('#recall-response')!;
-  expect(response.hasAttribute('aria-describedby')).toBe(false);
+  expect(response.getAttribute('aria-describedby')).toBe('question');
+  expect(document.getElementById('recall-draft-help')?.hidden).toBe(true);
   videoRecall.click();
   expect(pause).toHaveBeenCalledTimes(2);
   expect(dialog.open).toBe(true);

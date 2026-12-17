@@ -122,6 +122,21 @@ try {
     }, url);
   }
 
+  async function assertRecallDescriptions(session, draftHelp = '') {
+    const question = await evaluate(session, "document.querySelector('#question').textContent.trim()");
+    assert.ok(question);
+    const { root } = await cdp('DOM.getDocument', {}, session);
+    for (const [selector, role, description] of [
+      ['#lesson-recall', 'dialog', question],
+      ['#recall-response', 'textbox', [question, draftHelp].filter(Boolean).join(' ')],
+    ]) {
+      const { nodeId } = await cdp('DOM.querySelector', { nodeId: root.nodeId, selector }, session);
+      const { nodes } = await cdp('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false }, session);
+      assert.equal(nodes[0]?.role?.value, role);
+      assert.equal(nodes[0]?.description?.value, description);
+    }
+  }
+
   async function captureListingScreenshot(session, filename) {
     const { data } = await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 95, fromSurface: true }, session);
     mkdirSync(path.dirname(filename), { recursive: true });
@@ -479,6 +494,8 @@ try {
   assert.equal(await evaluate(sample, `document.querySelector('#video-player').paused
     && document.querySelector('#lesson-recall').matches(':modal') && !document.querySelector('#answer-box').open`), true);
   assert.equal(await evaluate(sample, "document.querySelector('#recall-reflection').hidden"), true);
+  await assertRecallDescriptions(sample);
+  console.log('PASS the sample recall dialog and answer editor expose the question to assistive technology');
   await evaluate(sample, "document.querySelector('#lesson-recall button[type=submit]').click()");
   await until(() => evaluate(sample, `!document.querySelector('#lesson-recall').open
     && document.activeElement.id === 'recall-from-video'`), 'return focus to the video’s recall button');
@@ -1292,6 +1309,10 @@ try {
       && getComputedStyle(recall, '::backdrop').backgroundColor === 'rgb(22, 20, 30)';
   })()`), true);
   assert.equal(await evaluate(replay, "document.querySelector('#answer-box').open"), false);
+  await pressReplayKey('Tab', 9);
+  assert.equal(await evaluate(replay, 'document.activeElement.id'), 'recall-response');
+  await assertRecallDescriptions(replay, 'Your draft stays in this browser.');
+  console.log('PASS the focused answer editor exposes the current question and local draft note');
   await evaluate(replay, `(() => {
     const response = document.querySelector('#recall-response');
     response.value = 'Match the sensor heights before measuring.';

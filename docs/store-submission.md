@@ -43,7 +43,7 @@ bash scripts/release/sign-android.sh \
   dist/release/SecondBrain.aab
 ```
 
-The script verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+Run the signer from the checkout used to build the bundle. It checks the packaged privacy notice, sample lesson, storyboard, and video against the checkout. It verifies the signature against the configured upload certificate before writing the signed file. Upload the signed bundle to the Play internal testing track for device checks when authorized. [Android command-line signing](https://developer.android.com/build/building-cmdline) · [Play App Signing](https://developer.android.com/studio/publish/app-signing)
 
 ### Export an iPhone archive
 

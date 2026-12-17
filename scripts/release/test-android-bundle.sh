@@ -29,6 +29,32 @@ keytool -genkeypair -noprompt -storetype PKCS12 -keyalg RSA -keysize 2048 -valid
 
 bash "$release_scripts/sign-android.sh" "$unsigned" "$staging/test-signed.aab"
 java -jar "$tool" validate --bundle="$staging/test-signed.aab"
+java -jar "$tool" dump manifest --bundle="$staging/test-signed.aab" > "$staging/manifest.xml"
+python3 - "$staging/manifest.xml" <<'PY'
+import sys
+from xml.etree import ElementTree
+
+android = "{http://schemas.android.com/apk/res/android}"
+manifest = ElementTree.parse(sys.argv[1]).getroot()
+app = manifest.find("application")
+sdk = manifest.find("uses-sdk")
+if manifest.get("package") != "org.learnablelabs.secondbrain" or app is None or sdk is None:
+    sys.exit("The release bundle does not declare the Second Brain application and SDK.")
+if (sdk.get(android + "minSdkVersion"), sdk.get(android + "targetSdkVersion")) != ("26", "36"):
+    sys.exit("The Android release bundle has unexpected SDK levels.")
+if any(permission.tag.startswith("uses-permission")
+       and permission.get(android + "name") == "android.permission.INTERNET" for permission in manifest):
+    sys.exit("The Android release bundle declares Internet permission.")
+backup_controls = (
+    app.get(android + "allowBackup"),
+    app.get(android + "fullBackupContent"),
+    app.get(android + "dataExtractionRules"),
+)
+if backup_controls != ("false", "false", "@xml/local_data_rules"):
+    sys.exit("The Android release bundle is missing its local data backup controls.")
+if app.get(android + "debuggable", "false") != "false":
+    sys.exit("The Android release bundle permits debugging.")
+PY
 java -jar "$tool" get-device-spec --adb="$adb_path" --output="$staging/device.json"
 java -jar "$tool" build-apks --bundle="$staging/test-signed.aab" --output="$staging/release.apks" \
   --device-spec="$staging/device.json" --ks="$SECOND_BRAIN_ANDROID_KEYSTORE" \

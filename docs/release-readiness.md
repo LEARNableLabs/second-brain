@@ -4,6 +4,8 @@ The release goal is a Chromium extension and a phone app that keep captured acti
 
 ## Current release candidate
 
+The Android signer now checks the packaged privacy notice and offline sample against the release checkout before signing. The hosted signing check rejects an already signed bundle and a same-length change to the privacy notice. The release-bundle smoke test reads the signed manifest and checks the app ID, supported SDK levels, Internet permission, debugging, and backup controls. Locally, the actual release AAB validated with a disposable key and produced APKs with verified signatures and exact offline assets for Android 8 x86 and Android 16 ARM64 and x86-64. Production signing and device installation remain open for this bundle.
+
 The macOS package job and disk-image signer now check that the companion's bundled binaries support the architectures in its Node runtime. The fixture suite rejected a SQLite module for the wrong processor and a universal runtime paired with a module missing one processor slice. Both failures stopped before signing or publishing an image. The Mac packaging, signing, and clean install checks remain open.
 
 The unsigned iOS device build and signed IPA exporter now use the same check for device targets, iPhone and iPad support, and share-extension metadata. Local fixtures rejected a simulator target, an iPhone-only app, an unresolved share-controller class, and activation rules with missing input types. The fixture run also exercised the unsigned workflow's actual check. The built app and signed share sheet still need verification on Apple hardware.

@@ -26,7 +26,9 @@ trap 'rm -rf -- "$staging"' EXIT
 archive="$staging/unsigned.aab"
 signed="$staging/signed.aab"
 cp -- "$unsigned" "$archive"
-python3 - "$archive" <<'PY'
+repository="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
+python3 - "$archive" "$repository" <<'PY'
+from pathlib import Path
 import re
 import sys
 from zipfile import ZipFile
@@ -37,6 +39,16 @@ with ZipFile(sys.argv[1]) as bundle:
         sys.exit("Choose an unsigned Android App Bundle built by Gradle.")
     if any(re.fullmatch(r"META-INF/(SIG-[^/]+|[^/]+\.(SF|RSA|DSA|EC))", name, re.I) for name in names):
         sys.exit("The input already has a signature. Build a new unsigned bundle.")
+    repository = Path(sys.argv[2])
+    for member, source in (
+        ("base/assets/privacy.html", "docs/privacy/privacy.html"),
+        ("base/assets/sample-replay.json", "shared/src/demo/sample-replay.json"),
+        ("base/assets/sample-storyboard.json", "shared/src/demo/sample-storyboard.json"),
+        ("base/res/raw/sample_replay_video.mp4", "mobile/demo/res/raw/sample_replay_video.mp4"),
+    ):
+        expected = (repository / source).read_bytes()
+        if member not in names or bundle.getinfo(member).file_size != len(expected) or bundle.read(member) != expected:
+            sys.exit(f"{member} in the Android App Bundle differs from the release checkout.")
 PY
 
 keystore=(-keystore "$SECOND_BRAIN_ANDROID_KEYSTORE" -storepass:env SECOND_BRAIN_ANDROID_STORE_PASSWORD)

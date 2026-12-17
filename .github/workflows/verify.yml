@@ -151,6 +151,23 @@ jobs:
             exit 1
           fi
           test -f "$signing_dir/verified.aab" && test ! -e "$signing_dir/second.aab"
+          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/stale.aab" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as stale:
+              for item in original.infolist():
+                  data = original.read(item)
+                  if item.filename == 'base/assets/privacy.html':
+                      data = bytes([data[0] ^ 1]) + data[1:]
+                  stale.writestr(item, data)
+          PY
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/stale.aab" "$signing_dir/stale-signed.aab" > "$signing_dir/stale.log" 2>&1; then
+            echo 'The signing script accepted a stale privacy notice'
+            exit 1
+          fi
+          grep -F 'base/assets/privacy.html in the Android App Bundle differs' "$signing_dir/stale.log"
+          test ! -e "$signing_dir/stale-signed.aab"
       - uses: actions/upload-artifact@v4
         with:
           name: second-brain-android-debug-apk

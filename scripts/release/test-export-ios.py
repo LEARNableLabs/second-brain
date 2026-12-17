@@ -33,10 +33,12 @@ class ExportTests(unittest.TestCase):
         self.app = self.unpacked / "Payload" / "SecondBrain.app"
         self.share = self.app / "PlugIns" / "SecondBrainShare.appex"
         self.entitlements = {}
+        self.binary_builds = {}
         for bundle, identifier in ((self.app, exporter.APP), (self.share, exporter.SHARE)):
             bundle.mkdir(parents=True)
             info = {
                 "CFBundleIdentifier": identifier,
+                "CFBundleExecutable": bundle.stem,
                 "CFBundleVersion": "1",
                 "CFBundleShortVersionString": "0.1.0",
                 "SecondBrainPrivacyPolicyURL": "https://example.org/privacy",
@@ -59,6 +61,8 @@ class ExportTests(unittest.TestCase):
                     },
                 }
             (bundle / "Info.plist").write_bytes(plistlib.dumps(info))
+            (bundle / bundle.stem).write_bytes(b"release executable fixture")
+            self.binary_builds[bundle.stem] = (b"      platform IOS\n", b"arm64\n")
             self.entitlements[bundle.name] = {
                 "application-identifier": f"{TEAM}.{identifier}",
                 "com.apple.developer.team-identifier": TEAM,
@@ -94,6 +98,10 @@ class ExportTests(unittest.TestCase):
             result = plistlib.dumps(self.entitlements[args[-1].name])
         elif args[0] == "security":
             result = args[-1].read_bytes()
+        elif args[:3] == ("xcrun", "vtool", "-show-build"):
+            result = self.binary_builds[args[-1].name][0]
+        elif args[:3] == ("xcrun", "lipo", "-archs"):
+            result = self.binary_builds[args[-1].name][1]
         elif tuple(args[:4]) != ("codesign", "--verify", "--deep", "--strict"):
             self.fail(f"Unexpected command {args!r}")
         return subprocess.CompletedProcess(args, 0, result)
@@ -174,6 +182,25 @@ class ExportTests(unittest.TestCase):
             with self.subTest(overrides=overrides):
                 plist.write_bytes(plistlib.dumps(info | {"NSExtension": extension | overrides}))
                 self.export(failure=expected)
+
+    def test_export_checks_the_actual_binaries_in_both_targets(self):
+        for bundle in (self.app, self.share):
+            binary = bundle / bundle.stem
+            original = binary.read_bytes()
+            for build, architecture in ((b"platform IOSSIMULATOR\n", b"arm64\n"),
+                                        (b"platform IOS\nplatform IOSSIMULATOR\n", b"arm64 x86_64\n"),
+                                        (b"platform IOS\n", b"x86_64\n")):
+                with self.subTest(bundle=bundle.name, build=build, architecture=architecture):
+                    self.binary_builds[bundle.stem] = (build, architecture)
+                    self.export(failure="must target arm64 iOS devices")
+            self.binary_builds[bundle.stem] = (b"platform IOS\n", b"arm64\n")
+            binary.write_bytes(b"Debug build: SECOND_BRAIN_UI_TEST_LIBRARY")
+            self.export(failure="includes the UI test library override")
+            binary.write_bytes(original)
+
+    def test_export_requires_the_packaged_share_executable(self):
+        (self.share / self.share.stem).unlink()
+        self.export(failure="Missing a packaged executable in SecondBrainShare.appex")
 
     def test_release_testing_matches_device_in_both_profiles(self):
         self.write_profile(self.app, ProvisionedDevices=[DEVICE])

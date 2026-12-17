@@ -485,7 +485,7 @@ jobs:
           app='.build/device/Build/Products/Release-iphoneos/SecondBrain.app'
           python3 - "$app" "$PRIVACY_POLICY_FIXTURE" <<'PY'
           from pathlib import Path
-          import plistlib, runpy, subprocess, sys
+          import plistlib, runpy, sys
           app = Path(sys.argv[1])
           share = app / 'PlugIns' / 'SecondBrainShare.appex'
           app_info = plistlib.loads((app / 'Info.plist').read_bytes())
@@ -502,13 +502,7 @@ jobs:
           for bundle, bundle_id, info in ((app, preflight['APP'], app_info), (share, preflight['SHARE'], share_info)):
               assert info['CFBundleIdentifier'] == bundle_id
               versions.append((info['CFBundleShortVersionString'], info['CFBundleVersion']))
-              binary = bundle / info['CFBundleExecutable']
-              platforms = [line.split()[-1] for line in subprocess.check_output(
-                  ['xcrun', 'vtool', '-show-build', binary], text=True,
-              ).splitlines() if line.split()[:1] == ['platform']]
-              assert platforms and set(platforms) == {'IOS'}, platforms
-              assert 'arm64' in subprocess.check_output(['xcrun', 'lipo', '-archs', binary], text=True).split()
-              assert b'SECOND_BRAIN_UI_TEST_LIBRARY' not in binary.read_bytes(), bundle_id
+              preflight['verify_device_binary'](bundle, info)
           assert versions[0] == versions[1], versions
           PY
       - uses: actions/upload-artifact@v4

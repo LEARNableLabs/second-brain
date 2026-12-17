@@ -78,6 +78,21 @@ def verify_distribution_targets(app_info, share_info):
         raise ValueError("The exported share extension must declare its URL, text, JSON, and MP4 activation rules")
 
 
+def verify_device_binary(bundle, info):
+    name = info.get("CFBundleExecutable")
+    if not isinstance(name, str) or name in ("", ".", "..") or Path(name).name != name:
+        raise ValueError(f"Missing a valid executable name in {bundle.name}")
+    binary = bundle / name
+    if not binary.is_file() or binary.is_symlink():
+        raise ValueError(f"Missing a packaged executable in {bundle.name}")
+    platforms = {parts[-1] for line in command("xcrun", "vtool", "-show-build", binary).decode().splitlines()
+                 if (parts := line.split())[:1] == ["platform"]}
+    if platforms != {"IOS"} or b"arm64" not in command("xcrun", "lipo", "-archs", binary).split():
+        raise ValueError(f"The executable in {bundle.name} must target arm64 iOS devices")
+    if b"SECOND_BRAIN_UI_TEST_LIBRARY" in binary.read_bytes():
+        raise ValueError(f"The executable in {bundle.name} includes the UI test library override")
+
+
 def verify_privacy_policy_link(info):
     address = info.get("SecondBrainPrivacyPolicyURL")
     if isinstance(address, str) and len(address.encode()) <= 16_384 and not any(
@@ -170,6 +185,8 @@ def main():
             info, app_id = verify_app(app, APP, args.team)
             share, share_id = verify_app(share_bundle, SHARE, args.team)
             verify_distribution_targets(info, share)
+            verify_device_binary(app, info)
+            verify_device_binary(share_bundle, share)
             app_devices = verify_profile(app, APP, args.team, app_id, args.method)
             share_devices = verify_profile(share_bundle, SHARE, args.team, share_id, args.method)
             if args.method == "release-testing":

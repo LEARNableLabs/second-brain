@@ -57,6 +57,30 @@ it('keeps a listing and a lookup tool as ordinary source reviews', () => {
   expect(reviewExplicitProcedure('Use the visitor directory to compare opening times across exhibitions.')).toBeUndefined();
 });
 
+it.each([
+  'Unless each thermometer has settled, wait before taking either reading.',
+  'Except when a thermometer is still settling, record both readings at the same time.',
+  'Provided that both readings have stabilized, record the temperatures at the same time.',
+])('keeps an adjacent exception with the comparison it limits', exception => {
+  const instruction = 'To compare the air in two rooms, use matching thermometers.';
+  const passage = `${instruction} ${exception}`;
+  const otherSubject = 'Unless both rooms are reserved, the courtyard is open to visitors.';
+  const source = `${passage}\n\n${otherSubject}`;
+  const automatic = reviewExplicitProcedure(source);
+  expect(automatic?.lesson.answer).toBe(`“${passage}”`);
+  expect(automatic?.lesson.example).toContain(`“${passage}”`);
+  expect(source.slice(automatic?.evidence.start, automatic?.evidence.end)).toBe(passage);
+
+  for (const sentence of [1, 2]) {
+    const checked = checkGeneratedLesson(source, {
+      ...lesson, exampleGoal: 'compare the air in two rooms',
+      evidenceStart: sentence, evidenceEnd: sentence, exampleStep: sentence,
+    });
+    expect(checked?.lesson.answer).toBe(`“${passage}”`);
+    expect(checked?.lesson.example).toContain(`“${passage}”`);
+  }
+});
+
 it('asks about the effect of shorter exposure in dimmer light when the lesson teaches that trade-off', () => {
   const instruction = 'To photograph a moving cyclist sharply, use a shorter shutter time.';
   const tradeoff = 'It also lets in less light, so the image can be darker unless another setting changes.';
@@ -118,6 +142,31 @@ it('drops a practice situation that restates several clauses of the worked solut
   expect(result?.lesson.exercise).toContain('Change one detail in that setup.');
   expect(result?.lesson.exercise).not.toContain('same height');
   expect(result?.lesson.answer).toBe(`“${source}”`);
+});
+
+it.each([
+  'Imagine you want to compare the air in two rooms. Use matching thermometers and record both readings at the same time.',
+  'A student uses matching thermometers to record both readings at the same time.',
+])('does not give away a source instruction in a generated practice or recall prompt', exerciseSituation => {
+  const source = 'To compare the air in two rooms, use matching thermometers. Except when a thermometer is still settling, record both readings at the same time.';
+  const checked = checkGeneratedLesson(source, {
+    ...lesson, evidenceEnd: 2, exampleStep: 2,
+    exampleGoal: 'make the comparison fair by recording both readings at the same time',
+    exerciseSituation,
+    recallSituation: 'You are comparing two classrooms. Record both readings at the same time.',
+  });
+  expect(checked?.lesson.exercise).toMatch(/^Think of a decision from your own day/);
+  expect(checked?.lesson.question).toMatch(/^From memory/);
+  expect(checked?.lesson.answer).toBe(`“${source}”`);
+});
+
+it.each([
+  'To compare afternoon air temperatures under the trees and beside the school entrance, use matching shielded thermometers.',
+  'Use matching shielded thermometers to compare afternoon air temperatures under the trees and beside the school entrance.',
+])('can reuse the source’s goal in practice without repeating the method', instruction => {
+  const result = reviewExplicitProcedure(instruction);
+  expect(result?.lesson.exercise).toContain('compare afternoon air temperatures under the trees and beside the school entrance');
+  expect(result?.lesson.exercise).not.toContain('use matching shielded thermometers');
 });
 
 it('keeps distinct setups when the model appends questions to them', () => {

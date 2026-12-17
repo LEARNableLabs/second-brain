@@ -39,8 +39,8 @@ function words(text: string): string[] {
   return text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
-function phrases(tokens: string[]): Set<string> {
-  return new Set(tokens.slice(3).map((_, index) => tokens.slice(index, index + 4).join(' ')));
+function phrases(tokens: string[], length = 4): Set<string> {
+  return new Set(tokens.slice(length - 1).map((_, index) => tokens.slice(index, index + length).join(' ')));
 }
 
 function repeats(first: string, second: string): boolean {
@@ -77,9 +77,8 @@ const writtenNumbers = /\p{Nd}+(?:[.,/]\p{Nd}+)*/gu;
 function situationSetup(situation: string, sourceNumbers: Set<string>): string {
   const sentences = sourceSentences(situation);
   while (sentences.at(-1)?.text.match(/[?？][”’"']?$/u)) sentences.pop();
-  const last = sentences.at(-1);
-  if (!last || !/[.!。！]$/u.test(last.text)) return '';
-  const setup = situation.slice(0, last.end).replace(/\s+/gu, ' ').trim();
+  if (sentences.length !== 1 || !/[.!。！]$/u.test(sentences[0].text)) return '';
+  const setup = sentences[0].text.replace(/\s+/gu, ' ');
   if (/[?？]/u.test(setup) || setup.match(writtenNumbers)?.some(number => !sourceNumbers.has(number))) return '';
   return setup;
 }
@@ -106,18 +105,22 @@ function followsWarning(sentence: string, previous: string): boolean {
 
 const comparisonDirective = /^(?:to |if you (?:plan|want|need) to )(compare [^,?!]{1,150}),\s+(?:use|match|measure|keep|record|hold|take|apply)\s+/iu;
 const calculationDirective = /^to (calculate [^,?!]{1,150}),\s+(?:divide|multiply|add|subtract)\s+/iu;
-const methodFirstComparison = /^use (?:matching|identical|the same|equal) [^.!?]{1,150}?\s+to (compare [^.!?]{1,150})[.!]?$/iu;
+const methodFirstComparison = /^(use (?:matching|identical|the same|equal) [^.!?]{1,150}?)\s+to (compare [^.!?]{1,150})[.!]?$/iu;
 const measurementOrPhotographyDirective = /^to ((?:measure|photograph) [^,?!]{1,150}),\s+(?:use|choose|place|hold|set)\s+/iu;
 const shorterExposure = /^to photograph [^,?!]+,\s+(?:use|choose|set) a shorter (?:shutter|exposure) time[.!]$/iu;
 const darkerImage = /^it (?:also )?lets in less light, so the (?:image|photo) (?:can|may) be darker\b/iu;
+const conditionContinuation = /^(?:unless|except\s+(?:if|when)|provided\s+that|as\s+long\s+as)\b/iu;
+const purposeBeforeInstruction = /^(?:to |if you (?:plan|want|need) to )(?:compare|calculate|measure|photograph) [^,?!]+,\s+/iu;
 
 function linkedRange(source: string, sentences: ReturnType<typeof sourceSentences>, first: number, last: number) {
   const linked = (index: number) => {
     const { text: previous, end } = sentences[index - 1];
     const { text: sentence, start } = sentences[index];
+    const gap = source.slice(end, start);
+    if (conditionContinuation.test(sentence)) return !/\r?\n[^\S\r\n]*\r?\n/u.test(gap);
     return needsPreviousSentence(sentence, previous) || followsWarning(sentence, previous)
       || (/^for\s/iu.test(previous) && /^if you\s/iu.test(sentence)
-        && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(source.slice(end, start)))
+        && comparisonDirective.test(sentence.replace(/\s+/gu, ' ')) && !/[\r\n]/u.test(gap))
       || (calculationDirective.test(previous) && /^(?:for example\b|example:)/iu.test(sentence));
   };
   while (first > 0 && linked(first)) first--;
@@ -155,12 +158,18 @@ export function checkGeneratedLesson(source: string, generated: z.infer<typeof G
 
   // Small models sometimes return a question or reuse the worked example. Keep the source-backed lesson
   // and give the reader a transfer task when an invented situation would repeat or give away the answer.
+  const guidance = sourceSentences(quote).map(({ text }) =>
+    methodFirstComparison.exec(text)?.[1] ?? text.replace(purposeBeforeInstruction, '')).join(' ');
+  const guidancePhrases = phrases(words(guidance), 6);
+  const givesAwayGuidance = (text: string) => repeats(guidance, text)
+    || [...phrases(words(text), 6)].some(phrase => guidancePhrases.has(phrase));
+  const repeatsAnswer = (text: string) => repeats(quote, text) || givesAwayGuidance(text);
   const practiceSetup = situationSetup(exerciseSituation, sourceNumbers);
   const recallSetup = situationSetup(recallSituation, sourceNumbers);
-  const practice = practiceSetup && !sameScenario(goal, practiceSetup) && !repeats(quote, practiceSetup);
+  const practice = practiceSetup && !sameScenario(goal, practiceSetup) && !repeatsAnswer(practiceSetup);
   const recall = recallSetup && !sameScenario(goal, recallSetup)
-    && !(practice && sameScenario(practiceSetup, recallSetup)) && !repeats(quote, recallSetup);
-  const canReuseSetup = exampleSetup && !repeats(quote, goal);
+    && !(practice && sameScenario(practiceSetup, recallSetup)) && !repeatsAnswer(recallSetup);
+  const canReuseSetup = exampleSetup && !givesAwayGuidance(goal);
   const sourceQuote = `“${quote}”`;
   const exercise = practice ? `${practiceSetup} How would you apply the idea here? Explain your choice.`
     : canReuseSetup ? `${exampleSetup} Change one detail in that setup. Would the same guidance still apply? Explain your choice.`
@@ -186,7 +195,7 @@ export function reviewExplicitProcedure(source: string) {
   for (const [index, { text }] of sentences.entries()) {
     const instruction = text.replace(/\s+/gu, ' ');
     const goal = (comparisonDirective.exec(instruction) ?? calculationDirective.exec(instruction)
-      ?? methodFirstComparison.exec(instruction) ?? measurementOrPhotographyDirective.exec(instruction))?.[1];
+      ?? measurementOrPhotographyDirective.exec(instruction))?.[1] ?? methodFirstComparison.exec(instruction)?.[2];
     if (!goal) continue;
     const step = index + 1;
     const checked = checkGeneratedLesson(source, {

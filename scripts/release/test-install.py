@@ -53,6 +53,23 @@ with tempfile.TemporaryDirectory(prefix="second-brain-install-") as temporary:
 
     install = [bundle / "install.sh", "--browser", "chrome", "--browser", "chromium",
                "--browser", "chrome-for-testing", "--browser", "edge"]
+    incomplete = Path(temporary) / "Incomplete companion's archive"
+    incomplete.mkdir()
+    copied_installer = incomplete / "install.sh"
+    copied_installer.write_bytes(install[0].read_bytes())
+    copied_installer.chmod(0o700)
+    failed = subprocess.run([copied_installer], cwd=temporary, env=env, capture_output=True, timeout=40)
+    assert failed.returncode != 0 and b"Extract the complete Second Brain companion archive" in failed.stderr
+
+    failed_node = incomplete / "runtime/node"
+    failed_node.parent.mkdir()
+    failed_node.write_text("#!/bin/sh\nprintf 'Wrong processor fixture\\n' >&2\nexit 126\n", encoding="utf-8")
+    failed_node.chmod(0o700)
+    (incomplete / "install.mjs").touch()
+    failed = subprocess.run([copied_installer], cwd=temporary, env=env, capture_output=True, timeout=40)
+    assert failed.returncode != 0 and b"The bundled Node runtime failed to start" in failed.stderr
+    assert b"Wrong processor fixture" in failed.stderr
+
     invalid = subprocess.run([*install, "--extension-id", "invalid"], cwd=temporary,
                              env=env, capture_output=True, timeout=40)
     assert invalid.returncode != 0

@@ -4,7 +4,7 @@ import { localDate, parseDate } from '../config/date.js';
 import crypto from 'crypto';
 import { getDatabase, closeDatabase } from '../db/connection.js';
 import { migrate } from '../db/migrate.js';
-import { getByDate, updateStatus } from '../db/operations.js';
+import { getByDate, getSavedPassages, updateStatus } from '../db/operations.js';
 import { generateDailyNote } from '../generators/markdown.js';
 import { saveDayNote } from '../generators/writer.js';
 import { loadConfig, getOutputDir } from '../config/reader.js';
@@ -35,7 +35,10 @@ export async function generateCommand(options: GenerateOptions = {}): Promise<vo
       console.error(`Applied ${applied} migration(s).`);
     }
 
-    const captures = getByDate(db, date);
+    const { captures, passages } = db.transaction(() => ({
+      captures: getByDate(db, date),
+      passages: getSavedPassages(db, date),
+    }))();
     if (captures.length === 0) {
       console.error(`No captures found for ${date}`);
       return;
@@ -51,7 +54,7 @@ export async function generateCommand(options: GenerateOptions = {}): Promise<vo
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    const markdown = generateDailyNote(date, captures, undefined, summary);
+    const markdown = generateDailyNote(date, captures, undefined, summary, passages);
 
     if (options.dry) {
       console.log(markdown);

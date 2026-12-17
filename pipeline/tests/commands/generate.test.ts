@@ -108,6 +108,29 @@ describe('generateCommand', () => {
     }
   });
 
+  it('refreshes the browsing snapshot locally and preserves existing curation', async () => {
+    const date = '2024-04-10';
+    const file = path.join(outputDir, date + '.md');
+    const marker = `<!-- second-brain:curation ${'a'.repeat(64)} -->`;
+    const summary = '### Executive Summary\n- Existing highlight\n\n### Deep Dive\n- Topic: Existing lesson';
+    fs.writeFileSync(file, `## Highlights\n${marker}\n\n### Across the day\n- An older snapshot\n\n${summary}\n\n## Browsing Log\n`);
+    const db = getDatabase();
+    try {
+      saveCaptures(db, [{
+        url: 'https://map.example/shore', title: 'Harbor map', domain: 'map.example',
+        source: 'live', timestamp: 1712772000000,
+      }]);
+    } finally {
+      closeDatabase(db);
+    }
+
+    await generateCommand({ date, localOnly: true });
+    const note = fs.readFileSync(file, 'utf8');
+    expect(note).toContain('## Across the day\n- Research Paper · arxiv.org\n- Harbor map · map.example\n- Example Article · example.com');
+    expect(note).toContain(`## Highlights\n${marker}\n\n${summary}\n\n## Browsing Log`);
+    expect(note.match(/Across the day/g)).toHaveLength(1);
+  });
+
   it('creates no file when no captures exist for date', async () => {
     const logs: string[] = [];
     const origErr = console.error;

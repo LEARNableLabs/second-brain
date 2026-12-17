@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import type { ContentRow } from '../db/content-operations.js';
 import type { CaptureRow } from '../db/operations.js';
-import { escapeMarkdown } from '../generators/markdown.js';
 import { checkGeneratedLesson, GeneratedLessonSchema, lessonInstructions, numberedSentences } from './generated-lesson.js';
 
 export interface CurationResult {
@@ -29,7 +28,6 @@ export const dailyResponseFormat = z.toJSONSchema(DailyResponseSchema.extend({
 const DailyOverviewSchema = DailyResponseSchema.extend({ lesson: z.unknown() });
 
 type LessonSource = { url: string; text: string };
-type BrowsingSample = Pick<CaptureRow, 'title' | 'domain'>;
 
 function curationLabel(text: string, limit: number): string {
   return Array.from(text.replace(/\s+/gu, ' ').trim()).slice(0, limit).join('');
@@ -42,12 +40,6 @@ function scheduledCaptures(
   const rank = (capture: CaptureRow) => savedRank.get(capture.url) ?? (capture.source === 'manual' ? passages.size : passages.size + 1);
   const ordered = captures.slice().reverse().sort((a, b) => rank(a) - rank(b));
   const describe = (capture: CaptureRow) => `${curationLabel(capture.title, 140) || 'Untitled'} (${curationLabel(capture.domain, 60)})`;
-  const representative = new Map<string, BrowsingSample>();
-  for (const capture of ordered) {
-    if (representative.size === 5) break;
-    const domain = capture.domain.toLowerCase();
-    if (!representative.has(domain)) representative.set(domain, capture);
-  }
   const lessonSources: LessonSource[] = [];
   const rows: string[] = [];
   const evidenceDomains = new Set<string>();
@@ -100,30 +92,17 @@ function scheduledCaptures(
   }
   return {
     lessonSources,
-    browsingSample: [...representative.values()],
     items: `${captures.length} captured pages.\n\n## Deep-dive candidates\n\n${rows.join('\n\n') || 'No saved or stored text for a deep dive.'}`
       + (overview.length ? `\n\n## Other browsing captures\n\n${overview.join('\n')}` : ''),
   };
 }
 
-export function formatScheduledCuration(
-  response: string, lessonSources: readonly LessonSource[], browsingSample: readonly BrowsingSample[] = [],
-): string {
+export function formatScheduledCuration(response: string, lessonSources: readonly LessonSource[]): string {
   const { summary, lesson, topicClusters } = DailyOverviewSchema.parse(JSON.parse(response));
   const line = (value: string) => value.replace(/\s+/g, ' ').trim();
   const highlights = summary.map(line).filter(Boolean);
   if (highlights.length === 0) throw new Error('AI response is missing the Highlights section');
-  const lines = ['## Highlights'];
-  if (browsingSample.length > 1) {
-    const escapeLabel = (label: string) => escapeMarkdown(label.replaceAll('<', '&lt;').replaceAll('>', '&gt;'));
-    lines.push('', '### Across the day');
-    for (const capture of browsingSample) {
-      const title = escapeLabel(curationLabel(capture.title, 140) || 'Untitled');
-      const domain = escapeLabel(curationLabel(capture.domain, 60));
-      lines.push(`- ${title} · ${domain}`);
-    }
-  }
-  lines.push('', '### Executive Summary', ...highlights.map(item => '- ' + item));
+  const lines = ['## Highlights', '', '### Executive Summary', ...highlights.map(item => '- ' + item)];
 
   const parsed = DailyLessonSchema.safeParse(lesson);
   if (parsed.success) {
@@ -229,5 +208,5 @@ ${items}
 ## Instructions
 
 ${instructions}`;
-  return { prompt, lessonSources, browsingSample: sources?.browsingSample };
+  return { prompt, lessonSources };
 }

@@ -170,7 +170,7 @@ describe('pipeline lifecycle', () => {
     await recapCommand({ date, scheduled: true });
     expect(complete).toHaveBeenCalledOnce();
     const note = fs.readFileSync(path.join(outputDir, date + '.md'), 'utf8');
-    const snapshot = note.match(/### Across the day\n([\s\S]*?)\n\n### Executive Summary/)?.[1];
+    const snapshot = note.match(/## Across the day\n([\s\S]*?)\n\n## Highlights/)?.[1];
     expect(snapshot?.split('\n')).toEqual([
       '- Comparing paint samples · paint.example',
       '- Visit reference.example page 150 · reference.example',

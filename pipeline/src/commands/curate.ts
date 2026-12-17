@@ -74,7 +74,7 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
     const vaultNotes = await scanVaultNotes(outputDir);
     console.error(`Found ${vaultNotes.length} vault notes for wikilink matching`);
 
-    const { prompt, lessonSources, browsingSample } = buildCurationPrompt(
+    const { prompt, lessonSources } = buildCurationPrompt(
       date,
       allCaptures,
       content,
@@ -102,7 +102,7 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
     console.error('Generating AI summary...');
     const provider = createProvider(llmConfig, localOnly);
     const summary = options.scheduled
-      ? formatScheduledCuration(await provider.complete(prompt, dailyResponseFormat), lessonSources, browsingSample)
+      ? formatScheduledCuration(await provider.complete(prompt, dailyResponseFormat), lessonSources)
       : (await provider.complete(prompt)).trim();
     const heading = /^## Highlights[ \t]*(?=\r?\n|$)/;
     if (!heading.test(summary)) throw new Error('AI response is missing the Highlights section');
@@ -114,7 +114,7 @@ export async function curateCommand(options: CurateOptions = {}): Promise<boolea
     // Regenerate the full daily note with AI summary injected
     const markedSummary = marker ? summary.replace(heading, `## Highlights\n${marker}`) : summary;
     const { generateDailyNote } = await import('../generators/markdown.js');
-    const markdown = generateDailyNote(date, allCaptures, undefined, markedSummary);
+    const markdown = generateDailyNote(date, allCaptures, undefined, markedSummary, passages);
 
     if (options.dry) {
       console.log(markdown);

@@ -1,6 +1,7 @@
 import { renderFrontmatter } from './frontmatter.js';
 import type { CaptureRow } from '../db/operations.js';
 import { createModuleLogger } from '@second-brain/shared/logger';
+import { rankReviewSources } from '@second-brain/shared/schemas';
 import { DAILY_NOTE_MARKER } from '../privacy/day-files.js';
 
 const logger = createModuleLogger('generators:markdown');
@@ -56,19 +57,44 @@ export function groupByDomain(entries: CaptureRow[]): Record<string, CaptureRow[
   return sortedGrouped;
 }
 
+function browsingSnapshot(entries: CaptureRow[], passages: readonly { url: string }[]): string {
+  const savedRank = new Map(passages.map(({ url }, index) => [url, index]));
+  const rank = (entry: CaptureRow) => savedRank.get(entry.url) ?? savedRank.size;
+  const ranked = rankReviewSources(entries).sort((a, b) => rank(a) - rank(b));
+  const domains = new Set<string>();
+  const items: string[] = [];
+  const label = (text: string, limit: number) => escapeMarkdown(
+    Array.from(text.replace(/\s+/gu, ' ').trim()).slice(0, limit).join('').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
+  );
+  for (const entry of ranked) {
+    const domain = entry.domain.toLowerCase();
+    if (domains.has(domain)) continue;
+    domains.add(domain);
+    items.push(`- ${label(entry.title, 140) || 'Untitled'} · ${label(entry.domain, 60)}`);
+    if (items.length === 5) break;
+  }
+  return items.length > 1 ? `\n## Across the day\n${items.join('\n')}\n` : '';
+}
+
 export function generateDailyNote(
   date: string,
   entries: CaptureRow[],
   descriptions?: Map<string, string>,
-  aiSummary?: string
+  aiSummary?: string,
+  passages: readonly { url: string }[] = [],
 ): string {
   logger.info({ date, entryCount: entries.length }, 'generating daily note');
   const frontmatter = renderFrontmatter(date, entries);
 
-  let note = frontmatter + '\n' + DAILY_NOTE_MARKER + '\n';
+  let note = frontmatter + '\n' + DAILY_NOTE_MARKER + '\n' + browsingSnapshot(entries, passages);
 
   if (aiSummary) {
-    note += '\n' + aiSummary + '\n\n';
+    // Earlier scheduled notes placed the generated snapshot inside Highlights.
+    const summary = aiSummary.replace(
+      /^(## Highlights\r?\n<!-- second-brain:curation [0-9a-f]{64} -->\r?\n)\r?\n### Across the day\r?\n(?:- [^\r\n]*\r?\n)+(?=\r?\n### Executive Summary\b)/u,
+      '$1',
+    );
+    note += '\n' + summary + '\n\n';
   } else {
     note += '\n## Highlights\n\n';
     note += '*Highlights will appear after the next successful curation.*\n\n';

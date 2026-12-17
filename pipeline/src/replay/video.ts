@@ -142,20 +142,34 @@ const videoVisitsScript = `(() => {
   visits.addEventListener('close', () => closeVisit());
 })();`;
 
+const embeddedReplayDownload = `document.querySelector('#download-phone-replay').addEventListener('click', event => {
+  const link = document.createElement('a');
+  link.href = document.querySelector('video source').src;
+  link.download = event.currentTarget.dataset.filename;
+  link.click();
+});`;
+
 export async function saveReplayVideo(
   filepath: string, date: string, storyboard: Storyboard, replay: ReplayBundle,
-  format: ReplayVideoFormat = 'webm', isCurrent?: DayPublishCheck,
+  output: ReplayVideoFormat | 'standalone' = 'webm', isCurrent?: DayPublishCheck,
 ): Promise<void> {
   const recapsDir = path.dirname(filepath);
+  const standalone = output === 'standalone';
+  const format = standalone ? 'mp4' : output;
   const phoneVideo = format === 'mp4';
   const mediaDirectory = await ensureReplayMedia(recapsDir, date, storyboard, format, phoneVideo ? replay : undefined, isCurrent);
   if (!mediaDirectory) return;
   const prefix = path.basename(path.dirname(mediaDirectory)) + '/' + path.basename(mediaDirectory) + '/replay';
+  let videoSource = `${prefix}.${format}`;
   let captions: string;
   try {
     const media = openReplayFiles(mediaDirectory, format);
-    closeSync(media.video.fd);
-    captions = media.captions;
+    try {
+      if (standalone) videoSource = `data:video/${format};base64,${readFileSync(media.video.fd).toString('base64')}`;
+      captions = media.captions;
+    } finally {
+      closeSync(media.video.fd);
+    }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT' && !publishForDay(date, () => {})) return;
     throw error;
@@ -163,17 +177,25 @@ export async function saveReplayVideo(
   const chapters = readReplayChapters(captions);
   const chapterPicker = renderVideoChapters(chapters);
   const { captures, lesson } = replay;
-  const question = lesson?.question ?? (phoneVideo ? undefined : sourceRecallQuestion);
+  const question = lesson?.question ?? (phoneVideo && !standalone ? undefined : sourceRecallQuestion);
   const evidenceChapter = !lesson && !phoneVideo ? chapters.find(({ title }) =>
     title === savedPassageChapter || title === capturedPageChapter) : undefined;
   const checkEvidence = evidenceChapter?.title === capturedPageChapter ? 'Check the captured excerpt' : 'Check the saved passage';
   const scripts = [chapterPicker ? videoChapterScript : '', question ? videoRecallScript : '',
     captures.length ? `${visitReviewScript}\n${videoVisitsScript}` : '',
+    standalone ? embeddedReplayDownload : '',
   ].filter(Boolean).join('\n');
   const scriptPolicy = scripts ? ` script-src 'sha256-${createHash('sha256').update(scripts).digest('base64')}';` : '';
+  const embeddedCaptions = (format === 'webm' || standalone)
+    ? `data:text/vtt;base64,${Buffer.from(captions).toString('base64')}` : '';
   const track = format === 'webm'
-    ? `<track src="data:text/vtt;base64,${Buffer.from(captions).toString('base64')}" kind="captions" srclang="en" label="English">`
+    ? `<track src="${embeddedCaptions}" kind="captions" srclang="en" label="English">`
     : '';
+  const filename = `${date}${phoneVideo ? '.second-brain' : ''}.${format}`;
+  const saveVideo = standalone
+    ? `<button type="button" id="download-phone-replay" data-filename="${filename}">Save phone replay</button>`
+    : `<a href="${videoSource}" download="${filename}">${phoneVideo ? 'Save phone replay' : 'Save video'}</a>`;
+  const captionsSource = standalone ? embeddedCaptions : `${prefix}.vtt`;
   const player = `<!doctype html>
 <html lang="en">
 <head>
@@ -209,7 +231,7 @@ ${visitReviewStyles}
 <main>
   <h1>Daily Replay · ${date}</h1>
   <video controls playsinline preload="metadata">
-    <source src="${prefix}.${format}" type="video/${format}">
+    <source src="${videoSource}" type="video/${format}">
     ${track}
     Your browser cannot play this video.
   </video>
@@ -232,7 +254,7 @@ ${visitReviewStyles}
     <button type="button" id="close-visits">Back to video</button>
   </dialog>` : ''}
   ${phoneVideo ? '<p>The phone replay includes the lesson, captured titles and links, and the captioned video.</p>' : ''}
-  <p><a href="${prefix}.${format}" download="${date}${phoneVideo ? '.second-brain' : ''}.${format}">${phoneVideo ? 'Save phone replay' : 'Save video'}</a> · <a href="${prefix}.vtt" download="${date}.vtt">Save captions</a></p>
+  <p>${saveVideo} · <a href="${captionsSource}" download="${date}.vtt">Save captions</a></p>
 </main>
 ${scripts ? `<script>${scripts}</script>` : ''}
 </body>

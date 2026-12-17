@@ -6,7 +6,7 @@ import { parseDate } from '../config/date.js';
 import { ConfigSchema, getOutputDir, loadConfig } from '../config/reader.js';
 import { closeDatabase, getDatabase, getDataDir } from '../db/connection.js';
 import { getLatestSchemaVersion, getSchemaVersion, migrate } from '../db/migrate.js';
-import { isDailyNote, isReplayBundle, isReplayPage, MEDIA_VERSION, replayMedia } from '../privacy/day-files.js';
+import { isDailyNote, isReplayBundle, isReplayPage, MEDIA_VERSION, replayMedia, replayPageSuffixes } from '../privacy/day-files.js';
 
 async function entries(directory: string) {
   try {
@@ -70,7 +70,7 @@ async function copyNotes(source: string, target: string, removed: Set<string>) {
     const suffix = entry.name.slice(10);
     if (entry.isFile() && suffix === '.second-brain.json') {
       await copyOwnedFile(from, to, content => isReplayBundle(content, date));
-    } else if (entry.isFile() && (suffix === '.html' || replayMedia.some(media => suffix === media.suffix + '.html'))) {
+    } else if (entry.isFile() && replayPageSuffixes.includes(suffix)) {
       await copyOwnedFile(from, to, content => isReplayPage(content, date, suffix !== '.html'));
     } else if (entry.isDirectory()) {
       const media = replayMedia.find(candidate => suffix === candidate.suffix);

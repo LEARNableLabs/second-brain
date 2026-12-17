@@ -5,7 +5,7 @@ import { parseDate } from '../config/date.js';
 import { getDatabase } from '../db/connection.js';
 import { migrate } from '../db/migrate.js';
 import { getRemovalState } from '../db/removed-days.js';
-import { isDailyNote, isReplayBundle, isReplayPage, MEDIA_VERSION, replayMedia, replayStagingPrefix } from './day-files.js';
+import { isDailyNote, isReplayBundle, isReplayPage, MEDIA_VERSION, replayMedia, replayPageSuffixes, replayStagingPrefix } from './day-files.js';
 
 async function statIfPresent(file: string) {
   try {
@@ -65,9 +65,9 @@ async function removeGeneratedDayFiles(outputDir: string, date: string) {
       await fs.rm(path.join(recaps, entry.name), { recursive: true, force: true, maxRetries: 3 });
     }
   }
-  for (const suffix of ['', ...replayMedia.map(media => media.suffix)]) {
-    await removeGeneratedFile(path.join(recaps, `${date}${suffix}.html`),
-      content => isReplayPage(content, date, Boolean(suffix)));
+  for (const suffix of replayPageSuffixes) {
+    await removeGeneratedFile(path.join(recaps, date + suffix),
+      content => isReplayPage(content, date, suffix !== '.html'));
   }
   await removeGeneratedFile(path.join(recaps, `${date}.second-brain.json`),
     content => isReplayBundle(content, date));

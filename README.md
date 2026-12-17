@@ -60,9 +60,12 @@ Each curated replay picks one idea, explains why it fits the day, and follows a 
 npx second-brain recap                     # Write yesterday's replay
 npx second-brain recap --date 2026-09-22    # Write or regenerate a specific replay
 npx second-brain recap --bundle             # Export yesterday as portable JSON
+npx second-brain recap --standalone         # Save one HTML file with the replay video
 ```
 
 Replays live under `recaps/` in your configured output directory. The slideshow works offline. Running `recap` manually reuses your saved captures and existing lesson. A replay can contain browsing titles, links, and details from captured conversations. Review it before sharing. If your output directory syncs to a cloud vault, its replays can sync with it.
+
+Open the `YYYY-MM-DD-standalone.html` file in your browser to play the video, browse the day’s sources, and try recall offline. You can move the HTML file by itself. **Save phone replay** downloads its MP4 for import into Second Brain on a phone.
 
 ### Check local video setup
 

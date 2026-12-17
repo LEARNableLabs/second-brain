@@ -23,6 +23,7 @@ interface RecapOptions {
   bundle?: boolean;
   video?: boolean;
   mp4?: boolean;
+  standalone?: boolean;
   scheduled?: boolean;
 }
 
@@ -73,7 +74,8 @@ export async function recapCommand(options: RecapOptions): Promise<void> {
 
 async function writeReplay(date: string, config: Config, options: RecapOptions, isCurrent?: DayPublishCheck): Promise<boolean> {
   const outputDir = getOutputDir(config);
-  const suffix = options.mp4 ? '-mobile-video.html' : options.video ? '-video.html' : options.bundle ? '.second-brain.json' : '.html';
+  const suffix = options.standalone ? '-standalone.html'
+    : options.mp4 ? '-mobile-video.html' : options.video ? '-video.html' : options.bundle ? '.second-brain.json' : '.html';
   const filepath = path.join(outputDir, 'recaps', date + suffix);
 
   if (options.ifMissing) {
@@ -97,10 +99,11 @@ async function writeReplay(date: string, config: Config, options: RecapOptions, 
   }
   const isReplayCurrent = isCurrent ?? replay.isCurrent;
 
-  if (options.video || options.mp4) {
-    const storyboard = buildReplayStoryboard(replay.bundle, options.mp4 ? undefined : replay.videoEvidence);
+  if (options.video || options.mp4 || options.standalone) {
+    const format = options.standalone ? 'standalone' : options.mp4 ? 'mp4' : 'webm';
+    const storyboard = buildReplayStoryboard(replay.bundle, format === 'webm' ? replay.videoEvidence : undefined);
     if (options.dry) process.stdout.write(JSON.stringify(storyboard, null, 2) + '\n');
-    else await saveReplayVideo(filepath, date, storyboard, replay.bundle, options.mp4 ? 'mp4' : 'webm', isReplayCurrent);
+    else await saveReplayVideo(filepath, date, storyboard, replay.bundle, format, isReplayCurrent);
     return true;
   }
 

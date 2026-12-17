@@ -94,6 +94,8 @@ program
   .addOption(new Option('--bundle', 'Write a portable JSON replay for offline transfer').conflicts(['video', 'mp4']))
   .option('--video', 'Render a local narrated video, or embed the bundled sample with --demo')
   .addOption(new Option('--mp4', 'Save a captioned MP4 with the lesson and sources for phone import').conflicts('video'))
+  .addOption(new Option('--standalone', 'Save one offline HTML file with the video, sources, and recall')
+    .conflicts(['bundle', 'video', 'mp4', 'scheduled', 'demo']))
   .addOption(new Option('--scheduled', 'Refresh the local lesson and render video if enabled')
     .conflicts(['bundle', 'video', 'mp4', 'dry', 'ifMissing']))
   .addOption(new Option('--demo', 'Print a sample replay, or a phone-importable sample with --mp4').conflicts(['date', 'ifMissing', 'bundle', 'scheduled']))

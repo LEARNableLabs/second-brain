@@ -125,6 +125,36 @@ it('lets a guided desktop video return to the evidence available for recall', as
   expect(cached).not.toContain('id="recall-answer"');
 });
 
+it('embeds the cached phone movie and captions in a standalone daily replay', async () => {
+  const output = await fs.realpath(process.env.SECOND_BRAIN_DATA_DIR!);
+  const recaps = path.join(output, 'recaps');
+  await fs.writeFile(path.join(output, 'config.json'), JSON.stringify({ outputDir: output }));
+  const video = Buffer.concat([Buffer.from([0, 0, 0, 12]), Buffer.from('ftypisom')]);
+  const captions = 'WEBVTT\n\n';
+  const render = vi.mocked(renderVideo).mockClear().mockImplementation(async ([, , destination]) => {
+    await fs.writeFile(destination, video);
+    await fs.writeFile(path.join(path.dirname(destination), 'replay.vtt'), captions);
+  });
+  const board = buildReplayStoryboard(focused);
+  const media = await ensureReplayMedia(recaps, date, board, 'mp4', focused);
+  const original = await fs.readFile(path.join(media!, 'replay.mp4'));
+  const page = path.join(recaps, `${date}-standalone.html`);
+  await saveReplayVideo(page, date, board, focused, 'standalone');
+  const html = await fs.readFile(page, 'utf8');
+  expect(render).toHaveBeenCalledTimes(1);
+  const embedded = Array.from(html.matchAll(/data:video\/mp4;base64,([A-Za-z0-9+/=]+)/gu));
+  expect(embedded).toHaveLength(1);
+  expect(Buffer.from(embedded[0][1], 'base64')).toEqual(original);
+  expect(html).toContain('data:text/vtt;base64,' + Buffer.from(captions).toString('base64'));
+  expect(html).toContain('data-filename="' + date + '.second-brain.mp4"');
+  expect(html).toContain(lesson.question);
+  expect(html).not.toContain(date + '-mobile-video/');
+  await removeDay(date);
+  await expect(fs.stat(page)).rejects.toMatchObject({ code: 'ENOENT' });
+  await saveReplayVideo(page, date, board, focused, 'standalone');
+  await expect(fs.stat(page)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('discards video output when the selected passage changes during rendering', async () => {
   const output = await fs.realpath(process.env.SECOND_BRAIN_DATA_DIR!);
   const recaps = path.join(output, 'recaps');

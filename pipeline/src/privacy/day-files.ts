@@ -27,6 +27,8 @@ export const replayMedia = [
   { suffix: '-mobile-video', format: 'mp4' },
 ] as const;
 
+export const replayPageSuffixes = ['.html', ...replayMedia.map(media => media.suffix + '.html'), '-standalone.html'];
+
 export const MEDIA_VERSION = /^[0-9a-f]{64}$/;
 
 export function replayStagingPrefix(date: string): string {

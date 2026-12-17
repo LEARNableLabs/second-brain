@@ -29,6 +29,9 @@ it('backs up the live database and authored files without copying unrelated or d
   await fs.symlink(path.join(notes, day + '.md'), path.join(notes, '2026-11-09.md'));
   await fs.writeFile(path.join(notes, 'recaps', day + '.html'),
     `<!doctype html><title>Daily Replay · ${day}</title>`);
+  const standalone = `<!doctype html><title>Daily Replay video · ${day}</title>`;
+  const standalonePath = path.join('recaps', day + '-standalone.html');
+  await fs.writeFile(path.join(notes, standalonePath), standalone);
 
   const live = getDatabase();
   try {
@@ -47,6 +50,7 @@ it('backs up the live database and authored files without copying unrelated or d
     .toMatchObject({ format: 'second-brain-desktop-backup', version: 1 });
   expect((await fs.readdir(path.join(output, 'notes'))).sort()).toEqual([day + '.md', 'recaps']);
   expect(await fs.readFile(path.join(output, 'notes', replay), 'utf8')).toBe('local media');
+  expect(await fs.readFile(path.join(output, 'notes', standalonePath), 'utf8')).toBe(standalone);
   expect(await fs.readFile(path.join(output, 'notes', day + '.md'), 'utf8')).toBe(note);
 
   const exported = new Database(path.join(output, 'data.db'), { readonly: true });
@@ -66,6 +70,7 @@ it('backs up the live database and authored files without copying unrelated or d
   expect(JSON.parse(await fs.readFile(path.join(restored, 'config.json'), 'utf8')))
     .toEqual({ outputDir: path.join(restored, 'notes') });
   expect(await fs.readFile(path.join(restored, 'notes', replay), 'utf8')).toBe('local media');
+  expect(await fs.readFile(path.join(restored, 'notes', standalonePath), 'utf8')).toBe(standalone);
   expect(await fs.readFile(path.join(restored, 'notes', day + '.md'), 'utf8')).toBe(note);
   const recovered = new Database(path.join(restored, 'data.db'), { readonly: true });
   try {

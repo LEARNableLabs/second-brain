@@ -52,7 +52,9 @@ async function launch(browser, executable, configFolder) {
     return async expression => {
       const { result, exceptionDetails } = await cdp('Runtime.evaluate', {
         expression, awaitPromise: true, returnByValue: true, userGesture: true,
-      }, sessionId);
+      }, sessionId).catch(error => {
+        throw new Error(`${browser} could not evaluate ${expression.slice(0, 100)}`, { cause: error });
+      });
       if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
       return result.value;
     };

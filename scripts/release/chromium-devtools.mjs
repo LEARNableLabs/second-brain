@@ -28,7 +28,9 @@ export function connect(browser) {
       return;
     }
     const id = ++sequence;
-    const timer = setTimeout(() => waiting.get(id)?.(new Error(`Chrome timed out: ${method}`)), 15_000);
+    // Loading an unpacked extension can require extra time on shared CI runners.
+    const timeout = method === 'Extensions.loadUnpacked' ? 60_000 : 15_000;
+    const timer = setTimeout(() => waiting.get(id)?.(new Error(`Chrome timed out: ${method}`)), timeout);
     waiting.set(id, (error, result) => {
       waiting.delete(id);
       clearTimeout(timer);

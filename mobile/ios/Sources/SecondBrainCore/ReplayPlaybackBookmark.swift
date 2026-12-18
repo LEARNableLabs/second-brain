@@ -32,9 +32,12 @@ public struct ReplayPlaybackBookmark: Sendable {
         let modified: Date
 
         init?(_ movie: URL) {
-            guard let values = try? movie.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-                  let size = values.fileSize, let modified = values.contentModificationDate else { return nil }
-            self.size = size
+            // URL resource values can be cached across writes to the same path.
+            guard movie.isFileURL,
+                  let values = try? FileManager.default.attributesOfItem(atPath: movie.path),
+                  let size = values[.size] as? NSNumber,
+                  let modified = values[.modificationDate] as? Date else { return nil }
+            self.size = size.intValue
             self.modified = modified
         }
     }
@@ -54,7 +57,8 @@ public struct ReplayPlaybackBookmark: Sendable {
     }
 
     public var position: Double? {
-        guard let data = try? Data(contentsOf: Self.file(for: movie)),
+        guard MovieIdentity(movie) == identity,
+              let data = try? Data(contentsOf: Self.file(for: movie)),
               let progress = try? JSONDecoder().decode(Progress.self, from: data), progress.movie == identity,
               progress.seconds.isFinite, progress.seconds >= 5 else { return nil }
         return progress.seconds

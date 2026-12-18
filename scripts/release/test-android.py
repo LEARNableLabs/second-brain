@@ -146,9 +146,7 @@ def scroll_to_text(text, attribute='text', *, backwards=False):
     for swipe in range(max_swipes + 1):
         node, scroll_view = wait_for(scrollable_screen, f'{text!r} or a scroll view')
         if node is not None:
-            if swipe == 0:
-                return node
-            # A fling may still move the target after the swipe command returns.
+            # The keyboard or a collapsing passage can move the target even without a swipe.
             previous_bounds = bounds(node)
             return wait_for(stationary_node, f'{text!r} to settle after scrolling')
         if swipe == max_swipes:
@@ -607,6 +605,8 @@ def review_imported_source_offline():
     tap(field)
     adb('shell', 'input', 'text', passage.replace(' ', '%s'))
     tap_text(re.compile('Save passage', re.IGNORECASE))
+    wait_for(lambda: 'mInputShown=true' not in adb('shell', 'dumpsys', 'input_method'),
+             'the passage editor keyboard to close')
     tap_text('Show saved passage', scroll=True)
     scroll_to_text(passage)
     adb('shell', 'rm', staged)
@@ -904,6 +904,8 @@ def run(apk, phone_replay, listing_screenshots=None):
     tap(field)
     adb('shell', 'input', 'text', PASSAGE.replace(' ', '%s'))
     tap_text(re.compile('Save passage', re.IGNORECASE))
+    wait_for(lambda: 'mInputShown=true' not in adb('shell', 'dumpsys', 'input_method'),
+             'the passage editor keyboard to close')
     tap_text('Show saved passage', scroll=True)
     scroll_to_text(PASSAGE)
     tap_text('Hide saved passage', scroll=True)

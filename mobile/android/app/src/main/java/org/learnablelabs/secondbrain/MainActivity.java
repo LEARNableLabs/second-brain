@@ -22,6 +22,7 @@ import android.text.TextWatcher;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -801,16 +802,28 @@ public final class MainActivity extends Activity {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
                 String draft = field.getText().toString().trim();
                 if (draft.isEmpty()) field.setError("Enter a passage.");
-                else if (savePassage(day, url, draft, passage, replayTitle, reopen)) dialog.dismiss();
+                else if (savePassage(day, url, draft, passage, replayTitle)) {
+                    finishPassageEdit(dialog, field, reopen, "Passage saved.");
+                }
             });
             if (passage != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(view -> {
-                if (savePassage(day, url, null, passage, replayTitle, reopen)) dialog.dismiss();
+                if (savePassage(day, url, null, passage, replayTitle)) {
+                    finishPassageEdit(dialog, field, reopen, "Passage removed.");
+                }
             });
         });
         dialog.show();
     }
 
-    private boolean savePassage(String day, String url, String text, String expected, String replayTitle, Runnable reopen) {
+    private void finishPassageEdit(AlertDialog dialog, EditText field, Runnable reopen, String message) {
+        InputMethodManager keyboard = getSystemService(InputMethodManager.class);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(field.getWindowToken(), 0);
+        dialog.dismiss();
+        reopen.run();
+        notice(message);
+    }
+
+    private boolean savePassage(String day, String url, String text, String expected, String replayTitle) {
         try (LocalLibrary library = new LocalLibrary(this)) {
             if (replayTitle == null) library.writePassage(day, url, text, expected);
             else library.writeReplayPassage(day, url, replayTitle, text, expected);
@@ -821,8 +834,6 @@ public final class MainActivity extends Activity {
             notice("Could not update the passage.");
             return false;
         }
-        reopen.run();
-        notice(text == null ? "Passage removed." : "Passage saved.");
         return true;
     }
 

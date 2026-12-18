@@ -398,7 +398,7 @@ public struct LocalLibrary: Sendable {
         var chapters: [ReplayVideoChapter] = []
         for group in groups.prefix(32) {
             let start = group.timeRange.start.seconds
-            guard start.isFinite, start >= 0, start < 600, start > (chapters.last?.start ?? -1),
+            guard start.isFinite, start >= 0, (start < 600), start > (chapters.last?.start ?? -1),
                   let item = AVMetadataItem.metadataItems(from: group.items, filteredByIdentifier: .commonIdentifierTitle).first,
                   let title = try? await item.load(.stringValue)
             else { continue }

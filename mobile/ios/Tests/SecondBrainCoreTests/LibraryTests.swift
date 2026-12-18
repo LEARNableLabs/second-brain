@@ -1,5 +1,5 @@
 import Foundation
-import SecondBrainCore
+@testable import SecondBrainCore
 import XCTest
 
 final class LibraryTests: XCTestCase {

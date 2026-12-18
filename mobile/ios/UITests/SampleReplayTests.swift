@@ -88,6 +88,7 @@ final class SampleReplayTests: XCTestCase {
         attachListingScreenshot("02-recall")
         response.tap()
         response.typeText("The map measures surfaces.")
+        app.buttons["Done editing"].tap()
         scrollTo(disclosure, in: app)
         disclosure.tap()
         scrollTo(answer, in: app)
@@ -133,6 +134,7 @@ final class SampleReplayTests: XCTestCase {
         XCTAssertEqual(response.label, "Your answer (optional). \(question)")
         response.tap()
         response.typeText(note)
+        app.buttons["Done editing"].tap()
         let disclosure = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Show saved passage")).firstMatch
         let passage = app.staticTexts["recall-saved-passage"]
@@ -283,8 +285,8 @@ final class SampleReplayTests: XCTestCase {
             XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
             let cancelSearch = app.buttons["Cancel"]
             if searchSite != nil && cancelSearch.isHittable { cancelSearch.tap() }
-            let back = capturesNavigation.buttons["BackButton"]
-            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            let back = app.buttons["back-from-captures"]
+            scrollTo(back, in: app, towardStart: true)
             back.tap()
             XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         }
@@ -333,7 +335,9 @@ final class SampleReplayTests: XCTestCase {
             if element.isHittable { return }
             let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
                 + app.scrollViews.allElementsBoundByIndex
-            let list = lists.first { $0.isHittable && $0.frame.height > 150 } ?? app
+            let recall = app.descendants(matching: .any)["replay-recall-scroll"].firstMatch
+            let list = recall.exists && recall.frame.height > 150 ? recall
+                : lists.first { $0.isHittable && $0.frame.height > 150 } ?? app
             // Swipe inside the active list, away from text editors and the iPad keyboard.
             let lower = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75))
             let upper = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25))

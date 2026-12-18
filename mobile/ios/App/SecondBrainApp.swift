@@ -874,6 +874,7 @@ private struct ReplayView: View {
                 }
             }
         }
+        .accessibilityHidden(recalling)
         .navigationTitle("Daily Replay")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -927,13 +928,18 @@ private struct ReplayView: View {
         }
         .fullScreenCover(isPresented: $recalling, onDismiss: rememberRecallDraft) {
             NavigationStack {
-                List {
-                    Section("Check your understanding") {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("Check your understanding")
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
                         Text(verbatim: recallPrompt)
                         Text("Your answer (optional)")
                             .accessibilityHidden(true)
                         TextEditor(text: $recallResponse)
-                            .frame(minHeight: 110)
+                            .frame(height: 140)
+                            .padding(4)
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.4)))
                             .accessibilityLabel(Text("Your answer (optional). \(recallPrompt)"))
                             .accessibilityIdentifier("recall-response")
                             .focused($recallEditorFocused)
@@ -964,16 +970,22 @@ private struct ReplayView: View {
                                 recallEditorFocused = false
                                 Task { await saveRecallResponse(prompt: recallPrompt) }
                             }
-                                .disabled(savingRecall || recallResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(savingRecall || recallResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            if !recallStatus.isEmpty { Text(verbatim: recallStatus) }
                             NavigationLink("Your reflection") {
                                 ReflectionView(day: replay.date, prompt: recallPrompt, onChanged: onReflectionChanged)
                             }
                             .accessibilityIdentifier("recall-reflection")
                             .disabled(savingRecall)
                         }
-                        if !recallStatus.isEmpty { Text(verbatim: recallStatus) }
+                        if saved == nil && !recallStatus.isEmpty { Text(verbatim: recallStatus) }
                     }
+                    .padding()
+                    .frame(maxWidth: 650, alignment: .leading)
+                    .frame(maxWidth: .infinity)
                 }
+                .accessibilityIdentifier("replay-recall-scroll")
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle("Recall")
                 .navigationBarTitleDisplayMode(.inline)
@@ -981,6 +993,11 @@ private struct ReplayView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(replay.lesson == nil ? "Back to replay" : "Back to lesson") { recalling = false }
                             .disabled(savingRecall)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        if recallEditorFocused {
+                            Button("Done editing") { recallEditorFocused = false }
+                        }
                     }
                 }
             }
@@ -1137,6 +1154,7 @@ private func appendReflectionAnswer(day: String, prompt: String, response: Strin
 }
 
 private struct ReplayCapturedItemsView: View {
+    @Environment(\.dismiss) private var dismiss
     let replay: Replay
     let isSample: Bool
     let onReflectionChanged: () -> Void
@@ -1150,6 +1168,8 @@ private struct ReplayCapturedItemsView: View {
                 || capture.domain.localizedStandardContains(query)
         }
         List {
+            Button("Back to replay") { dismiss() }
+                .accessibilityIdentifier("back-from-captures")
             if matches.isEmpty { Text("No matching captures.") }
             ForEach(matches, id: \.self) { index in
                 let capture = replay.captures[index]

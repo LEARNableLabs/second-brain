@@ -104,6 +104,7 @@ def verify_recall_draft_after_relaunch(entry, answer, response):
     if 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method'):
         adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
     tap_text('Back to lesson', scroll=True)
+    scroll_to_text('Start recall')
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
     tap_text(entry, scroll=True)

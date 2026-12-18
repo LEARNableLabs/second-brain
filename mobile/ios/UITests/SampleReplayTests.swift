@@ -146,8 +146,8 @@ final class SampleReplayTests: XCTestCase {
         scrollTo(save, in: app)
         save.tap()
         XCTAssertTrue(app.staticTexts["Answer saved to your reflection."].waitForExistence(timeout: 5))
-        let reflection = app.buttons["Your reflection"]
-        scrollTo(reflection, in: app)
+        let reflection = app.descendants(matching: .any)["recall-reflection"].firstMatch
+        scrollTo(reflection, in: app, towardStart: true)
         reflection.tap()
         XCTAssertTrue(app.staticTexts[question].waitForExistence(timeout: 5))
         let editor = app.textViews["Your reflection"]
@@ -283,7 +283,9 @@ final class SampleReplayTests: XCTestCase {
             XCTAssertTrue(capturesNavigation.waitForExistence(timeout: 5))
             let cancelSearch = app.buttons["Cancel"]
             if searchSite != nil && cancelSearch.isHittable { cancelSearch.tap() }
-            capturesNavigation.buttons.element(boundBy: 0).tap()
+            let back = capturesNavigation.buttons["BackButton"]
+            XCTAssertTrue(back.waitForExistence(timeout: 5))
+            back.tap()
             XCTAssertTrue(app.navigationBars["Daily Replay"].waitForExistence(timeout: 5))
         }
 
@@ -300,8 +302,8 @@ final class SampleReplayTests: XCTestCase {
         saveTakeaway(from: "Streams API concepts", answer: streamNote, alreadySaved: true)
         scrollTo(app.buttons["Start recall"], in: app, towardStart: true)
         XCTAssertTrue(app.buttons["Start recall"].exists)
-        let reflection = app.buttons["Your reflection"]
-        scrollTo(reflection, in: app)
+        let reflection = app.descendants(matching: .any)["recall-reflection"].firstMatch
+        scrollTo(reflection, in: app, towardStart: true)
         reflection.tap()
         let firstQuestion = "What did you learn from “Europa Clipper”?"
         XCTAssertTrue(app.staticTexts[firstQuestion].waitForExistence(timeout: 5))
@@ -327,9 +329,19 @@ final class SampleReplayTests: XCTestCase {
     }
 
     @MainActor private func scrollTo(_ element: XCUIElement, in app: XCUIApplication, towardStart: Bool = false) {
-        for _ in 0..<6 {
+        for attempt in 0..<8 {
             if element.isHittable { return }
-            if towardStart { app.swipeDown() } else { app.swipeUp() }
+            let lists = app.collectionViews.allElementsBoundByIndex + app.tables.allElementsBoundByIndex
+                + app.scrollViews.allElementsBoundByIndex
+            let list = lists.first { $0.isHittable && $0.frame.height > 150 } ?? app
+            // Swipe inside the active list, away from text editors and the iPad keyboard.
+            let lower = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.75))
+            let upper = list.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.25))
+            let goBack = element.exists && !element.frame.isEmpty
+                ? element.frame.midY < list.frame.midY
+                : (attempt < 4 ? towardStart : !towardStart)
+            if goBack { upper.press(forDuration: 0.05, thenDragTo: lower) }
+            else { lower.press(forDuration: 0.05, thenDragTo: upper) }
         }
         XCTAssertTrue(element.isHittable, "Could not reach the replay control.")
     }

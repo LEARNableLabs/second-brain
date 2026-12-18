@@ -2,11 +2,6 @@ import CryptoKit
 import AVFoundation
 import Foundation
 
-public struct ReplayVideoChapter: Sendable {
-    public let start: Double
-    public let title: String
-}
-
 public struct SavedLink: Codable, Identifiable, Sendable {
     public let id: String
     public let url: String
@@ -394,6 +389,10 @@ public struct LocalLibrary: Sendable {
     }
 
     public static func videoChapters(in asset: AVAsset) async throws -> [ReplayVideoChapter] {
+        if let local = asset as? AVURLAsset, local.url.isFileURL,
+           let chapters = try? MP4ChapterReader.read(local.url), !chapters.isEmpty {
+            return chapters
+        }
         let groups = try await asset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: Locale.preferredLanguages + ["en"])
         var chapters: [ReplayVideoChapter] = []
         for group in groups.prefix(32) {

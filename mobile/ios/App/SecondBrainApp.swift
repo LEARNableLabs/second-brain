@@ -770,6 +770,7 @@ private struct ReplayView: View {
     @State private var recalling = false
     @State private var recallPassage: SavedPassage?
     @State private var recallResponse = ""
+    @FocusState private var recallEditorFocused: Bool
     @State private var savedRecallDraft: String?
     @State private var recallStatus = ""
     @State private var savingRecall = false
@@ -935,6 +936,7 @@ private struct ReplayView: View {
                             .frame(minHeight: 110)
                             .accessibilityLabel(Text("Your answer (optional). \(recallPrompt)"))
                             .accessibilityIdentifier("recall-response")
+                            .focused($recallEditorFocused)
                             .disabled(savingRecall)
                             .onChange(of: recallResponse) { value in
                                 if value.utf16.count > SavedReflection.characterLimit {
@@ -958,11 +960,15 @@ private struct ReplayView: View {
                         }
                         if saved != nil {
                             Text("Your draft stays on this phone.").foregroundStyle(.secondary)
-                            Button("Save answer to reflection") { Task { await saveRecallResponse(prompt: recallPrompt) } }
+                            Button("Save answer to reflection") {
+                                recallEditorFocused = false
+                                Task { await saveRecallResponse(prompt: recallPrompt) }
+                            }
                                 .disabled(savingRecall || recallResponse.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             NavigationLink("Your reflection") {
                                 ReflectionView(day: replay.date, prompt: recallPrompt, onChanged: onReflectionChanged)
                             }
+                            .accessibilityIdentifier("recall-reflection")
                             .disabled(savingRecall)
                         }
                         if !recallStatus.isEmpty { Text(verbatim: recallStatus) }
@@ -1177,6 +1183,7 @@ private struct ReplayVisitReview: View {
     @State private var loadedPassage = false
     @State private var passageError: String?
     @State private var takeaway = ""
+    @FocusState private var takeawayEditorFocused: Bool
     @State private var savingTakeaway = false
     @State private var takeawayStatus = ""
 
@@ -1193,8 +1200,12 @@ private struct ReplayVisitReview: View {
                     TextEditor(text: $takeaway)
                         .frame(minHeight: 88)
                         .accessibilityLabel("Your takeaway")
+                        .focused($takeawayEditorFocused)
                         .disabled(savingTakeaway)
-                    Button("Save takeaway to reflection") { Task { await saveTakeaway() } }
+                    Button("Save takeaway to reflection") {
+                        takeawayEditorFocused = false
+                        Task { await saveTakeaway() }
+                    }
                         .disabled(savingTakeaway || takeaway.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                   || takeaway.utf16.count > SavedReflection.characterLimit)
                     if !takeawayStatus.isEmpty { Text(verbatim: takeawayStatus) }

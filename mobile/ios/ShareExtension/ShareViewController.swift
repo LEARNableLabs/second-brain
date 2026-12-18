@@ -73,11 +73,15 @@ final class ShareViewController: UIViewController {
 
         let keyboardBottom = actions.bottomAnchor.constraint(equalTo: view.keyboardLayoutGuide.topAnchor, constant: -12)
         keyboardBottom.priority = .defaultHigh
+        let safeBottom = actions.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -12)
+        safeBottom.priority = UILayoutPriority(749)
         let passageHeight = passage.heightAnchor.constraint(equalToConstant: 96)
         passageHeight.priority = .defaultHigh
         NSLayoutConstraint.activate([
             keyboardBottom,
+            safeBottom,
             passageHeight,
+            scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 44),
             scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
             scroll.leadingAnchor.constraint(equalTo: view.layoutMarginsGuide.leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: view.layoutMarginsGuide.trailingAnchor),

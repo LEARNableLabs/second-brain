@@ -75,8 +75,9 @@ final class SampleReplayTests: XCTestCase {
         recallFromVideo.tap()
         let startRecall = app.buttons["Start recall"]
         XCTAssertTrue(app.navigationBars["Recall"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.staticTexts["Understand it"].exists)
-        XCTAssertFalse(app.staticTexts["Worked example"].exists)
+        // The covered lesson stays in the element tree, so check that a reader cannot reach it.
+        XCTAssertFalse(app.staticTexts["Understand it"].isHittable)
+        XCTAssertFalse(app.staticTexts["Worked example"].isHittable)
         XCTAssertFalse(transcript.isHittable)
         let disclosure = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label BEGINSWITH %@", "Reveal the answer")).firstMatch
@@ -304,8 +305,8 @@ final class SampleReplayTests: XCTestCase {
         saveTakeaway(from: "Streams API concepts", answer: streamNote, alreadySaved: true)
         scrollTo(app.buttons["Start recall"], in: app, towardStart: true)
         XCTAssertTrue(app.buttons["Start recall"].exists)
-        let reflection = app.descendants(matching: .any)["recall-reflection"].firstMatch
-        scrollTo(reflection, in: app, towardStart: true)
+        let reflection = app.buttons["Your reflection"].firstMatch
+        scrollTo(reflection, in: app)
         reflection.tap()
         let firstQuestion = "What did you learn from “Europa Clipper”?"
         XCTAssertTrue(app.staticTexts[firstQuestion].waitForExistence(timeout: 5))

@@ -770,7 +770,6 @@ private struct ReplayView: View {
     @State private var recalling = false
     @State private var recallPassage: SavedPassage?
     @State private var recallResponse = ""
-    @FocusState private var recallEditorFocused: Bool
     @State private var savedRecallDraft: String?
     @State private var recallStatus = ""
     @State private var savingRecall = false
@@ -934,16 +933,7 @@ private struct ReplayView: View {
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                         Text(verbatim: recallPrompt)
-                        Text("Your answer (optional)")
-                            .accessibilityHidden(true)
-                        TextEditor(text: $recallResponse)
-                            .frame(height: 140)
-                            .padding(4)
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.4)))
-                            .accessibilityLabel(Text("Your answer (optional). \(recallPrompt)"))
-                            .accessibilityIdentifier("recall-response")
-                            .focused($recallEditorFocused)
-                            .disabled(savingRecall)
+                        RecallAnswerEditor(text: $recallResponse, prompt: recallPrompt, saving: savingRecall)
                             .onChange(of: recallResponse) { value in
                                 if value.utf16.count > SavedReflection.characterLimit {
                                     var length = 0
@@ -967,7 +957,6 @@ private struct ReplayView: View {
                         if saved != nil {
                             Text("Your draft stays on this phone.").foregroundStyle(.secondary)
                             Button("Save answer to reflection") {
-                                recallEditorFocused = false
                                 Task { await saveRecallResponse(prompt: recallPrompt) }
                             }
                             .buttonStyle(.borderedProminent)
@@ -993,11 +982,6 @@ private struct ReplayView: View {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(replay.lesson == nil ? "Back to replay" : "Back to lesson") { recalling = false }
                             .disabled(savingRecall)
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if recallEditorFocused {
-                            Button("Done editing") { recallEditorFocused = false }
-                        }
                     }
                 }
             }
@@ -1151,6 +1135,38 @@ private func appendReflectionAnswer(day: String, prompt: String, response: Strin
     }
     try library.writeReflection(for: day, prompt: prompt, text: combined, replacing: previous?.revision)
     return "Answer saved to your reflection."
+}
+
+// Focus lives in this view because state owned by the presenting screen does not reliably update a full-screen cover.
+private struct RecallAnswerEditor: View {
+    @Binding var text: String
+    let prompt: String
+    let saving: Bool
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Your answer (optional)")
+                    .accessibilityHidden(true)
+                Spacer()
+                if focused {
+                    Button("Done editing") { focused = false }
+                }
+            }
+            TextEditor(text: $text)
+                .frame(height: 140)
+                .padding(4)
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.secondary.opacity(0.4)))
+                .accessibilityLabel(Text("Your answer (optional). \(prompt)"))
+                .accessibilityIdentifier("recall-response")
+                .focused($focused)
+                .disabled(saving)
+        }
+        .onChange(of: saving) { value in
+            if value { focused = false }
+        }
+    }
 }
 
 private struct ReplayCapturedItemsView: View {

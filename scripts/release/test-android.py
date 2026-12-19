@@ -771,11 +771,23 @@ def run_upgrade(previous_apk, apk, phone_replay):
     print('PASS preserved the offline library on APK upgrade and recovered a draft from the restored replay', flush=True)
 
 
+def open_sample():
+    # A tap can be dropped while a slow emulator is still settling after launch.
+    for attempt in range(3):
+        button = find_node(screen(), 'text', 'Try the five-minute sample') if attempt else find_text('Try the five-minute sample')
+        if button is not None:
+            tap(button)
+        try:
+            return wait_for(lambda: find_node(screen(), 'text', 'Sample day · Fictional activity'), 'the sample lesson')
+        except AssertionError:
+            if attempt == 2:
+                raise
+
+
 def run_sample(listing_screenshots=None, *, verify_rotation=True):
-    tap_text('Try the five-minute sample')
+    open_sample()
     sample = json.loads(SAMPLE_REPLAY.read_text(encoding='utf-8'))
     sample_lesson = sample['lesson']
-    find_text('Sample day · Fictional activity')
     if verify_rotation:
         try:
             rotate(1)

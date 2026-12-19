@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Daily Replay · Second Brain</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main>
+    <header class="top">
+      <h1>Daily Replay</h1>
+      <a id="exit-sample" href="?view=library" hidden>Open my Daily Replay</a>
+      <form id="day-form" hidden>
+        <label for="day">Review date</label>
+        <input id="day" name="date" type="date" required>
+        <button type="submit">Open day</button>
+      </form>
+      <div id="review-shortcuts" role="group" aria-label="Quick dates" hidden>
+        <button id="review-today" type="button">Today</button>
+        <button id="review-yesterday" type="button">Yesterday</button>
+      </div>
+    </header>
+    <p id="status" role="status"></p>
+    <a id="sample-link" href="?sample=1" hidden>Try the five-minute sample</a>
+    <details id="reflection-history" hidden>
+      <summary>Saved reflections</summary>
+      <label for="reflection-search">Search saved reflections</label>
+      <input id="reflection-search" type="search" autocomplete="off" spellcheck="false" maxlength="200">
+      <p id="reflection-search-status" role="status"></p>
+      <ul id="reflection-dates" class="reflection-dates"></ul>
+    </details>
+    <article id="lesson" hidden>
+      <header class="hero">
+        <p id="mode"></p>
+        <h2 id="topic" tabindex="-1"></h2>
+        <p id="why"></p>
+        <p id="primary-source" aria-live="polite"></p>
+        <div id="source-picker" hidden>
+          <label for="focus-source">Choose a source to review</label>
+          <select id="focus-source"></select>
+        </div>
+        <button id="prepare-source-lesson" type="button" hidden>Prepare a deep dive</button>
+        <button id="back-to-suggested-lesson" type="button" hidden>Back to suggested deep dive</button>
+        <p id="source-lesson-status" role="status"></p>
+        <button id="review-slides" type="button" hidden>Review in slides</button>
+      </header>
+      <dialog id="source-slides" aria-labelledby="slide-heading">
+        <p id="slide-progress"></p>
+        <h2 id="slide-heading" tabindex="-1" autofocus></h2>
+        <p id="slide-prompt"></p>
+        <ul id="slide-captures" hidden></ul>
+        <p id="slide-source" hidden></p>
+        <blockquote id="slide-passage" hidden></blockquote>
+        <form method="dialog">
+          <button id="slide-back" type="button" hidden>Previous</button>
+          <button id="slide-next" type="button">Continue</button>
+          <button type="submit">Close slides</button>
+        </form>
+      </dialog>
+      <section id="replay-video" hidden aria-label="Replay video">
+        <button id="watch-video" type="button">Watch replay video</button>
+        <button id="save-phone-video" type="button" hidden>Save phone replay</button>
+        <button id="save-standalone-replay" type="button" hidden>Save offline HTML</button>
+        <button id="continue-with-text" type="button" hidden>Continue with text</button>
+        <p id="video-status" role="status"></p>
+        <a id="video-tools-link" href="companion-setup.html#video-tools" target="_blank" rel="noopener" hidden>Desktop video setup</a>
+        <video id="video-player" controls playsinline preload="metadata" aria-label="Narrated daily replay" hidden></video>
+        <div id="video-actions" hidden>
+          <div id="video-chapters" hidden>
+            <label for="video-chapter">Chapters</label>
+            <select id="video-chapter" disabled></select>
+          </div>
+          <button id="recall-from-video" type="button" hidden>Start recall</button>
+          <button id="sources-from-video" type="button" aria-haspopup="dialog" hidden>Captured items</button>
+        </div>
+        <details id="video-transcript" hidden>
+          <summary>Read the video transcript</summary>
+          <div id="transcript-text"></div>
+        </details>
+      </section>
+      <section id="saved-passage" hidden>
+        <h3 id="passage-heading" tabindex="-1">Passage you saved</h3>
+        <p id="passage-evidence" hidden>Use the highlighted text in your saved passage to check the lesson.</p>
+        <blockquote id="passage-text"></blockquote>
+        <div id="passage-conflict" hidden>
+          <h4>Desktop version</h4>
+          <blockquote id="desktop-passage"></blockquote>
+          <p>The version you keep will replace the other copy.</p>
+          <div class="passage-choices">
+            <button id="keep-browser-passage" type="button">Keep browser version</button>
+            <button id="keep-desktop-passage" type="button">Keep desktop version</button>
+          </div>
+          <p id="passage-choice-status" role="status"></p>
+        </div>
+      </section>
+      <section id="explanation">
+        <h3 id="idea-heading" tabindex="-1">Understand it</h3>
+        <p id="idea"></p>
+      </section>
+      <section id="worked-example" hidden>
+        <h3>Worked example</h3>
+        <p id="example"></p>
+      </section>
+      <section>
+        <h3 id="exercise-heading" tabindex="-1">Try it</h3>
+        <p id="exercise"></p>
+        <button id="start-recall" type="button" hidden>Start recall</button>
+      </section>
+      <section id="source-recall">
+        <h3>Check your understanding</h3>
+        <p id="source-question"></p>
+      </section>
+      <dialog id="lesson-recall" aria-labelledby="recall-heading" aria-describedby="question">
+        <p id="recall-step" hidden>Step 3 of 3</p>
+        <h2 id="recall-heading" tabindex="-1" autofocus>Check your understanding</h2>
+        <p id="question"></p>
+        <label for="recall-response">Your answer (optional)</label>
+        <textarea id="recall-response" rows="3" aria-describedby="question recall-draft-help"></textarea>
+        <p id="recall-draft-help" hidden>Your draft stays in this browser.</p>
+        <details id="answer-box">
+          <summary>Reveal the answer</summary>
+          <p id="answer"></p>
+        </details>
+        <form method="dialog">
+          <button id="recall-reflection" type="button" hidden disabled>Use in reflection</button>
+          <button type="submit">Back to lesson</button>
+        </form>
+        <p id="recall-status" role="status"></p>
+      </dialog>
+      <footer>
+        <button id="sources-button" type="button" aria-haspopup="dialog">Captured items</button>
+        <button id="download" type="button">Export replay</button>
+      </footer>
+      <dialog id="sources-dialog" aria-labelledby="sources-heading">
+        <h2 id="sources-heading" tabindex="-1" autofocus>Captured items</h2>
+        <label for="sources-search">Search titles and sites</label>
+        <input id="sources-search" type="search" autocomplete="off">
+        <p id="sources-search-status" role="status"></p>
+        <ol id="sources"></ol>
+        <form method="dialog">
+          <button id="close-sources" type="submit">Back to replay</button>
+        </form>
+      </dialog>
+    </article>
+    <section id="reflection-panel" hidden>
+      <h2 id="reflection-heading" tabindex="-1">Your reflection</h2>
+      <form id="reflection-form">
+        <label for="reflection-text">What will you remember or try?</label>
+        <p id="reflection-context" hidden></p>
+        <textarea id="reflection-text" rows="4" aria-describedby="reflection-context reflection-help"></textarea>
+        <p id="reflection-help">Save a thought to revisit later. It stays in this browser.</p>
+        <div class="reflection-actions">
+          <button id="reflection-save" type="submit" disabled>Save reflection</button>
+          <button id="reflection-download" type="button" hidden>Download saved reflection</button>
+          <button id="reflection-remove" type="button" hidden>Remove reflection</button>
+        </div>
+        <p id="reflection-status" role="status"></p>
+      </form>
+    </section>
+    <div id="personal-replay-settings" hidden>
+      <aside class="browser-backup">
+        <h2>Daily video</h2>
+        <label class="reminder-toggle">
+          <input id="daily-video-enabled" type="checkbox" aria-describedby="daily-video-help" disabled>
+          Generate yesterday’s video automatically
+        </label>
+        <p id="daily-video-help">The desktop companion renders videos from your captured days and stores them on this computer.</p>
+        <a href="companion-setup.html">Desktop companion setup</a>
+        <details id="daily-video-setup" hidden>
+          <summary>Set up hourly processing</summary>
+          <p>Run this command from your desktop’s terminal, then reopen Daily Replay.</p>
+          <pre><code id="daily-video-command"></code></pre>
+        </details>
+        <p id="daily-video-status" role="status"></p>
+      </aside>
+      <aside class="browser-backup">
+        <h2>Daily reminder</h2>
+        <label class="reminder-toggle">
+          <input id="replay-reminders" type="checkbox" aria-describedby="reminder-help" disabled>
+          Remind me about yesterday’s replay
+        </label>
+        <p id="reminder-help">Show a notification after 9 a.m. when there’s a replay to review.</p>
+        <p id="reminder-status" role="status"></p>
+      </aside>
+      <aside class="browser-backup">
+        <h2>Browser backup</h2>
+        <p>Save browser captures and reflections or restore them from a browser or phone backup.</p>
+        <button id="backup" type="button">Export browser backup</button>
+        <button id="restore-backup" type="button">Restore browser backup</button>
+        <details>
+          <summary>Export a date range</summary>
+          <form id="backup-range">
+            <label for="backup-start">From</label>
+            <input id="backup-start" type="date" required>
+            <label for="backup-end">Through</label>
+            <input id="backup-end" type="date" required>
+            <button id="backup-selected" type="submit">Export selected dates</button>
+          </form>
+        </details>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        <p id="backup-status" role="status"></p>
+      </aside>
+      <aside class="browser-backup">
+        <h2>Remove daily data</h2>
+        <button id="remove-day" type="button" disabled>Remove this day</button>
+      </aside>
+    </div>
+    <p class="privacy-link"><a href="privacy.html">Privacy policy</a></p>
+    <dialog id="remove-confirmation" aria-labelledby="remove-title" aria-describedby="remove-scope remove-copies">
+      <h2 id="remove-title">Remove this day?</h2>
+      <p id="remove-scope">Remove the selected day’s browser and desktop captures, recall drafts, saved browser reflection, generated note, and replay files. Second Brain will skip further captures for this date.</p>
+      <p id="remove-copies">Copies you exported, transferred to a phone, or kept in backups and Git history remain there.</p>
+      <form method="dialog">
+        <button value="cancel" autofocus>Cancel</button>
+        <button value="remove">Remove this day</button>
+      </form>
+    </dialog>
+  </main>
+  <script src="./main.ts" type="module"></script>
+</body>
+</html>

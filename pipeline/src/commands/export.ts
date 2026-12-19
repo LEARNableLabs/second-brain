@@ -1,6 +1,7 @@
 import { getDatabase, closeDatabase, getDatabasePath } from '../db/connection.js';
 import { migrate, getSchemaVersion } from '../db/migrate.js';
-import { saveCaptures } from '../db/operations.js';
+import { saveDatedCaptures } from '../db/operations.js';
+import { dateFromCaptureBucket, localDate, parseDate } from '../config/date.js';
 import { CaptureEntrySchema } from '@second-brain/shared/schemas';
 import type { CaptureEntry } from '@second-brain/shared';
 import { createRequestLogger } from '@second-brain/shared/logger';
@@ -11,6 +12,7 @@ import os from 'os';
 
 interface ExportOptions {
   dryRun?: boolean;
+  file?: string;
 }
 
 /**
@@ -31,27 +33,33 @@ export async function exportCommand(options: ExportOptions = {}): Promise<void> 
     }
 
     // Read an optional legacy snapshot.
-    const captures = await fetchCapturesFromExtension();
+    const { captures, removedDates } = await readCaptureSnapshot(options.file);
 
-    if (!captures || Object.keys(captures).length === 0) {
-      console.log('No captures to export.');
+    if (Object.keys(captures).length === 0 && removedDates.size === 0) {
+      console.log(options.file ? 'No captures to import.' : 'No captures to export.');
       console.log(`  Database: ${getDatabasePath()}`);
       console.log(`  Schema: v${getSchemaVersion(db)}`);
       return;
     }
 
     // Flatten day-keyed captures into array
-    const allEntries: CaptureEntry[] = [];
+    const allEntries: { capture: CaptureEntry; date: string }[] = [];
     let invalidCount = 0;
+    let excludedCount = 0;
 
     for (const [dateKey, entries] of Object.entries(captures)) {
-      for (const entry of entries as any[]) {
+      for (const entry of entries) {
         const result = CaptureEntrySchema.safeParse(entry);
         if (result.success) {
-          allEntries.push(result.data);
+          const capture = result.data;
+          const date = options.file ? dateFromCaptureBucket(dateKey, capture.timestamp) : localDate(new Date(capture.timestamp));
+          if (removedDates.has(date)) {
+            excludedCount++;
+            continue;
+          }
+          allEntries.push({ capture, date });
         } else {
           invalidCount++;
-          console.error(`Invalid entry skipped: ${JSON.stringify(entry).substring(0, 100)}`);
         }
       }
     }
@@ -61,16 +69,26 @@ export async function exportCommand(options: ExportOptions = {}): Promise<void> 
     }
 
     if (options.dryRun) {
-      console.log(`[DRY RUN] Would export ${allEntries.length} captures`);
+      console.log(`[DRY RUN] Would ${options.file ? 'import' : 'export'} ${allEntries.length} captures`);
       return;
     }
 
-    // Save to database (handles deduplication via UNIQUE constraint)
-    const { inserted, skipped } = saveCaptures(db, allEntries);
-    const manualCount = allEntries.filter(e => e.source === 'manual').length;
+    const { inserted, skipped, removed } = db.transaction(() => {
+      // Record removals on dates with an empty desktop library. An import never issues deletions.
+      if (removedDates.size) {
+        const archiveDay = db.prepare(`INSERT OR IGNORE INTO removed_days (date, cleanup_pending) SELECT ?, 0
+          WHERE NOT EXISTS (SELECT 1 FROM captures WHERE date = ?)
+            AND NOT EXISTS (SELECT 1 FROM content WHERE date = ?)`);
+        for (const day of removedDates) archiveDay.run(day, day, day);
+      }
+      return saveDatedCaptures(db, allEntries);
+    }).immediate();
+    const manualCount = allEntries.filter(entry => entry.capture.source === 'manual').length;
 
     // D-09: Summary stats output
-    console.log(`Exported ${allEntries.length} captures (${inserted} new, ${skipped} existing)`);
+    console.log(`${options.file ? 'Imported' : 'Exported'} ${inserted + skipped} captures (${inserted} new, ${skipped} existing)`);
+    const removedCount = (removed ?? 0) + excludedCount;
+    if (removedCount) console.log(`Skipped ${removedCount} captures from removed days.`);
     if (manualCount > 0) {
       console.log(`  ⭐ ${manualCount} manual saves`);
     }
@@ -90,16 +108,16 @@ export async function exportCommand(options: ExportOptions = {}): Promise<void> 
 /**
  * Read a legacy export.json without deleting the retryable source snapshot.
  */
-async function fetchCapturesFromExtension(): Promise<Record<string, CaptureEntry[]>> {
-  const exportPath = path.join(
+async function readCaptureSnapshot(file?: string): Promise<{ captures: Record<string, unknown[]>; removedDates: Set<string> }> {
+  const exportPath = file ?? path.join(
     process.env.SECOND_BRAIN_DATA_DIR || path.join(os.homedir(), '.second-brain'),
     'export.json'
   );
 
-  if (!fs.existsSync(exportPath)) {
+  if (!file && !fs.existsSync(exportPath)) {
     console.error('No export file found. Current extensions sync directly to the database.');
     console.error('Open the extension popup and select Sync now to verify the connection.');
-    return {};
+    return { captures: {}, removedDates: new Set() };
   }
 
   try {
@@ -112,7 +130,15 @@ async function fetchCapturesFromExtension(): Promise<Record<string, CaptureEntry
       if (Array.isArray(data.captures) || Object.values(data.captures).some(entries => !Array.isArray(entries))) {
         throw new Error('Each capture date must contain an array');
       }
-      return data.captures;
+      const removedDates = new Set<string>();
+      if (file && (data.format === 'second-brain-browser-backup' || data.format === 'second-brain-library-backup')) {
+        if (data.version !== 1 || !Array.isArray(data.removedDates)) throw new Error('Invalid library backup metadata');
+        for (const date of data.removedDates) {
+          if (typeof date !== 'string') throw new Error('Invalid removed date in the library backup');
+          removedDates.add(parseDate(date));
+        }
+      }
+      return { captures: data.captures, removedDates };
     }
 
     throw new Error('Export file has unexpected structure. Expected { captures: { ... } }');

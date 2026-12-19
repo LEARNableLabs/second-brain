@@ -1,6 +1,14 @@
 import browser from 'webextension-polyfill';
-import { getTodayCount, getLastCapture, saveStorage, loadStorage, saveManualCapture } from '../../components/storage';
+import { getTodayCount, saveStorage, loadStorage, saveManualCapture, setAutomaticCapture } from '../../components/storage';
 import { addToBlocklist, loadBlocklist, isBlocked } from '../../components/blocklist';
+import { PASSAGE_SYNC_CONFLICT, PASSAGE_SYNC_UNSUPPORTED } from '../../components/native-sync';
+import { AUTOMATIC_CAPTURE_PERMISSIONS } from '../../components/types';
+import { captureDate } from '../../components/capture-store';
+
+function syncIssue(error?: string): string {
+  if (error === PASSAGE_SYNC_CONFLICT || error === PASSAGE_SYNC_UNSUPPORTED) return error;
+  return 'Saved in browser. Local sync unavailable. Open Desktop companion setup to check the connection.';
+}
 
 /**
  * Format elapsed time into human-readable string
@@ -44,22 +52,8 @@ export function showToast(message: string): void {
 /**
  * Update pause UI state (toggle label, banner, stats dimming)
  */
-export function updatePauseUI(isPaused: boolean): void {
-  const toggleLabel = document.getElementById('toggleLabel');
-  const pauseBanner = document.getElementById('pauseBanner');
-  const statsSection = document.getElementById('statsSection');
-
-  if (!toggleLabel || !pauseBanner || !statsSection) return;
-
-  if (isPaused) {
-    toggleLabel.textContent = 'Resume capture';
-    pauseBanner.classList.add('visible');
-    statsSection.classList.add('dimmed');
-  } else {
-    toggleLabel.textContent = 'Pause capture';
-    pauseBanner.classList.remove('visible');
-    statsSection.classList.remove('dimmed');
-  }
+export function updateCaptureUI(enabled: boolean): void {
+  document.getElementById('pauseBanner')?.classList.toggle('visible', !enabled);
 }
 
 /**
@@ -68,23 +62,33 @@ export function updatePauseUI(isPaused: boolean): void {
 export async function initPopup(): Promise<void> {
   // Load pause state
   const storage = await loadStorage();
-  const isPaused = storage.isPaused || false;
+  const captureError = document.getElementById('captureError');
+  const session = await chrome.storage.session?.get('captureWriteFailed').catch(() => undefined);
+  if (captureError && session?.captureWriteFailed) captureError.hidden = false;
   const syncStatus = document.getElementById('syncStatus');
   if (syncStatus) syncStatus.textContent = storage.syncError
-    ? 'Saved in browser. Local sync unavailable — finish setup, then retry.'
+    ? syncIssue(storage.syncError)
     : storage.lastExportTimestamp ? `Synced ${formatTimeAgo(Date.now() - storage.lastExportTimestamp)}`
-    : 'Saved in browser. Waiting for first sync.';
+    : 'Captures are saved in this browser.';
 
   // Set toggle state
   const pauseToggle = document.getElementById('pauseToggle') as HTMLInputElement;
   if (pauseToggle) {
-    pauseToggle.checked = isPaused;
-    updatePauseUI(isPaused);
+    pauseToggle.checked = storage.automaticCapture
+      && await browser.permissions.contains(AUTOMATIC_CAPTURE_PERMISSIONS).catch(() => false);
+    updateCaptureUI(pauseToggle.checked);
   }
 
   // Load today's count and last capture timestamp
-  const todayCount = await getTodayCount();
-  const lastCapture = await getLastCapture();
+  let todayCount = 0;
+  try {
+    todayCount = await getTodayCount();
+  } catch {
+    if (captureError) {
+      captureError.textContent = 'Could not open browser captures.';
+      captureError.hidden = false;
+    }
+  }
   const lastTimestamp = storage.lastCaptureTimestamp;
 
   // Update stats or show empty state
@@ -170,18 +174,64 @@ export async function initPopup(): Promise<void> {
  * Attach event listeners to interactive elements
  */
 function attachEventListeners(): void {
+  const replayButton = document.getElementById('replayButton');
+  let savedDate: string | undefined;
+  replayButton?.addEventListener('click', async () => {
+    try {
+      const url = new URL(browser.runtime.getURL('replay.html'));
+      if (savedDate) url.searchParams.set('date', savedDate);
+      await browser.tabs.create({ url: url.href });
+    } catch {
+      showToast('Could not open Daily Replay.');
+    }
+  });
+
+  document.getElementById('sampleReplayButton')?.addEventListener('click', async () => {
+    try {
+      await browser.tabs.create({ url: browser.runtime.getURL('replay.html') + '?sample=1' });
+    } catch {
+      showToast('Could not open the sample replay.');
+    }
+  });
+
+  document.getElementById('desktopSetupButton')?.addEventListener('click', async () => {
+    try {
+      await browser.tabs.create({ url: browser.runtime.getURL('companion-setup.html') });
+    } catch {
+      showToast('Could not open desktop companion setup.');
+    }
+  });
+
+  document.getElementById('privacyLink')?.addEventListener('click', async event => {
+    event.preventDefault();
+    try {
+      await browser.tabs.create({ url: browser.runtime.getURL('privacy.html') });
+    } catch {
+      showToast('Could not open the privacy policy.');
+    }
+  });
+
   // Pause toggle
   const pauseToggle = document.getElementById('pauseToggle') as HTMLInputElement;
   if (pauseToggle) {
     pauseToggle.addEventListener('change', async (e) => {
       const target = e.target as HTMLInputElement;
-      const isPaused = target.checked;
-
-      // Persist pause state
-      await saveStorage({ isPaused, lastCaptureTimestamp: Date.now() });
-
-      // Update UI
-      updatePauseUI(isPaused);
+      const enabled = target.checked;
+      target.disabled = true;
+      try {
+        if (enabled && !await browser.permissions.contains(AUTOMATIC_CAPTURE_PERMISSIONS)) {
+          target.checked = false;
+          await browser.tabs.create({ url: browser.runtime.getURL('capture-setup.html') });
+          return;
+        }
+        target.checked = await setAutomaticCapture(enabled);
+        updateCaptureUI(target.checked);
+      } catch {
+        target.checked = !enabled;
+        showToast('Could not change automatic capture.');
+      } finally {
+        target.disabled = false;
+      }
     });
   }
 
@@ -195,11 +245,19 @@ function attachEventListeners(): void {
       if (!url) return;
 
       try {
-        await saveManualCapture(url, title, domain);
+        const timestamp = Date.now();
+        if (!await saveManualCapture(url, title, domain, undefined, timestamp)) {
+          showToast('Today was removed. This page was not saved.');
+          return;
+        }
+        const captureError = document.getElementById('captureError');
+        if (captureError) captureError.hidden = true;
         saveButton.textContent = '✓ Saved';
         saveButton.classList.add('saved');
         saveButton.disabled = true;
-        showToast('Page saved — will appear in highlights');
+        savedDate = captureDate(new Date(timestamp));
+        if (replayButton) replayButton.textContent = 'Review today';
+        showToast('Page saved for Daily Replay.');
         const count = document.getElementById('todayCount');
         if (count) count.textContent = String(await getTodayCount());
         document.getElementById('emptyState')?.classList.remove('visible');
@@ -280,8 +338,8 @@ function attachEventListeners(): void {
     status.textContent = 'Syncing…';
     try {
       const result = await browser.runtime.sendMessage({ action: 'syncCaptures' }) as { success?: boolean };
-      status.textContent = result?.success ? 'Synced just now' : 'Local sync unavailable. Run setup and retry.';
-    } catch { status.textContent = 'Local sync unavailable. Run setup and retry.'; }
+      status.textContent = result?.success ? 'Synced just now' : syncIssue((await loadStorage()).syncError);
+    } catch { status.textContent = syncIssue(); }
     finally { syncButton.disabled = false; }
   });
 }

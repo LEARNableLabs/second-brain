@@ -56,6 +56,19 @@ export function getContentByDate(db: Database.Database, date: string): ContentRo
   return stmt.all(date) as ContentRow[];
 }
 
+export function getReviewableContentUrls(db: Database.Database, date: string): Set<string> {
+  const rows = db.prepare(`SELECT url FROM content
+    WHERE date = ? AND error IS NULL AND length(trim(body)) > 0
+      AND (content_type IN ('article', 'paper') OR word_count >= 40)`).all(date) as { url: string }[];
+  return new Set(rows.map(({ url }) => url));
+}
+
+export function getContentBody(db: Database.Database, date: string, url: string): string | undefined {
+  const row = db.prepare('SELECT body FROM content WHERE date = ? AND url = ? AND error IS NULL')
+    .get(date, url) as { body: string | null } | undefined;
+  return row?.body ?? undefined;
+}
+
 export function deleteContentByDate(db: Database.Database, date: string): number {
   const stmt = db.prepare('DELETE FROM content WHERE date = ?');
   const result = stmt.run(date);

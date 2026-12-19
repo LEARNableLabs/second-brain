@@ -1,0 +1,119 @@
+{
+  "title": "What can a heat map tell you?",
+  "duration": 300,
+  "scenes": [
+    {
+      "label": "DAILY REPLAY  /  SAMPLE DAY",
+      "title": "Nine captures. One question.",
+      "panels": [
+        {"label": "BROWSED", "text": "Europa Clipper · Mechanical Watch · Van Gogh"},
+        {"label": "DISCUSSING", "text": "Could a shade map help me pick a route home?"}
+      ],
+      "speech": [
+        "Today's browsing went from a mission to Jupiter's moon Europa to the inside of a mechanical watch. There was a Van Gogh in there, too.",
+        "But one conversation gives us something to work with. You were sketching a shade map for your walk home. Could a satellite heat map help you pick the cooler route?"
+      ]
+    },
+    {
+      "label": "01  /  PREDICT",
+      "title": "Which route would you pick?",
+      "panels": [
+        {"label": "A · MAIN STREET", "text": "Shorter path, mostly exposed pavement"},
+        {"label": "B · PARK PATH", "text": "Longer path, stretches under trees"}
+      ],
+      "diagram": "routes",
+      "speech": [
+        "Imagine two ways home. Main Street is shorter but mostly exposed. The park path is longer and runs under trees in places.",
+        "On the satellite map, the parking lot along Main Street stands out as hotter than the park. Does that tell you how much warmer the air feels along the whole walk?",
+        "Make a prediction before we unpack the map. What exactly is being measured?"
+      ],
+      "pause": 4,
+      "timer": "Make a prediction"
+    },
+    {
+      "label": "02  /  UNDERSTAND THE MEASUREMENT",
+      "title": "One place. Two temperatures.",
+      "diagram": "measurements",
+      "panels": [
+        {"label": "SURFACE", "text": "How warm is the pavement, roof, or grass?"},
+        {"label": "AIR", "text": "How warm is the air where you’re walking?"}
+      ],
+      "speech": [
+        "The Landsat page you visited describes surface temperature. Think of the pavement, a rooftop, or the grass itself.",
+        "An air thermometer answers a different question. It measures the air surrounding the instrument. You can take both measurements in the same spot and get different numbers.",
+        "The EPA distinguishes surface heat islands from atmospheric heat islands for this reason. A map can be accurate and still answer a different question from the one you are asking."
+      ]
+    },
+    {
+      "label": "03  /  WORKED EXAMPLE",
+      "title": "A fifteen-degree gap",
+      "diagram": "surface_gap",
+      "surface": [45, 30],
+      "panels": [
+        {"label": "PARKING LOT SURFACE", "text": "45°C"},
+        {"label": "PARK SURFACE", "text": "30°C"}
+      ],
+      "note": "Illustrative numbers, not measured values",
+      "speech": [
+        "Let's give the map some invented numbers. The lot is forty-five degrees Celsius at the surface. The park is thirty.",
+        "You can subtract these to get a fifteen-degree difference in surface temperature. You cannot carry the fifteen across to the air temperature.",
+        "To compare the air, you would need an air reading in each place, with a comparable setup. The surface readings are a clue about where to look. They do not supply those missing measurements."
+      ]
+    },
+    {
+      "label": "04  /  APPLY IT",
+      "title": "Sketch a route you know.",
+      "panels": [
+        {"label": "MARK TWO SPOTS", "text": "Choose one sunny stretch and one shaded stretch."},
+        {"label": "WRITE TWO LABELS", "text": "What would a satellite tell you? What would you check on the ground?"}
+      ],
+      "speech": [
+        "Now pick two routes you actually know. They could be routes to a bus stop, a corner shop, or your front door.",
+        "Mark one sunny stretch and one shaded stretch. Beside each, write what you could learn from a surface map. Under that, write one thing you would have to check on the ground.",
+        "Take a few moments to make the sketch. Pause if you want more time."
+      ],
+      "pause": 31,
+      "timer": "Time to sketch"
+    },
+    {
+      "label": "05  /  COMPARE YOUR SKETCH",
+      "title": "Use the map to make a better check.",
+      "panels": [
+        {"label": "FROM THE MAP", "text": "Where do surfaces look warmer at the time of the image?"},
+        {"label": "ON THE WALK", "text": "Where is the shade at the time you actually walk?"}
+      ],
+      "speech": [
+        "Here's one way to label the sketch. Use the map to pick two surfaces worth comparing at the time of the image.",
+        "On your walk, check where the shade actually falls at the hour you leave. A sunny spot in an earlier image may look different by then.",
+        "If you want to compare air temperatures, take readings around the same time, at the same height, with a comparable setup. Write down what you measured so you can keep your observations separate from the map."
+      ]
+    },
+    {
+      "label": "06  /  RETRIEVE FROM MEMORY",
+      "title": "Can you explain the gap?",
+      "panels": [
+        {"label": "FROM THE SATELLITE", "text": "The parking lot surface is 15°C warmer."},
+        {"label": "YOUR TURN", "text": "Can you infer a 15°C difference in air temperature? Why?"}
+      ],
+      "speech": [
+        "Without looking back, try this in one sentence. The parking lot surface is fifteen degrees warmer than the park.",
+        "Can you infer a fifteen-degree difference in the air? Say yes or no, and explain what the satellite actually measured."
+      ],
+      "pause": 18,
+      "timer": "Explain the gap"
+    },
+    {
+      "label": "07  /  ANSWER",
+      "title": "Compare like with like.",
+      "panels": [
+        {"label": "ANSWER", "text": "No. The satellite reading compares surfaces."},
+        {"label": "TAKE IT WITH YOU", "text": "When a map shows a difference, ask what was measured."}
+      ],
+      "speech": [
+        "No. The map compares surfaces. To find the difference in the air, you have to measure the air in both places.",
+        "The next time a map shows a dramatic difference, ask what was measured before deciding what it means for you.",
+        "If you want to revisit the source, look up the EPA's What Are Heat Islands page and the U.S. Geological Survey's Landsat Surface Temperature guide."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,540 @@
+name: Verify Second Brain
+
+on:
+  pull_request:
+  push:
+    branches: [main, release/second-brain-candidate]
+  workflow_dispatch:
+    inputs:
+      previous_android_run_id:
+        description: Successful Verify Second Brain run ID for an optional Android APK upgrade check
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  chromium:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run type-check --workspaces --if-present
+      - name: Check extension packaging and recovery
+        run: python3 scripts/release/test-package.py
+      - name: Check iOS export validation with fixture profiles
+        run: python3 scripts/release/test-export-ios.py
+      - name: Check macOS disk-image assembly with fixture commands
+        run: python3 scripts/release/test-sign-macos-companion.py
+
+  replay-video:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libespeak-ng1 espeak-ng-data python3-pil fonts-dejavu-core
+      - run: PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 pipeline/video/test_render.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=dev --workspace=pipeline --workspace=@second-brain/shared --include-workspace-root=false
+      - name: Export sample and guided phone replay fixtures
+        run: |
+          fixtures="$RUNNER_TEMP/second-brain-phone-test"
+          mkdir -p "$fixtures"
+          node pipeline/bin/second-brain.js recap --demo --mp4 > "$fixtures/second-brain-sample.second-brain.mp4"
+          node pipeline/bin/second-brain.js recap --demo --generated > "$RUNNER_TEMP/second-brain-generated-demo.html"
+          node scripts/release/package.mjs demo --demo-html "$RUNNER_TEMP/second-brain-generated-demo.html" --out "$RUNNER_TEMP"
+          node scripts/release/test-demo-package.mjs "$RUNNER_TEMP/second-brain-generated-demo.html"
+          unzip -j "$RUNNER_TEMP/second-brain-five-minute-recap.zip" second-brain-five-minute-recap.mp4 -d "$fixtures"
+          node --import tsx scripts/release/render-guided-phone-fixture.mjs > "$fixtures/second-brain-guided-recap.mp4"
+      - name: Export the occupancy replay for phone import tests
+        run: |
+          work="$(mktemp -d "$RUNNER_TEMP/second-brain-occupancy.XXXXXXXX")"
+          node scripts/release/package.mjs companion --out "$work"
+          (cd "$work" && sha256sum -c second-brain-companion-*.sha256)
+          tar -xzf "$work"/second-brain-companion-*.tar.gz -C "$work"
+          python3 scripts/release/render-occupancy-demo.py "$work/second-brain-companion" "$work"
+          (cd "$work" && sha256sum -c second-brain-2026-12-15-replay.zip.sha256)
+          unzip -p "$work/second-brain-2026-12-15-replay.zip" 2026-12-15.second-brain.mp4 \
+            > "$RUNNER_TEMP/second-brain-phone-test/second-brain-occupancy-replay.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-phone-test-replay
+          path: ${{ runner.temp }}/second-brain-phone-test/*.mp4
+          if-no-files-found: error
+          compression-level: 0
+
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: mobile/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/release/second-brain-candidate' }}
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;35.0.0
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:bundleRelease :app:lintDebug
+      - name: Check the target SDK, permissions, and launcher icon in the APK
+        run: |
+          tool="$ANDROID_HOME/build-tools/35.0.0/aapt2"
+          apk='app/build/outputs/apk/debug/app-debug.apk'
+          "$tool" dump badging "$apk" > /tmp/second-brain-apk-badging.txt
+          grep -Fx "minSdkVersion:'26'" /tmp/second-brain-apk-badging.txt
+          grep -Fx "targetSdkVersion:'36'" /tmp/second-brain-apk-badging.txt
+          if grep -Fq "name='android.permission.INTERNET'" /tmp/second-brain-apk-badging.txt; then
+            echo 'Unexpected Internet permission in the packaged app'
+            exit 1
+          fi
+          "$tool" dump resources "$apk" > /tmp/second-brain-apk-resources.txt
+          grep -q 'mipmap/ic_launcher' /tmp/second-brain-apk-resources.txt
+          "$tool" dump xmltree --file AndroidManifest.xml "$apk" > /tmp/second-brain-apk-manifest.txt
+          grep -q 'allowBackup.*=false' /tmp/second-brain-apk-manifest.txt
+          grep -q 'fullBackupContent.*=false' /tmp/second-brain-apk-manifest.txt
+          grep -q 'dataExtractionRules' /tmp/second-brain-apk-manifest.txt
+          "$tool" dump xmltree --file res/xml/local_data_rules.xml "$apk" > /tmp/second-brain-apk-backup-rules.txt
+          grep -q 'E: cloud-backup' /tmp/second-brain-apk-backup-rules.txt
+          grep -q 'E: device-transfer' /tmp/second-brain-apk-backup-rules.txt
+          test "$(grep -c 'E: exclude' /tmp/second-brain-apk-backup-rules.txt)" -eq 18
+      - name: Check the offline sample in both Android packages
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZIP_STORED, ZipFile
+          video = Path('../demo/res/raw/sample_replay_video.mp4').read_bytes()
+          policy = Path('../../docs/privacy/privacy.html').read_bytes()
+          lesson = Path('../../shared/src/demo/sample-replay.json').read_bytes()
+          storyboard = Path('../../shared/src/demo/sample-storyboard.json').read_bytes()
+          packages = (
+              ('app/build/outputs/apk/debug/app-debug.apk', ''),
+              ('app/build/outputs/bundle/release/app-release.aab', 'base/'),
+          )
+          for filename, prefix in packages:
+              with ZipFile(filename) as package:
+                  asset = prefix + 'res/raw/sample_replay_video.mp4'
+                  if not prefix:
+                      assert package.getinfo(asset).compress_type == ZIP_STORED
+                  assert package.read(asset) == video
+                  assert package.read(prefix + 'assets/privacy.html') == policy
+                  assert package.read(prefix + 'assets/sample-replay.json') == lesson
+                  assert package.read(prefix + 'assets/sample-storyboard.json') == storyboard
+          PY
+      - name: Download and verify bundletool for signing
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output bundletool.jar
+          printf '%s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum --check
+      - name: Verify the release bundle signing path
+        env:
+          SECOND_BRAIN_ANDROID_KEY_ALIAS: verification
+        run: |
+          signing_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export SECOND_BRAIN_ANDROID_KEYSTORE="$signing_dir/verification.p12"
+          export SECOND_BRAIN_ANDROID_STORE_PASSWORD="$(openssl rand -hex 24)"
+          export SECOND_BRAIN_ANDROID_KEY_PASSWORD="$SECOND_BRAIN_ANDROID_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 2 \
+            -alias "$SECOND_BRAIN_ANDROID_KEY_ALIAS" -dname 'CN=Second Brain package verification' \
+            -keystore "$SECOND_BRAIN_ANDROID_KEYSTORE" -storepass:env SECOND_BRAIN_ANDROID_STORE_PASSWORD
+          bundletool="$RUNNER_TEMP/bundletool.jar"
+          bash ../../scripts/release/sign-android.sh app/build/outputs/bundle/release/app-release.aab "$signing_dir/verified.aab" "$bundletool"
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/verified.aab" "$signing_dir/second.aab" "$bundletool"; then
+            echo 'The signing script accepted an already signed bundle'
+            exit 1
+          fi
+          test -f "$signing_dir/verified.aab" && test ! -e "$signing_dir/second.aab"
+          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/stale.aab" <<'PY'
+          import sys
+          from zipfile import ZipFile
+
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as stale:
+              for item in original.infolist():
+                  data = original.read(item)
+                  if item.filename == 'base/assets/privacy.html':
+                      data = bytes([data[0] ^ 1]) + data[1:]
+                  stale.writestr(item, data)
+          PY
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/stale.aab" "$signing_dir/stale-signed.aab" "$bundletool" > "$signing_dir/stale.log" 2>&1; then
+            echo 'The signing script accepted a stale privacy notice'
+            exit 1
+          fi
+          grep -F 'base/assets/privacy.html in the Android App Bundle differs' "$signing_dir/stale.log"
+          test ! -e "$signing_dir/stale-signed.aab"
+          python3 - app/build/outputs/bundle/release/app-release.aab "$signing_dir/wrong-app.aab" "$signing_dir/backup-gap.aab" <<'PY'
+          from copy import copy
+          import sys
+          from zipfile import ZipFile
+
+          app_id = b'org.learnablelabs.secondbrain'
+          with ZipFile(sys.argv[1]) as original, ZipFile(sys.argv[2], 'w') as wrong, ZipFile(sys.argv[3], 'w') as rules:
+              for item in original.infolist():
+                  data = original.read(item)
+                  if item.filename == 'base/manifest/AndroidManifest.xml':
+                      assert app_id in data
+                      wrong.writestr(copy(item), data.replace(app_id, b'org.learnablelabs.secondbraim'))
+                  else:
+                      wrong.writestr(copy(item), data)
+                  if item.filename == 'base/res/xml/local_data_rules.xml':
+                      assert data.count(b'device_root') == 2
+                      data = data.replace(b'device_root', b'device_file', 1)
+                  rules.writestr(item, data)
+          PY
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/wrong-app.aab" "$signing_dir/wrong-app-signed.aab" "$bundletool" > "$signing_dir/wrong-app.log" 2>&1; then
+            echo 'The signing script accepted the wrong application ID'
+            exit 1
+          fi
+          grep -F 'does not declare the Second Brain application and SDK' "$signing_dir/wrong-app.log"
+          test ! -e "$signing_dir/wrong-app-signed.aab"
+          if bash ../../scripts/release/sign-android.sh "$signing_dir/backup-gap.aab" "$signing_dir/backup-gap-signed.aab" "$bundletool" > "$signing_dir/backup-gap.log" 2>&1; then
+            echo 'The signing script accepted incomplete backup exclusions'
+            exit 1
+          fi
+          grep -F 'The Android App Bundle has incomplete backup exclusions' "$signing_dir/backup-gap.log"
+          test ! -e "$signing_dir/backup-gap-signed.aab"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-android-debug-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-android-unsigned-release-bundle
+          path: mobile/android/app/build/outputs/bundle/release/app-release.aab
+          compression-level: 0
+          if-no-files-found: error
+
+  android-runtime:
+    name: Android API ${{ matrix.api }} smoke test
+    needs: [android, replay-video]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 26
+            target: default
+            arch: x86
+            profile: Nexus 5X
+          - api: 36
+            target: google_apis
+            arch: x86_64
+            profile: pixel_6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-android-debug-apk
+          path: ${{ runner.temp }}/second-brain-android
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-android-unsigned-release-bundle
+          path: ${{ runner.temp }}/second-brain-android
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-phone-test-replay
+          path: ${{ runner.temp }}/second-brain-phone-test
+      - name: Download and verify bundletool
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar \
+            --output bundletool.jar
+          printf '%s\n' 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool.jar' | sha256sum --check
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Exercise the debug APK and the release bundle
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ANDROID_TEST_API: ${{ matrix.api }}
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.target }}
+          arch: ${{ matrix.arch }}
+          profile: ${{ matrix.profile }}
+          enable-hw-keyboard: true
+          disable-spellchecker: true
+          script: >-
+            if [ "$ANDROID_TEST_API" = 26 ]; then
+            python3 scripts/release/test-android.py "$RUNNER_TEMP/second-brain-android/app-debug.apk"
+            --diagnostics "$RUNNER_TEMP/second-brain-android-smoke" --minimum-sdk;
+            else
+            python3 scripts/release/test-android.py "$RUNNER_TEMP/second-brain-android/app-debug.apk"
+            --phone-replay "$RUNNER_TEMP/second-brain-phone-test/second-brain-five-minute-recap.mp4"
+            --diagnostics "$RUNNER_TEMP/second-brain-android-smoke"
+            --listing-screenshots "$RUNNER_TEMP/second-brain-android-listing";
+            fi &&
+            adb uninstall org.learnablelabs.secondbrain &&
+            bash scripts/release/test-android-bundle.sh "$RUNNER_TEMP/bundletool.jar"
+            "$RUNNER_TEMP/second-brain-android/app-release.aab"
+            "$RUNNER_TEMP/second-brain-phone-test/second-brain-five-minute-recap.mp4"
+            "$RUNNER_TEMP/second-brain-android-smoke/release"
+            "$RUNNER_TEMP/second-brain-phone-test/second-brain-guided-recap.mp4"
+      - uses: actions/upload-artifact@v4
+        if: matrix.api == 36
+        with:
+          name: second-brain-android-listing-screenshots
+          path: ${{ runner.temp }}/second-brain-android-listing/*.png
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: second-brain-android-api-${{ matrix.api }}-smoke-diagnostics
+          path: ${{ runner.temp }}/second-brain-android-smoke
+          if-no-files-found: ignore
+
+  android-upgrade:
+    if: github.event_name == 'workflow_dispatch' && inputs.previous_android_run_id != ''
+    needs: [android, replay-video]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4
+        with:
+          packages: platform-tools build-tools;35.0.0
+      - name: Check the earlier Android workflow run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_android_run_id }}
+        run: bash scripts/release/check-baseline-run.sh "$PREVIOUS_RUN_ID" .github/workflows/verify.yml
+      - name: Download the earlier Android APK
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.previous_android_run_id }}
+          name: second-brain-android-debug-apk
+          path: ${{ runner.temp }}/second-brain-upgrade-earlier
+      - name: Download the candidate Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: second-brain-android-debug-apk
+          path: ${{ runner.temp }}/second-brain-upgrade-candidate
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-phone-test-replay
+          path: ${{ runner.temp }}/second-brain-phone-test
+      - name: Sign the two disposable APK copies with the same test key
+        run: |
+          bash scripts/release/prepare-android-upgrade.sh \
+            "$RUNNER_TEMP/second-brain-upgrade-earlier/app-debug.apk" \
+            "$RUNNER_TEMP/second-brain-upgrade-candidate/app-debug.apk" \
+            "$RUNNER_TEMP/second-brain-upgrade-pair"
+      - name: Enable Android emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Upgrade an installed library on Android 16
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          enable-hw-keyboard: true
+          disable-spellchecker: true
+          script: >-
+            python3 scripts/release/test-android.py "$RUNNER_TEMP/second-brain-upgrade-pair/candidate.apk"
+            --upgrade-from "$RUNNER_TEMP/second-brain-upgrade-pair/earlier.apk"
+            --phone-replay "$RUNNER_TEMP/second-brain-phone-test/second-brain-sample.second-brain.mp4"
+            --diagnostics "$RUNNER_TEMP/second-brain-android-upgrade"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: second-brain-android-upgrade-diagnostics
+          path: ${{ runner.temp }}/second-brain-android-upgrade
+          if-no-files-found: ignore
+
+  ios:
+    name: iOS (${{ matrix.device }})
+    needs: replay-video
+    runs-on: macos-15
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - device: iphone
+            simulator: iPhone-17
+            width: 1206
+            height: 2622
+          - device: ipad
+            simulator: iPad-Pro-13-inch-M4-8GB
+            width: 2064
+            height: 2752
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: mobile/ios
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version && xcrun --sdk iphoneos --show-sdk-version
+      - run: swift test
+        if: matrix.device == 'iphone'
+      - run: brew install xcodegen
+      - uses: actions/download-artifact@v4
+        with:
+          name: second-brain-phone-test-replay
+          path: mobile/ios/.build/phone-import
+      - run: |
+          test -s .build/phone-import/second-brain-sample.second-brain.mp4
+          test -s .build/phone-import/second-brain-five-minute-recap.mp4
+          test -s .build/phone-import/second-brain-guided-recap.mp4
+          test -s .build/phone-import/second-brain-occupancy-replay.mp4
+          xcodegen generate
+      - name: Test sample playback, replay import, and reflection search
+        env:
+          SIMULATOR_TYPE: com.apple.CoreSimulator.SimDeviceType.${{ matrix.simulator }}
+        run: |
+          device=$(xcrun simctl create 'Second Brain verification' "$SIMULATOR_TYPE" com.apple.CoreSimulator.SimRuntime.iOS-26-2)
+          cleanup() {
+            xcrun simctl shutdown "$device" || true
+            xcrun simctl delete "$device" || true
+          }
+          trap cleanup EXIT
+          xcrun simctl boot "$device"
+          xcrun simctl bootstatus "$device" -b
+          xcodebuild -project SecondBrain.xcodeproj -scheme SecondBrain -configuration Debug \
+            -destination "platform=iOS Simulator,id=$device" -derivedDataPath .build/xcode \
+            -parallel-testing-enabled NO -resultBundlePath .build/SecondBrainSimulator.xcresult \
+            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- test
+      - name: Export the fictional lesson and recall screenshots
+        env:
+          SCREENSHOT_WIDTH: ${{ matrix.width }}
+          SCREENSHOT_HEIGHT: ${{ matrix.height }}
+        run: |
+          xcrun xcresulttool export attachments --path .build/SecondBrainSimulator.xcresult \
+            --output-path .build/test-attachments
+          python3 - "$SCREENSHOT_WIDTH" "$SCREENSHOT_HEIGHT" <<'PY'
+          import json
+          import struct
+          import sys
+          from pathlib import Path
+
+          source = Path('.build/test-attachments')
+          output = Path('.build/listing-screenshots')
+          manifest = json.loads((source / 'manifest.json').read_text(encoding='utf-8'))
+          attachments = [attachment for test in manifest for attachment in test['attachments']]
+          expected = tuple(map(int, sys.argv[1:]))
+          output.mkdir()
+          for name in ('01-daily-replay', '02-recall'):
+              matches = [item for item in attachments
+                         if item['suggestedHumanReadableName'].startswith(f'second-brain-listing-{name}')]
+              assert len(matches) == 1, f'Expected one screenshot for {name}, found {len(matches)}'
+              image = (source / Path(matches[0]['exportedFileName']).name).read_bytes()
+              assert image.startswith(b'\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR'), name
+              assert image.endswith(b'\x00\x00\x00\x00IEND\xaeB\x60\x82'), name
+              width, height = struct.unpack_from('>II', image, 16)
+              assert (width, height) == expected, f'Expected {expected} for {name}, got {width} × {height}'
+              assert image[24:26] == b'\x08\x02', f'Expected an opaque 8-bit RGB PNG for {name}'
+              (output / f'{name}.png').write_bytes(image)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: second-brain-${{ matrix.device }}-listing-screenshots
+          path: mobile/ios/.build/listing-screenshots/*.png
+          compression-level: 0
+          if-no-files-found: error
+      - name: Check the offline sample in the simulator app bundle
+        if: matrix.device == 'iphone'
+        run: |
+          app='.build/xcode/Build/Products/Debug-iphonesimulator/SecondBrain.app'
+          python3 - "$app/Info.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], 'rb') as file:
+              plist = plistlib.load(file)
+          assert plist['CFBundleIcons']['CFBundlePrimaryIcon']['CFBundleIconName'] == 'AppIcon'
+          assert set(plist['UIDeviceFamily']) == {1, 2}
+          PY
+          cmp "$app/privacy.html" ../../docs/privacy/privacy.html
+          cmp "$app/sample-replay.json" ../../shared/src/demo/sample-replay.json
+          cmp "$app/sample-storyboard.json" ../../shared/src/demo/sample-storyboard.json
+          cmp "$app/sample_replay_video.mp4" ../demo/res/raw/sample_replay_video.mp4
+          test -f "$app/PlugIns/SecondBrainShare.appex/Info.plist"
+          ditto -c -k --keepParent "$app" .build/SecondBrain-iOS-Simulator.zip
+      - name: Build the unsigned iOS Release app and check both device binaries
+        if: matrix.device == 'iphone'
+        env:
+          PRIVACY_POLICY_FIXTURE: https://example.org/second-brain/privacy
+        run: |
+          xcodebuild -project SecondBrain.xcodeproj -scheme SecondBrain -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath .build/device \
+            CODE_SIGNING_ALLOWED=NO SECOND_BRAIN_PRIVACY_POLICY_URL="$PRIVACY_POLICY_FIXTURE" build
+          app='.build/device/Build/Products/Release-iphoneos/SecondBrain.app'
+          python3 - "$app" "$PRIVACY_POLICY_FIXTURE" <<'PY'
+          from pathlib import Path
+          import plistlib, runpy, sys
+          app = Path(sys.argv[1])
+          share = app / 'PlugIns' / 'SecondBrainShare.appex'
+          app_info = plistlib.loads((app / 'Info.plist').read_bytes())
+          share_info = plistlib.loads((share / 'Info.plist').read_bytes())
+          assert app_info['SecondBrainPrivacyPolicyURL'] == sys.argv[2]
+          preflight = runpy.run_path('../../scripts/release/export-ios.py')
+          preflight['verify_distribution_targets'](app_info, share_info)
+          preflight['verify_resources'](app, share)
+          policy = plistlib.loads(Path('PrivacyInfo.xcprivacy').read_bytes())
+          assert any(entry['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryFileTimestamp'
+                     and 'C617.1' in entry['NSPrivacyAccessedAPITypeReasons']
+                     for entry in policy['NSPrivacyAccessedAPITypes'])
+          versions = []
+          for bundle, bundle_id, info in ((app, preflight['APP'], app_info), (share, preflight['SHARE'], share_info)):
+              assert info['CFBundleIdentifier'] == bundle_id
+              versions.append((info['CFBundleShortVersionString'], info['CFBundleVersion']))
+              preflight['verify_device_binary'](bundle, info)
+          assert versions[0] == versions[1], versions
+          PY
+      - uses: actions/upload-artifact@v4
+        if: matrix.device == 'iphone'
+        with:
+          name: second-brain-ios-simulator
+          path: mobile/ios/.build/SecondBrain-iOS-Simulator.zip
+          compression-level: 0
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: second-brain-${{ matrix.device }}-simulator-diagnostics
+          path: mobile/ios/.build/SecondBrainSimulator.xcresult
+          include-hidden-files: true
+          if-no-files-found: ignore

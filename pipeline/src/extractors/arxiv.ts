@@ -1,4 +1,5 @@
-import * as cheerio from 'cheerio';
+import { getElementsByTagName, textContent } from 'domutils';
+import { parseDocument } from 'htmlparser2';
 import type { ExtractedContent } from '@second-brain/shared';
 
 const ARXIV_API = 'http://export.arxiv.org/api/query';
@@ -30,19 +31,20 @@ export async function extract(url: string): Promise<ExtractedContent> {
     throw new Error(`ArXiv API HTTP ${response.status}`);
   }
 
-  const xml = await response.text();
-  const $ = cheerio.load(xml, { xmlMode: true });
-
-  const entry = $('entry').first();
-  if (entry.length === 0) {
+  const document = parseDocument(await response.text(), { xmlMode: true });
+  const [entry] = getElementsByTagName('entry', document, true, 1);
+  if (!entry) {
     throw new Error(`No entry found for arXiv ID ${arxivId}`);
   }
 
-  const title = entry.find('title').text().replace(/\s+/g, ' ').trim();
-  const abstract = entry.find('summary').text().replace(/\s+/g, ' ').trim();
-  const authors = entry.find('author name').map((_, el) => $(el).text()).get();
-  const categories = entry.find('category').map((_, el) => $(el).attr('term')).get();
-  const published = entry.find('published').text().trim();
+  const title = textContent(getElementsByTagName('title', entry.children)).replace(/\s+/g, ' ').trim();
+  const abstract = textContent(getElementsByTagName('summary', entry.children)).replace(/\s+/g, ' ').trim();
+  const authorNames = new Set(getElementsByTagName('author', entry.children)
+    .flatMap(author => getElementsByTagName('name', author.children)));
+  const authors = [...authorNames].map(name => textContent(name));
+  const categories = getElementsByTagName('category', entry.children)
+    .map(element => element.attribs.term).filter(term => term !== undefined);
+  const published = textContent(getElementsByTagName('published', entry.children)).trim();
 
   const body = [
     `Authors: ${authors.join(', ')}`,

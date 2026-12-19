@@ -1,5 +1,5 @@
-import * as cheerio from 'cheerio';
 import { createModuleLogger } from '@second-brain/shared/logger';
+import { parseHtmlDocument, readMeta } from '../extractors/html-document.js';
 
 const logger = createModuleLogger('generators:meta-fetcher');
 
@@ -21,18 +21,9 @@ export async function fetchMetaDescription(url: string): Promise<MetaResult> {
       return { error: `HTTP ${response.status}` };
     }
 
-    const html = await response.text();
-    const $ = cheerio.load(html);
-
-    const ogDescription = $('meta[property="og:description"]').attr('content');
-    if (ogDescription?.trim()) {
-      return { description: ogDescription.trim() };
-    }
-
-    const metaDescription = $('meta[name="description"]').attr('content');
-    if (metaDescription?.trim()) {
-      return { description: metaDescription.trim() };
-    }
+    const document = parseHtmlDocument(await response.text());
+    const description = readMeta(document, 'property', 'og:description') || readMeta(document, 'name', 'description');
+    if (description) return { description };
 
     return { error: 'No description found' };
   } catch (err: any) {

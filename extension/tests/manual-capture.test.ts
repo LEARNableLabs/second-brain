@@ -75,10 +75,10 @@ describe('context menu capture', () => {
     await handleContextMenuClick(info, tab);
 
     const today = getToday();
-    expect(mockStorage.captures[today]).toHaveLength(1);
-    expect(mockStorage.captures[today][0].url).toBe('https://example.com/article');
-    expect(mockStorage.captures[today][0].title).toBe('Article');
-    expect(mockStorage.captures[today][0].source).toBe('manual');
+    expect(mockStorage[`captures:${today}`]).toHaveLength(1);
+    expect(mockStorage[`captures:${today}`][0].url).toBe('https://example.com/article');
+    expect(mockStorage[`captures:${today}`][0].title).toBe('Article');
+    expect(mockStorage[`captures:${today}`][0].source).toBe('manual');
   });
 
   it('captures the link URL when right-clicking a link', async () => {
@@ -92,9 +92,21 @@ describe('context menu capture', () => {
     await handleContextMenuClick(info, tab);
 
     const today = getToday();
-    expect(mockStorage.captures[today]).toHaveLength(1);
-    expect(mockStorage.captures[today][0].url).toBe('https://linked-site.com/page');
-    expect(mockStorage.captures[today][0].title).toBe('');
+    expect(mockStorage[`captures:${today}`]).toHaveLength(1);
+    expect(mockStorage[`captures:${today}`][0].url).toBe('https://linked-site.com/page');
+    expect(mockStorage[`captures:${today}`][0].title).toBe('');
+  });
+
+  it('saves text only from the selection action and attaches it to the page containing it', async () => {
+    const pageUrl = 'https://example.org/worked-example';
+    const info = { pageUrl, linkUrl: 'https://example.org/elsewhere', selectionText: '  A concrete example.  ' };
+    await handleContextMenuClick({ ...info, menuItemId: 'save-to-second-brain' } as Menus.OnClickData);
+    await handleContextMenuClick({ ...info, menuItemId: 'save-passage-to-second-brain' } as Menus.OnClickData);
+    expect(mockStorage[`captures:${getToday()}`]).toEqual([
+      expect.objectContaining({ url: info.linkUrl }),
+      expect.objectContaining({ url: pageUrl, passage: { text: 'A concrete example.', savedAt: expect.any(Number) } }),
+    ]);
+    expect(mockStorage[`captures:${getToday()}`][0].passage).toBeUndefined();
   });
 
   it('ignores non-http URLs', async () => {
@@ -105,7 +117,7 @@ describe('context menu capture', () => {
 
     await handleContextMenuClick(info);
 
-    expect(mockStorage.captures).toBeUndefined();
+    expect(Object.keys(mockStorage).some(key => key.startsWith('captures:'))).toBe(false);
   });
 
   it('captures on blocked domains (bypasses blocklist)', async () => {
@@ -118,9 +130,9 @@ describe('context menu capture', () => {
     await handleContextMenuClick(info, tab);
 
     const today = getToday();
-    expect(mockStorage.captures[today]).toHaveLength(1);
-    expect(mockStorage.captures[today][0].domain).toBe('gmail.com');
-    expect(mockStorage.captures[today][0].source).toBe('manual');
+    expect(mockStorage[`captures:${today}`]).toHaveLength(1);
+    expect(mockStorage[`captures:${today}`][0].domain).toBe('gmail.com');
+    expect(mockStorage[`captures:${today}`][0].source).toBe('manual');
   });
 });
 
@@ -150,16 +162,16 @@ describe('keyboard shortcut capture', () => {
     await handleCommand('save-current-page');
 
     const today = getToday();
-    expect(mockStorage.captures[today]).toHaveLength(1);
-    expect(mockStorage.captures[today][0].url).toBe('https://example.com/page');
-    expect(mockStorage.captures[today][0].title).toBe('Test Page');
-    expect(mockStorage.captures[today][0].source).toBe('manual');
+    expect(mockStorage[`captures:${today}`]).toHaveLength(1);
+    expect(mockStorage[`captures:${today}`][0].url).toBe('https://example.com/page');
+    expect(mockStorage[`captures:${today}`][0].title).toBe('Test Page');
+    expect(mockStorage[`captures:${today}`][0].source).toBe('manual');
   });
 
   it('ignores unrelated commands', async () => {
     await handleCommand('some-other-command');
 
-    expect(mockStorage.captures).toBeUndefined();
+    expect(Object.keys(mockStorage).some(key => key.startsWith('captures:'))).toBe(false);
     expect((globalThis as any).chrome.tabs.query).not.toHaveBeenCalled();
   });
 
@@ -170,7 +182,7 @@ describe('keyboard shortcut capture', () => {
 
     await handleCommand('save-current-page');
 
-    expect(mockStorage.captures).toBeUndefined();
+    expect(Object.keys(mockStorage).some(key => key.startsWith('captures:'))).toBe(false);
   });
 
   it('does nothing when no active tab exists', async () => {
@@ -178,6 +190,6 @@ describe('keyboard shortcut capture', () => {
 
     await handleCommand('save-current-page');
 
-    expect(mockStorage.captures).toBeUndefined();
+    expect(Object.keys(mockStorage).some(key => key.startsWith('captures:'))).toBe(false);
   });
 });

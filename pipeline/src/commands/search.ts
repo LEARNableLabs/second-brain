@@ -60,20 +60,25 @@ export async function searchCommand(query: string, options: SearchOptions = {}):
 
   let captureResults: CaptureSearchResult[] = [];
   let noteResults: NoteSearchResult[] = [];
+  let excludedDates: Set<string> | undefined;
 
-  if (!options.notesOnly) {
-    const db = getDatabase();
-    try {
-      migrate(db);
+  const db = getDatabase();
+  try {
+    migrate(db);
+    if (!options.notesOnly) {
       captureResults = searchCaptures(db, query, {
         from: options.from,
         to: options.to,
         domain: options.domain,
         limit,
       });
-    } finally {
-      closeDatabase(db);
     }
+    if (!options.dbOnly) {
+      const removed = db.prepare('SELECT date FROM removed_days').pluck().all() as string[];
+      excludedDates = new Set(removed);
+    }
+  } finally {
+    closeDatabase(db);
   }
 
   if (!options.dbOnly) {
@@ -83,6 +88,7 @@ export async function searchCommand(query: string, options: SearchOptions = {}):
       from: options.from,
       to: options.to,
       limit,
+      excludedDates,
     });
   }
 

@@ -1,0 +1,130 @@
+name: SecondBrain
+options:
+  minimumXcodeGenVersion: 2.40.0
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.0"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_ENTITLEMENTS: Signing/LocalLibrary.entitlements
+    TARGETED_DEVICE_FAMILY: "1,2"
+packages:
+  SecondBrainCore:
+    path: .
+targets:
+  SecondBrain:
+    type: application
+    platform: iOS
+    sources:
+      - App/SecondBrainApp.swift
+      - App/Assets.xcassets
+      - path: ../../shared/src/demo/sample-replay.json
+        buildPhase: resources
+      - path: ../../shared/src/demo/sample-storyboard.json
+        buildPhase: resources
+      - path: ../demo/res/raw/sample_replay_video.mp4
+        buildPhase: resources
+      - path: ../../docs/privacy/privacy.html
+        buildPhase: resources
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: SecondBrainCore
+      - target: SecondBrainShare
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.learnablelabs.secondbrain
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Second Brain
+        SecondBrainPrivacyPolicyURL: "$(SECOND_BRAIN_PRIVACY_POLICY_URL)"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+  SecondBrainShare:
+    type: app-extension
+    platform: iOS
+    sources:
+      - ShareExtension/ShareViewController.swift
+      - path: PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - package: SecondBrainCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.learnablelabs.secondbrain.share
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+    info:
+      path: ShareExtension/Info.plist
+      properties:
+        CFBundleDisplayName: Second Brain
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.share-services
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
+          NSExtensionAttributes:
+              NSExtensionActivationRule: >-
+                SUBQUERY(extensionItems, $item, $item.attributedContentText != nil OR SUBQUERY($item.attachments, $attachment,
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.text" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.json" OR
+                  ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.mpeg-4"
+                ).@count > 0).@count > 0
+  SecondBrainUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: SecondBrain
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.learnablelabs.secondbrain.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: ""
+        TEST_TARGET_NAME: SecondBrain
+  SecondBrainImportTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - ImportTests
+      - ShareExtension/ShareViewController.swift
+      - path: .build/phone-import/second-brain-sample.second-brain.mp4
+        buildPhase: resources
+        optional: true
+      - path: .build/phone-import/second-brain-five-minute-recap.mp4
+        buildPhase: resources
+        optional: true
+      - path: .build/phone-import/second-brain-guided-recap.mp4
+        buildPhase: resources
+        optional: true
+      - path: .build/phone-import/second-brain-occupancy-replay.mp4
+        buildPhase: resources
+        optional: true
+    dependencies:
+      - package: SecondBrainCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.learnablelabs.secondbrain.importtests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_ENTITLEMENTS: ""
+schemes:
+  SecondBrain:
+    build:
+      targets:
+        SecondBrain: all
+        SecondBrainUITests: [test]
+        SecondBrainImportTests: [test]
+    test:
+      targets: [SecondBrainUITests, SecondBrainImportTests]

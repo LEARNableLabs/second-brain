@@ -1,7 +1,9 @@
 import browser from 'webextension-polyfill';
-import { DWELL_THRESHOLD_MS } from './types';
+import { DwellTimestampsSchema, DWELL_THRESHOLD_MS } from './types';
 import { saveCapture } from './storage';
 import { loadBlocklist, isBlocked } from './blocklist';
+import { withCaptureLock } from './capture-lock';
+import { captureDate, getDayRemoval } from './capture-store';
 
 /**
  * Dwell Tracker - Full Implementation
@@ -33,23 +35,16 @@ import { loadBlocklist, isBlocked } from './blocklist';
  * - Only captures if user stays focused on tab for 5+ seconds
  */
 export async function startTracking(tabId: number, url: string, title: string): Promise<void> {
-  // Load current dwell timestamps from storage
-  const result = await browser.storage.local.get('dwellTimestamps');
-  const dwellTimestamps: Record<string, { url: string; title: string; startTime: number }> =
-    (result?.dwellTimestamps as Record<string, { url: string; title: string; startTime: number }>) || {};
-
-  // Cancel previous tracking for this tab (if exists)
-  delete dwellTimestamps[String(tabId)];
-
-  // Create new dwell record
-  dwellTimestamps[String(tabId)] = {
-    url,
-    title,
-    startTime: Date.now(),
-  };
-
-  // Persist to storage
-  await browser.storage.local.set({ dwellTimestamps });
+  const started = await withCaptureLock(async () => {
+    const { automaticCapture, dwellTimestamps } = await browser.storage.local.get(['automaticCapture', 'dwellTimestamps']);
+    const now = new Date();
+    if (automaticCapture !== true || await getDayRemoval(captureDate(now))) return false;
+    await browser.storage.local.set({
+      dwellTimestamps: { ...DwellTimestampsSchema.parse(dwellTimestamps), [tabId]: { url, title, startTime: now.getTime() } },
+    });
+    return true;
+  });
+  if (!started) return;
 
   // Schedule check after dwell threshold
   // Note: setTimeout may not fire if service worker terminates, but acceptable for 5s delays (~5% failure rate)
@@ -64,16 +59,12 @@ export async function startTracking(tabId: number, url: string, title: string): 
  * @param tabId - Chrome tab ID to stop tracking
  */
 export async function cancelTracking(tabId: number): Promise<void> {
-  // Load current dwell timestamps from storage
-  const result = await browser.storage.local.get('dwellTimestamps');
-  const dwellTimestamps: Record<string, { url: string; title: string; startTime: number }> =
-    (result?.dwellTimestamps as Record<string, { url: string; title: string; startTime: number }>) || {};
-
-  // Remove the entry for this tab
-  delete dwellTimestamps[String(tabId)];
-
-  // Save updated timestamps back to storage
-  await browser.storage.local.set({ dwellTimestamps });
+  await withCaptureLock(async () => {
+    const stored = await browser.storage.local.get('dwellTimestamps');
+    const dwellTimestamps = DwellTimestampsSchema.parse(stored.dwellTimestamps);
+    delete dwellTimestamps[String(tabId)];
+    await browser.storage.local.set({ dwellTimestamps });
+  });
 }
 
 /**
@@ -90,33 +81,19 @@ export async function cancelTracking(tabId: number): Promise<void> {
  * - T-01-07 mitigation: Re-checks blocklist at capture time (not just at startTracking)
  */
 export async function checkDwell(tabId: number): Promise<boolean> {
-  // Load dwell timestamps from storage
-  const result = await browser.storage.local.get('dwellTimestamps');
-  const dwellTimestamps: Record<string, { url: string; title: string; startTime: number }> =
-    (result?.dwellTimestamps as Record<string, { url: string; title: string; startTime: number }>) || {};
-
-  const record = dwellTimestamps[String(tabId)];
-
-  // No record found - user navigated away
-  if (!record) {
-    return false;
-  }
-
-  // Calculate elapsed time
-  const elapsed = Date.now() - record.startTime;
-
-  // Check if elapsed time meets threshold
-  if (elapsed < DWELL_THRESHOLD_MS) {
-    return false;
-  }
-
-  delete dwellTimestamps[String(tabId)];
-  await browser.storage.local.set({ dwellTimestamps });
-
-  // Elapsed time >= 5000ms - check blocklist before capturing
   try {
-    const { isPaused } = await browser.storage.local.get('isPaused');
-    if (isPaused) return false;
+    const record = await withCaptureLock(async () => {
+      const stored = await browser.storage.local.get('dwellTimestamps');
+      const dwellTimestamps = DwellTimestampsSchema.parse(stored.dwellTimestamps);
+      const entry = dwellTimestamps[String(tabId)];
+      if (!entry || Date.now() - entry.startTime < DWELL_THRESHOLD_MS) return;
+      delete dwellTimestamps[String(tabId)];
+      await browser.storage.local.set({ dwellTimestamps });
+      return entry;
+    });
+    if (!record) return false;
+    const { automaticCapture } = await browser.storage.local.get('automaticCapture');
+    if (automaticCapture !== true) return false;
     const tab = await browser.tabs.get(tabId);
     if (!tab.active || tab.url !== record.url || tab.windowId === undefined) return false;
     const window = await browser.windows.get(tab.windowId);
@@ -131,15 +108,13 @@ export async function checkDwell(tabId: number): Promise<boolean> {
     }
 
     // Not blocked - capture the URL
-    await saveCapture({
+    return await saveCapture({
       url: record.url,
       title: record.title,
       domain: hostname,
       timestamp: record.startTime,
       source: 'live',
     });
-
-    return true;
   } catch (error) {
     // Invalid URL or other error - don't capture
     console.error('Error in checkDwell:', error);

@@ -5,6 +5,7 @@ import { promisify } from 'util';
 import { z } from 'zod';
 import { loadConfig, getOutputDir } from '../config/reader.js';
 import { localDate, parseDate } from '../config/date.js';
+import { readDayRemoval } from '../db/removed-days.js';
 
 interface EmailOptions {
   date?: string;
@@ -17,6 +18,7 @@ export async function emailCommand(options: EmailOptions = {}): Promise<void> {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     const date = options.date ? parseDate(options.date) : localDate(yesterday);
+    if (readDayRemoval(date)) throw new Error('This day has been removed.');
     const config = await loadConfig();
     const notePath = path.join(getOutputDir(config), `${date}.md`);
     const content = await fs.readFile(notePath, 'utf-8');

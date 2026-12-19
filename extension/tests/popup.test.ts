@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { formatTimeAgo, showToast, updatePauseUI, initPopup } from '../entrypoints/popup/main';
+import { formatTimeAgo, showToast, updateCaptureUI, initPopup } from '../entrypoints/popup/main';
 
 // Mock chrome.storage for webextension-polyfill
 const mockStorage: Record<string, any> = {};
@@ -63,8 +63,8 @@ describe('popup module exports', () => {
     expect(typeof initPopup).toBe('function');
   });
 
-  it('exports updatePauseUI function', () => {
-    expect(typeof updatePauseUI).toBe('function');
+  it('exports updateCaptureUI function', () => {
+    expect(typeof updateCaptureUI).toBe('function');
   });
 
   it('exports showToast function', () => {

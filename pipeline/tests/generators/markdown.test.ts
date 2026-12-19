@@ -69,7 +69,7 @@ describe('frontmatter generation', () => {
     expect(frontmatter.captures).toBe(5);
     expect(frontmatter.manual).toBe(1);
     expect(frontmatter.top_domains).toEqual(['example.com', 'arxiv.org']);
-    expect(frontmatter.browsers).toEqual(['Chrome', 'Comet']);
+    expect(frontmatter).not.toHaveProperty('browsers');
   });
 
   it('buildFrontmatter with 0 captures produces minimal metadata', () => {
@@ -79,7 +79,7 @@ describe('frontmatter generation', () => {
     expect(frontmatter.captures).toBe(0);
     expect(frontmatter.manual).toBe(0);
     expect(frontmatter.top_domains).toEqual([]);
-    expect(frontmatter.browsers).toEqual(['Chrome', 'Comet']);
+    expect(frontmatter).not.toHaveProperty('browsers');
   });
 
   it('renderFrontmatter produces valid YAML frontmatter block', () => {
@@ -103,6 +103,7 @@ describe('frontmatter generation', () => {
     expect(yaml).toMatch(/date: ['"]2026-04-10['"]/);
     expect(yaml).toContain('captures: 1');
     expect(yaml).toContain('manual: 0');
+    expect(yaml).not.toMatch(/^browsers:/m);
   });
 });
 

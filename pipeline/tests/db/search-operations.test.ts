@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { getDatabase, closeDatabase } from '../../src/db/connection.js';
-import { migrate } from '../../src/db/migrate.js';
+import { getLatestSchemaVersion, migrate } from '../../src/db/migrate.js';
 import { saveCaptures } from '../../src/db/operations.js';
 import { searchCaptures } from '../../src/db/search-operations.js';
 import type { CaptureEntry } from '@second-brain/shared';
@@ -31,7 +31,7 @@ describe('Search Operations', () => {
 
   it('migration creates FTS5 table', () => {
     const version = db.pragma('user_version', { simple: true });
-    expect(version).toBe(3);
+    expect(version).toBe(getLatestSchemaVersion());
 
     const tables = db.prepare(
       "SELECT name FROM sqlite_master WHERE type='table' AND name='captures_fts'"

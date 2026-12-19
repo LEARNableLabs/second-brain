@@ -1,14 +1,9 @@
 import { z } from 'zod';
+import type { Permissions } from 'webextension-polyfill';
 
 // === Capture Entry ===
-export const CaptureEntrySchema = z.object({
-  url: z.string().url(),
-  title: z.string(),
-  domain: z.string(),
-  timestamp: z.number(),
-  source: z.enum(['live', 'backfill', 'manual']),
-});
-export type CaptureEntry = z.infer<typeof CaptureEntrySchema>;
+export { CaptureEntrySchema } from '@second-brain/shared/schemas';
+export type { CaptureEntry } from '@second-brain/shared';
 
 // === Dwell Record ===
 export interface DwellRecord {
@@ -28,24 +23,26 @@ export const BlocklistConfigSchema = z.object({
 });
 export type BlocklistConfig = z.infer<typeof BlocklistConfigSchema>;
 
+export const DwellTimestampsSchema = z.record(z.string(), z.object({
+  url: z.string(),
+  title: z.string(),
+  startTime: z.number(),
+})).default({}).catch({});
+
 // === Storage Schema ===
 export const StorageStateSchema = z.object({
-  isPaused: z.boolean().default(false),
+  automaticCapture: z.boolean().default(false),
   blocklist: z.array(z.string()).default([]),
-  captures: z.record(z.string(), z.array(CaptureEntrySchema)).default({}),
   lastCaptureTimestamp: z.number().default(0),
   lastExportTimestamp: z.number().optional(),
   syncError: z.string().optional(),
-  dwellTimestamps: z.record(z.string(), z.object({
-    url: z.string(),
-    title: z.string(),
-    startTime: z.number(),
-  })).default({}),
+  syncFailures: z.number().int().nonnegative().optional(),
+  syncRetryAt: z.number().optional(),
+  dwellTimestamps: DwellTimestampsSchema,
 });
 export type StorageState = z.infer<typeof StorageStateSchema>;
 
 // === Constants ===
 export const DWELL_THRESHOLD_MS = 5000;
-export const BACKFILL_MAX_LOOKBACK_DAYS = 7;
-export const BACKFILL_MAX_RESULTS = 1000;
+export const AUTOMATIC_CAPTURE_PERMISSIONS = { permissions: ['tabs', 'webNavigation'] } satisfies Permissions.Permissions;
 export const TODAY_KEY_FORMAT = 'YYYY-MM-DD';

@@ -201,7 +201,7 @@ Use **Check local model** to confirm that Ollama is running on this computer wit
 
 In the same setup page, choose **Find installed models**, select a local text model, and choose **Save local model**. The companion uses this device preference for new scheduled recaps and saved-passage lessons. **Use desktop configuration** clears the preference. A manual `curate` command continues to use `config.json` unless you pass `--local-only`.
 
-To set up from the terminal directly, copy the extension ID from `chrome://extensions` and run the installer from the extracted companion folder.
+To set up from the terminal directly, copy the extension ID from your browser’s Extensions page and run the installer from the extracted companion folder.
 
 ```bash
 cd second-brain-companion
@@ -227,19 +227,19 @@ cd second-brain
 ./setup.sh
 ```
 
-This installs dependencies, builds the extension, and creates `~/.second-brain/`. It then prompts you to load the extension in Chrome:
+This installs dependencies, builds the extension, and creates `~/.second-brain/`. Run `./setup.sh --help` to see the browser steps again without rebuilding.
 
-1. Open `chrome://extensions` and enable **Developer Mode**
-2. Click **Load unpacked** → select `extension/.output/chrome-mv3`
-3. Copy the extension ID, then finish setup:
+1. Open your browser’s Extensions page (`chrome://extensions` in Chrome or `edge://extensions` in Edge) and enable **Developer Mode**.
+2. Click **Load unpacked** and select `extension/.output/chrome-mv3`.
+3. Replace `YOUR_EXTENSION_ID` with the ID shown for Second Brain. For other browsers, replace `chrome` with `edge`, `chromium`, `chrome-for-testing`, or `comet` (macOS only).
 
-```bash
-./pipeline/manifests/install-host.sh <your-extension-id>
-```
+   ```bash
+   ./pipeline/manifests/install-host.sh YOUR_EXTENSION_ID chrome
+   ```
 
 Restart the browser, then open the extension popup and click **Sync now**. Confirm that it says **Synced just now**. Verify the CLI with `npx second-brain --help`.
 
-When updating an existing installation, rerun `./setup.sh <your-extension-id>` and reload the extension at `chrome://extensions`. The new background retry alarm requires the `alarms` permission. If you move the checkout or change your Node installation, rerun setup to refresh the native host launcher.
+To update, use the same extension ID and browser name as above, then reload Second Brain on the Extensions page. For example, Edge users run `./setup.sh YOUR_EXTENSION_ID edge`. Omitting the browser name selects Chrome. Rerun setup if you move the checkout or change your Node installation so the native host launcher uses the new paths. The background retry alarm requires the `alarms` permission.
 
 ## Configuration (optional)
 

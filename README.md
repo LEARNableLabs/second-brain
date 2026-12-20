@@ -24,12 +24,12 @@ cd second-brain
 ./setup.sh
 ```
 
-1. Open `chrome://extensions` and turn on **Developer Mode**.
+1. Open your browser’s Extensions page (`chrome://extensions` in Chrome or `edge://extensions` in Edge) and turn on **Developer Mode**.
 2. Click **Load unpacked** and choose `extension/.output/chrome-mv3`.
-3. Copy the extension ID and connect the companion. For a browser other than Chrome, add its name at the end, such as `edge`.
+3. Replace `YOUR_EXTENSION_ID` with the ID shown for Second Brain. For other browsers, replace `chrome` with `edge`, `chromium`, or `comet` (macOS only).
 
    ```bash
-   ./pipeline/manifests/install-host.sh <your-extension-id>
+   ./pipeline/manifests/install-host.sh YOUR_EXTENSION_ID chrome
    ```
 
 4. Restart the browser and click **Sync now** in the extension popup.

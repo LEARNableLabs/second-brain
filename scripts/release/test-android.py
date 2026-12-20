@@ -96,6 +96,16 @@ def tap_text(text, scroll=False):
     tap(scroll_to_text(text) if scroll else find_text(text))
 
 
+def keyboard_shown():
+    return 'mInputShown=true' in adb('shell', 'dumpsys', 'input_method')
+
+
+def hide_keyboard():
+    if keyboard_shown():
+        adb('shell', 'input', 'keyevent', 'KEYCODE_BACK')
+        wait_for(lambda: not keyboard_shown(), 'the keyboard to close')
+
+
 def verify_recall_draft_after_relaunch(entry, answer, response):
     field = wait_for(lambda: find_node(screen(), 'content-desc', 'Your answer (optional)'), 'recall answer field')
     tap(field)
@@ -476,6 +486,8 @@ def verify_guided_video_recall(fixture):
         backup_path = stage_import_file(backup_file, backup_file.name)
         tap_text('Restore library backup', scroll=True)
         select_import_file('guided-library', 'json')
+        # The restore runs in the background, so stopping the app before it finishes would lose the passage.
+        scroll_to_text(replay['date'] + ' · 1 saved link', backwards=True)
         adb('shell', 'rm', backup_path)
     adb('shell', 'am', 'force-stop', PACKAGE)
     start_activity()
@@ -771,11 +783,32 @@ def run_upgrade(previous_apk, apk, phone_replay):
     print('PASS preserved the offline library on APK upgrade and recovered a draft from the restored replay', flush=True)
 
 
+def open_sample():
+    def lesson(tree):
+        return find_node(tree, 'text', 'Sample day · Fictional activity')
+
+    def button_or_lesson():
+        tree = screen()
+        button = find_node(tree, 'text', 'Try the five-minute sample')
+        return button if button is not None else lesson(tree)
+
+    # A tap can be dropped while a slow emulator is still settling after launch.
+    for attempt in range(3):
+        target = wait_for(button_or_lesson, 'the sample button or lesson')
+        if target.get('text') != 'Try the five-minute sample':
+            return target
+        tap(target)
+        try:
+            return wait_for(lambda: lesson(screen()), 'the sample lesson')
+        except AssertionError:
+            if attempt == 2:
+                raise
+
+
 def run_sample(listing_screenshots=None, *, verify_rotation=True):
-    tap_text('Try the five-minute sample')
+    open_sample()
     sample = json.loads(SAMPLE_REPLAY.read_text(encoding='utf-8'))
     sample_lesson = sample['lesson']
-    find_text('Sample day · Fictional activity')
     if verify_rotation:
         try:
             rotate(1)
@@ -948,6 +981,8 @@ def run(apk, phone_replay, listing_screenshots=None):
     tap(scroll_to_text('Search saved reflections', attribute='content-desc'))
     adb('shell', 'input', 'text', 'SHADE%snoon')
     scroll_to_text('1 reflection found.')
+    # The result can be listed while it is still behind the keyboard, where a tap would type a letter.
+    hide_keyboard()
     tap_text(day, scroll=True)
     find_text(prompt)
     find_text(REFLECTION)

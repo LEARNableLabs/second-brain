@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Second Brain Privacy Policy</title>
+  <style>
+    :root { color-scheme: light dark; font: 1rem/1.65 system-ui, sans-serif; background: #fcf8f2; color: #27212e; }
+    body { margin: 0; }
+    main { width: min(calc(100% - 2.5rem), 43rem); margin: 3rem auto; }
+    h1 { font-family: Georgia, serif; font-size: clamp(2rem, 8vw, 3.5rem); line-height: 1.05; }
+    h2 { margin: 2.25rem 0 .5rem; line-height: 1.2; }
+    a { color: #57368b; text-underline-offset: .18em; }
+    @media (prefers-color-scheme: dark) {
+      :root { background: #171420; color: #f5ece0; }
+      a { color: #dbbaff; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Second Brain Privacy Policy</h1>
+  <p>Second Brain is maintained by LEARNableLabs. The browser extension, desktop companion, and Android and iPhone apps use data to save sources and help you review what you learned. The apps work without a Second Brain account and contain no advertising or usage analytics.</p>
+
+  <h2>In short</h2>
+  <ul>
+    <li>In the browser extension, your pages, shorts, and notes stay in your browser. The extension does not send them over the internet.</li>
+    <li>It saves only pages you choose, unless you turn on automatic saving.</li>
+    <li>You can remove a page or a whole day at any time. Files you exported and backups are yours to delete.</li>
+    <li>The desktop companion is optional. If you install it, it receives your saved pages on the same computer. It can visit those pages again to read them, and it contacts an online AI service or Gmail only if you set that up.</li>
+  </ul>
+
+  <h2>What the browser saves</h2>
+  <p>By default, the extension saves pages and links you choose. If you enable automatic capture and grant the optional browser permissions, it also saves pages you spend time on in your active browser tab. Captures contain a page title, full URL, domain, time, and whether the capture was manual or automatic. When you save the page you are viewing, the extension also reads that page once and keeps a short description of up to 400 characters, taken from the page’s own summary or its first paragraph. The description stays in the browser. It is never sent to the desktop companion or included in backups. Automatic captures have no description. Full URLs may include query strings or fragments. The extension uses brief tab activity and timing information to decide whether a page qualifies.</p>
+  <p>If you choose <strong>Save selected text to Second Brain</strong> from the browser context menu, the extension also saves up to 1,500 characters of the highlighted text per page per day. It can show that passage in Daily Replay and send it to the local desktop companion. Browser capture backups and desktop backups can contain the raw passage. Only local-only AI curation reads saved passages. A lesson generated from a passage may appear in your exported replay.</p>
+  <p>The extension saves captures, skipped sites, and your settings in the current browser profile. Reflections you write and save stay in that profile alongside the question you answered. The reflection can be downloaded as a separate text file. Capture is disabled in incognito windows. If the desktop companion is installed, the extension sends captures to it on the same computer through the browser’s native messaging system. The optional daily reminder uses the browser’s notification permission and displays generic text. It contains no page titles or addresses.</p>
+  <p>Shorts are made and played inside the browser from pages you saved. Narration uses only voices installed on your computer. If there are none, shorts play with on-screen text. Opening a short does not contact the websites in it.</p>
+  <p>Recall drafts stay in the current browser profile with the question and source. Clear the answer field to erase its draft, or remove the day to erase its drafts together. Browser library backups and replay exports omit recall drafts. You can copy a draft to a reflection and explicitly save the reflection.</p>
+  <p>Our use of information received through Chrome extension APIs follows the Chrome Web Store User Data Policy, including its <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use" rel="noreferrer">Limited Use requirements</a>.</p>
+
+  <h2>What the phone apps save</h2>
+  <p>Android and iPhone save the links you share or enter, their titles if available, and the date and time saved. Passages you paste into a source review, imported replays, attached videos, and any reflections you write are kept in the app’s private library. A saved reflection includes its date and original question. Sharing a reflection sends a plain-text copy to the app or recipient you choose. The apps exclude this library from system backups. The iPhone app and its share extension use the same protected App Group storage.</p>
+  <p>When you leave recall in an imported replay, your draft stays with that replay in the phone’s private library. You can clear the answer field to erase the draft, or remove the replay to delete both. Replay exports and library backups omit these drafts. If you save your answer to a reflection, the reflection follows the export and retention rules described here.</p>
+  <p>Opening a source sends the address to your browser. File pickers and share sheets may offer cloud storage and other apps. The destination you choose handles the copy under its own policy.</p>
+
+  <h2>What the desktop companion does</h2>
+  <p>The companion keeps captures and optional extracted material in a local SQLite database. It creates notes, lessons, captions, and videos in your chosen output folder. If you explicitly save a conversation, the database stores the topic and any summary you supply. Diagnostic logs stay on the computer and may contain file paths or errors.</p>
+  <p>The scheduled workflow uses local data and renders replay videos on the computer. When configured to use Ollama, the optional Prepare a deep dive action sends material about the selected source to the local Ollama server after confirming its cloud features are disabled. Some passages can support a deep dive directly from their saved text on the computer. A daily lesson can also quote a brief excerpt from page text already stored on the computer. That excerpt is part of the lesson when you export or share it. Prepared lessons are stored with their source in the desktop database. You can also ask the companion to render a video for a specific capture from Daily Replay. That render uses the local replay and does not fetch the page. If you configure Ollama, scheduled AI curation sends material to the local Ollama server only after it reports that cloud features are disabled.</p>
+  <ul>
+    <li>The desktop <code>fetch</code> command contacts websites to retrieve text for captured sources. For arXiv papers, it may use the arXiv API.</li>
+    <li>A manual <code>curate</code> command uses the AI provider you configure. If that provider runs remotely, it can receive the date, captured titles, URLs and domains, excerpts of available content and conversation summaries, and existing note names used for links. A dry run still calls the selected provider.</li>
+    <li>The desktop <code>email</code> command sends the highlights and the note path through Gmail and your authenticated Google Workspace CLI to the selected recipient.</li>
+  </ul>
+  <p>Exports and backups can contain browsing or conversation details. A phone replay MP4 includes the lesson and captured source titles and links in addition to the video. If you move them to a shared drive, cloud vault, or another app, that service can access the copies you place there. An output folder managed by a backup or sync service can also be copied by that service.</p>
+  <p>Browser and phone library backups can include saved passages and reflections with their original questions. A phone export of saved links contains the link records only. You choose the file when restoring it. Captures restored in the browser can sync to your connected desktop companion. The browser can also restore records of removed dates. The phone skips entries for removed dates in the file and keeps data already in its library. You can explicitly remove a desktop copy from Daily Replay.</p>
+
+  <h2>Retention and deletion</h2>
+  <p>Without the desktop companion, saved pages stay in this browser until you remove them. <strong>Remove</strong> on a dashboard card deletes one page. If you use the companion, browser captures waiting for its confirmation stay on the device until delivered or deleted, and pages already copied to it are removed with their day. After successful sync, the extension prunes confirmed captures from dates outside its seven-day retention window. Desktop and phone libraries keep their own copies until you remove them. Browser reflections remain until you remove the reflection or its day, or clear the extension’s browser data.</p>
+  <p>In Daily Replay, <strong>Remove this day</strong> removes browser data and asks the desktop companion to erase that day’s database records, generated files, and working files from active or interrupted renders created by the current companion. If the companion is unavailable, the browser keeps the removal request locally and retries. A record of the removed date blocks stale uploads. The desktop rebuilds its search index, compacts the active database, and clears its database log when finishing a removal. If another reader delays this, removal remains pending. On the phone, remove saved links, imported replays, and videos in the library. Removing a link removes its saved passage. You can also edit or remove a passage while reviewing its source. To erase a phone reflection, open it under Saved reflections and choose Remove reflection. You can turn off automatic capture and reminders in the extension and revoke their optional browser permissions.</p>
+  <p>Copies you exported, sent, moved to another device, or saved in backups, diagnostic logs, or Git history must be managed separately.</p>
+
+  <h2>Questions</h2>
+  <p>For a privacy question about Second Brain, use the <a href="https://github.com/LEARNableLabs/second-brain/issues" rel="noreferrer">Second Brain project issue tracker</a>. The tracker is public. Leave personal browsing activity, exports, and account details out of your report.</p>
+</main>
+</body>
+</html>

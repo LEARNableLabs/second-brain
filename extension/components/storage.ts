@@ -39,9 +39,9 @@ export function getToday(): string {
   return captureDate();
 }
 
-export async function saveCapture(entry: CaptureEntry): Promise<boolean> {
+export async function saveCapture(entry: CaptureEntry, description?: string): Promise<boolean> {
   try {
-    const saved = await storeCapture(entry);
+    const saved = await storeCapture(entry, description);
     if (saved) await chrome.storage.session?.remove('captureWriteFailed').catch(() => {});
     return saved;
   } catch (error) {
@@ -51,9 +51,10 @@ export async function saveCapture(entry: CaptureEntry): Promise<boolean> {
 }
 
 /** Explicit saves can preserve a skipped page, and upgrade an automatic capture. */
-export function saveManualCapture(url: string, title: string, domain: string, text?: string, timestamp = Date.now()): Promise<boolean> {
+export function saveManualCapture(url: string, title: string, domain: string, text?: string, timestamp = Date.now(),
+  description?: string): Promise<boolean> {
   return saveCapture({ url, title, domain, timestamp, source: 'manual',
-    ...(text ? { passage: { text, savedAt: timestamp } } : {}) });
+    ...(text ? { passage: { text, savedAt: timestamp } } : {}) }, description);
 }
 
 export async function getTodayCount(): Promise<number> {

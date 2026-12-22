@@ -287,7 +287,7 @@ npx second-brain email --date 2026-09-22 --dry
 
 ### Browse normally
 
-Use **Save this page** to capture a page. Choose **Automatic capture** in the popup to save visits as you browse. On first use, confirm the optional Chrome permissions from the setup tab. Automatic capture requires a five-second dwell and respects skipped sites. It starts with new visits and stays off across restarts when disabled. Use the popup to:
+Use **Save this page** to capture a page. Turn on **Also save pages I spend time on** in the popup to save visits as you browse. On first use, confirm the optional Chrome permissions from the setup tab. Automatic capture requires a five-second dwell and respects skipped sites. It starts with new visits and stays off across restarts when disabled. Use the popup to:
 - Turn automatic capture on or off. Turning it off clears pending visits and releases its optional browser permissions.
 - Quick-block the current domain
 - See capture stats and local sync status

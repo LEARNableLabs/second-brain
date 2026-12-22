@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'wxt';
 import { readBundledSampleVideo } from '../pipeline/src/replay/bundled-sample-video.js';
 
-const iconFiles = { '16': 'icon-16.png', '48': 'icon-48.png', '128': 'icon-128.png' };
+const iconFiles = { '16': 'icon-16.png', '32': 'icon-32.png', '48': 'icon-48.png', '128': 'icon-128.png' };
 
 export default defineConfig({
   srcDir: '.',
@@ -20,10 +20,11 @@ export default defineConfig({
     },
   },
   manifest: ({ command, manifestVersion }) => ({
-    name: 'Second Brain Capture',
+    name: 'Second Brain: remember what you read',
+    short_name: 'Second Brain',
     version: '1.0.0',
-    description: 'Save pages and build a private daily study replay from your browsing',
-    permissions: ['activeTab', 'storage', 'unlimitedStorage', 'nativeMessaging', 'contextMenus', 'alarms'],
+    description: 'Save pages you care about and watch your day back as a one-minute short. Private, with no account.',
+    permissions: ['activeTab', 'scripting', 'storage', 'unlimitedStorage', 'nativeMessaging', 'contextMenus', 'alarms'],
     optional_permissions: ['tabs', 'webNavigation', 'notifications'],
     incognito: 'not_allowed',
     host_permissions: [],

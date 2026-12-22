@@ -46,7 +46,7 @@ function publishArchive(name, build) {
 
 function validatePermissions(manifest) {
   const requirements = {
-    permissions: ['activeTab', 'storage', 'unlimitedStorage', 'nativeMessaging', 'contextMenus', 'alarms'],
+    permissions: ['activeTab', 'scripting', 'storage', 'unlimitedStorage', 'nativeMessaging', 'contextMenus', 'alarms'],
     optional_permissions: ['tabs', 'webNavigation', 'notifications'],
     host_permissions: [],
     optional_host_permissions: [],
@@ -95,7 +95,7 @@ function packageExtension() {
   validatePermissions(manifest);
   validateContentPolicy(manifest);
   for (const entry of [
-    manifest.action?.default_popup, manifest.background?.service_worker, manifest.icons?.['128'], 'replay.html',
+    manifest.action?.default_popup, manifest.background?.service_worker, manifest.icons?.['128'], 'home.html', 'replay.html',
     'capture-setup.html', 'companion-setup.html', 'demo/heat-map.webm', 'demo/heat-map.vtt', 'demo/heat-map.second-brain.mp4',
     'privacy.html',
   ]) {

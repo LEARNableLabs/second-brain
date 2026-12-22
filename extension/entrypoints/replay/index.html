@@ -10,6 +10,7 @@
 <body>
   <main>
     <header class="top">
+      <a id="home-link" href="home.html">← Dashboard</a>
       <h1>Daily Replay</h1>
       <a id="exit-sample" href="?view=library" hidden>Open my Daily Replay</a>
       <form id="day-form" hidden>
@@ -22,6 +23,7 @@
         <button id="review-yesterday" type="button">Yesterday</button>
       </div>
     </header>
+    <p class="study-note">Exercises for a deeper look, plus backup, reminders and removing a day. Everyday saving and recaps live on the dashboard.</p>
     <p id="status" role="status"></p>
     <a id="sample-link" href="?sample=1" hidden>Try the five-minute sample</a>
     <details id="reflection-history" hidden>
@@ -38,13 +40,13 @@
         <p id="why"></p>
         <p id="primary-source" aria-live="polite"></p>
         <div id="source-picker" hidden>
-          <label for="focus-source">Choose a source to review</label>
+          <label for="focus-source">Choose a page to look at</label>
           <select id="focus-source"></select>
         </div>
         <button id="prepare-source-lesson" type="button" hidden>Prepare a deep dive</button>
         <button id="back-to-suggested-lesson" type="button" hidden>Back to suggested deep dive</button>
         <p id="source-lesson-status" role="status"></p>
-        <button id="review-slides" type="button" hidden>Review in slides</button>
+        <button id="review-slides" type="button" hidden>Step through the day</button>
       </header>
       <dialog id="source-slides" aria-labelledby="slide-heading">
         <p id="slide-progress"></p>
@@ -72,7 +74,7 @@
             <label for="video-chapter">Chapters</label>
             <select id="video-chapter" disabled></select>
           </div>
-          <button id="recall-from-video" type="button" hidden>Start recall</button>
+          <button id="recall-from-video" type="button" hidden>Test yourself</button>
           <button id="sources-from-video" type="button" aria-haspopup="dialog" hidden>Captured items</button>
         </div>
         <details id="video-transcript" hidden>
@@ -106,15 +108,16 @@
       <section>
         <h3 id="exercise-heading" tabindex="-1">Try it</h3>
         <p id="exercise"></p>
-        <button id="start-recall" type="button" hidden>Start recall</button>
+        <p><a href="#reflection-heading">Write your answer in “Your reflection” below.</a></p>
+        <button id="start-recall" type="button" hidden>Test yourself</button>
       </section>
       <section id="source-recall">
-        <h3>Check your understanding</h3>
+        <h3>Test yourself</h3>
         <p id="source-question"></p>
       </section>
       <dialog id="lesson-recall" aria-labelledby="recall-heading" aria-describedby="question">
         <p id="recall-step" hidden>Step 3 of 3</p>
-        <h2 id="recall-heading" tabindex="-1" autofocus>Check your understanding</h2>
+        <h2 id="recall-heading" tabindex="-1" autofocus>Test yourself</h2>
         <p id="question"></p>
         <label for="recall-response">Your answer (optional)</label>
         <textarea id="recall-response" rows="3" aria-describedby="question recall-draft-help"></textarea>
@@ -159,7 +162,8 @@
         <p id="reflection-status" role="status"></p>
       </form>
     </section>
-    <div id="personal-replay-settings" hidden>
+    <details id="personal-replay-settings" hidden>
+      <summary>Video, reminder, backup, and removing this day</summary>
       <aside class="browser-backup">
         <h2>Daily video</h2>
         <label class="reminder-toggle">
@@ -206,7 +210,7 @@
         <h2>Remove daily data</h2>
         <button id="remove-day" type="button" disabled>Remove this day</button>
       </aside>
-    </div>
+    </details>
     <p class="privacy-link"><a href="privacy.html">Privacy policy</a></p>
     <dialog id="remove-confirmation" aria-labelledby="remove-title" aria-describedby="remove-scope remove-copies">
       <h2 id="remove-title">Remove this day?</h2>

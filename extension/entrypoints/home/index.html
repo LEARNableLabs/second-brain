@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Second Brain</title>
+  <link rel="icon" href="/icon-32.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="bar">
+    <a class="brand" href="home.html"><img src="/logo.png" alt="" width="44" height="44"><span><b>second</b>-brain</span></a>
+    <label class="search"><span class="visually-hidden">Search saved pages</span>
+      <input id="search" type="search" placeholder="Search everything you saved" autocomplete="off" spellcheck="false" maxlength="400"></label>
+  </header>
+  <main>
+    <section id="results" hidden aria-labelledby="results-heading">
+      <h1 id="results-heading" role="status"></h1>
+      <ul id="result-list" class="cards"></ul>
+    </section>
+
+    <div id="day-view">
+      <div class="days" id="days" role="group" aria-label="Choose a day" hidden></div>
+      <p id="status" role="status"></p>
+
+      <section id="welcome" hidden>
+        <div class="hero">
+          <div class="hero-text">
+            <h1>Remember what you read.</h1>
+            <p>Save a page you care about. Second Brain turns your day into a recap, a slideshow of under a minute that plays right here, and later quizzes you so it sticks.</p>
+            <div class="hero-actions">
+              <button id="play-sample" class="primary" type="button">▶ See an example recap</button>
+              <a class="quiet" href="replay.html?sample=1&amp;play=1">Or the five-minute video</a>
+            </div>
+          </div>
+          <img class="hero-logo" src="/logo.png" alt="" width="220" height="220">
+        </div>
+        <ol class="steps">
+          <li><b>Save</b> Open any article, click the brain in your toolbar, then <b>Save this page</b>.</li>
+          <li><b>Watch</b> Come back here and press play on today’s recap.</li>
+          <li><b>Keep</b> Answer the question and write down one thing.</li>
+        </ol>
+        <p class="private">Your pages are kept in this browser. No account needed. <a href="privacy.html">How privacy works</a></p>
+      </section>
+
+      <div id="day" hidden>
+        <section class="hero" aria-labelledby="day-heading">
+          <div class="hero-text">
+            <h1 id="day-heading"></h1>
+            <p id="day-summary"></p>
+            <div class="hero-actions">
+              <button id="play-day" class="primary" type="button"></button>
+              <button id="play-week" type="button" hidden></button>
+              <a id="long-video" class="quiet" hidden>Watch the full video</a>
+            </div>
+          </div>
+          <button id="poster" class="poster" type="button" tabindex="-1" aria-hidden="true">
+            <span class="poster-label"></span><span class="poster-play">▶</span>
+          </button>
+        </section>
+        <section id="takeaway" class="takeaway" aria-labelledby="takeaway-heading" hidden>
+          <h2 id="takeaway-heading">Your takeaway</h2>
+          <p id="takeaway-prompt"></p>
+          <blockquote id="takeaway-text"></blockquote>
+          <a id="takeaway-edit">Edit</a>
+        </section>
+        <section id="resurfaced" class="resurfaced" hidden></section>
+        <section id="saved-section" aria-labelledby="saved-heading" hidden>
+          <h2 id="saved-heading">You saved</h2>
+          <ul id="saved" class="cards"></ul>
+        </section>
+        <details id="visited-section" hidden>
+          <summary id="visited-heading"></summary>
+          <p class="visited-help">Pages you spent time on while “Also save pages I spend time on” was turned on.</p>
+          <ul id="visited" class="cards"></ul>
+        </details>
+      </div>
+    </div>
+  </main>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <footer><a id="replay-link" href="replay.html">Backup and settings</a><a href="privacy.html">Privacy</a><a href="companion-setup.html">Desktop companion (optional)</a></footer>
+  <script src="./main.ts" type="module"></script>
+</body>
+</html>

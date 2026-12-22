@@ -73,7 +73,7 @@ const fixture = http.createServer((request, response) => {
     return;
   }
   response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-  response.end('<!doctype html><title>Measuring shade</title><h1>How can we measure shade?</h1>');
+  response.end('<!doctype html><title>Measuring shade</title><meta name="description" content="Take both readings at the same time and height."><h1>How can we measure shade?</h1>');
 });
 let chrome;
 let closed;
@@ -620,6 +620,37 @@ try {
   popup = await openPopup();
   await evaluate(popup, "document.querySelector('#saveButton').click()");
   await until(() => evaluate(popup, "document.querySelector('#todayCount').textContent === '1'"), 'manual capture');
+  assert.deepEqual(await evaluate(popup, `chrome.storage.local.get().then(state =>
+    Object.entries(state).filter(([key]) => key.startsWith('captures:')).flatMap(([, entries]) => entries.map(entry => entry.description)))`),
+  ['Take both readings at the same time and height.']);
+  console.log('PASS a toolbar save kept the page’s own description in the browser');
+  await evaluate(popup, "document.querySelector('#shortButton').click()");
+  const homeTarget = await until(async () => (await cdp('Target.getTargets')).targetInfos
+    .find(target => target.type === 'page' && target.url.startsWith(origin + '/home.html?date=')), 'the dashboard');
+  const home = await attach(homeTarget.targetId);
+  await until(() => evaluate(home, "document.querySelector('.short-dialog[open] .short-intro h2')?.getAttribute('aria-label') === 'Today'"),
+    'one click from the toolbar plays today’s short');
+  await evaluate(home, `(() => {
+    const next = document.querySelector('.short-next');
+    while (!next.disabled) next.click();
+    document.querySelector('.short-takeaway textarea').value = 'Match the height of both readings.';
+    document.querySelector('.short-takeaway').requestSubmit();
+  })()`);
+  await until(() => evaluate(home, "document.querySelector('.short-takeaway button').textContent === '✓ Saved to your dashboard'"), 'the takeaway saved');
+  await evaluate(home, "document.querySelector('.short-close').click()");
+  await until(() => evaluate(home, `document.querySelector('#takeaway-text').textContent.includes('Match the height')
+    && document.querySelector('#saved .description').textContent.includes('same time and height')`), 'the dashboard shows the page and takeaway');
+  await evaluate(home, `(() => {
+    const search = document.querySelector('#search');
+    search.value = 'same height';
+    search.dispatchEvent(new Event('input'));
+  })()`);
+  assert.equal(await evaluate(home, "document.querySelectorAll('#result-list .card').length"), 1);
+  await evaluate(home, `chrome.storage.local.get().then(state =>
+    chrome.storage.local.remove(Object.keys(state).filter(key => key.startsWith('reflection:'))))`);
+  await cdp('Target.closeTarget', { targetId: homeTarget.targetId });
+  console.log('PASS one click played today’s short offline, saved a takeaway, and found the page by its description');
+  popup = await openPopup();
   await evaluate(popup, "document.querySelector('#syncButton').click()");
   await until(() => evaluate(popup, "document.querySelector('#syncStatus').textContent.includes('unavailable')"), 'offline sync status');
   await evaluate(popup, "document.querySelector('#desktopSetupButton').click()");
@@ -1476,7 +1507,7 @@ try {
   assert.equal(await evaluate(replay, `(() => {
     const recall = document.querySelector('#lesson-recall');
     return recall.matches(':modal') && document.activeElement.id === 'recall-heading'
-      && getComputedStyle(recall, '::backdrop').backgroundColor === 'rgb(22, 20, 30)';
+      && getComputedStyle(recall, '::backdrop').backgroundColor === 'rgb(10, 18, 51)';
   })()`), true);
   assert.equal(await evaluate(replay, "document.querySelector('#answer-box').open"), false);
   await pressReplayKey('Tab', 9);
@@ -1519,7 +1550,7 @@ try {
 
   const nativeManifest = path.join(profile, 'NativeMessagingHosts', 'com.second_brain.export_host.json');
   renameSync(nativeManifest, nativeManifest + '.offline');
-  await evaluate(replay, "document.querySelector('#remove-day').focus()");
+  await evaluate(replay, "document.querySelector('#personal-replay-settings').open = true; document.querySelector('#remove-day').focus()");
   await pressReplayKey('Enter', 13);
   assert.equal(await evaluate(replay, "document.activeElement.matches('#remove-confirmation button[value=cancel]')"), true);
   await pressReplayKey('Escape', 27);
@@ -1531,7 +1562,7 @@ try {
   await pressReplayKey('Enter', 13);
   try {
     await until(() => evaluate(replay, `
-      document.querySelector('#status').textContent.includes('removal is queued') &&
+      document.querySelector('#status').textContent.includes('Removed from this browser') &&
       document.activeElement.matches('#remove-day:not(:disabled):not([aria-disabled])')
     `), 'queued removal with focus on retry');
   } catch (error) {
@@ -1611,7 +1642,7 @@ try {
     passage: { text: draft, savedAt: 1 },
   }] })})`);
   await evaluate(replay, "document.querySelector('#day-form').requestSubmit()");
-  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Source review'
+  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Look again'
     && document.querySelector('#passage-text').textContent === ${JSON.stringify(draft)}
     && !document.querySelector('#passage-conflict').hidden
     && document.querySelector('#watch-video').hidden && document.querySelector('#save-phone-video').hidden`),
@@ -1623,7 +1654,7 @@ try {
   console.log('PASS a browser draft opens before sync and keeping the desktop passage restores the lesson');
   await syncReview(newExplanation, Date.now() + 5000);
   await evaluate(replay, "document.querySelector('#day-form').requestSubmit()");
-  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Source review'
+  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Look again'
     && document.querySelector('#passage-text').textContent.includes(${JSON.stringify(newExplanation)})`),
   'the current passage replaces a lesson with an outdated explanation');
   console.log('PASS a changed explanation falls back to the current passage in the packaged browser');
@@ -1715,7 +1746,7 @@ try {
   assert.ok(!JSON.stringify(readyReview).includes(replayExcerpt));
   await evaluate(replay, `document.querySelector('#day').value = ${JSON.stringify(sourceReviewDate)};
     document.querySelector('#day-form').requestSubmit()`);
-  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Source review'
+  await until(() => evaluate(replay, `document.querySelector('#mode').textContent === 'Look again'
     && document.querySelector('#primary-source').textContent.includes('Route guide')
     && !document.querySelector('#watch-video').hidden`), 'the source review has a rendered local video');
   await cdp('Network.enable', {}, replay);
@@ -1740,7 +1771,7 @@ try {
   const reviewAnswer = 'The map shows where the path goes. I would walk it to check how it feels.';
   const reviewQuestion = await evaluate(replay, `(() => {
     const recall = document.querySelector('#recall-from-video');
-    if (recall.hidden) throw new Error('Source review video has no recall button');
+    if (recall.hidden) throw new Error('Look again video has no recall button');
     recall.focus();
     recall.click();
     return document.querySelector('#question').textContent;

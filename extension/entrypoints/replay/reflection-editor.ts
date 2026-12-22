@@ -49,6 +49,9 @@ export function prepareReflectionEditor(openDate: (date: string, link: HTMLAncho
     const question = savedPrompt ?? active.draftPrompt ?? prompt;
     context.hidden = !question;
     context.textContent = question ? `${savedPrompt ? 'Original question' : 'Reflection question'}: ${question}` : '';
+    // One question at a time: the general prompt gives way to the specific one.
+    const label = document.querySelector<HTMLLabelElement>('label[for="reflection-text"]');
+    if (label) label.textContent = question ? 'Your answer' : 'What will you remember or try?';
   }
 
   function clear() {

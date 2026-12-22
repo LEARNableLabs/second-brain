@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Second Brain: remember what you read</title>
+  <meta name="description" content="A Chrome extension that saves the pages you choose, turns your day into a recap of under a minute, quizzes you later and finds anything again. Everything stays in your browser.">
+  <meta property="og:title" content="Second Brain: remember what you read">
+  <meta property="og:description" content="Save a page in one click. Watch your day as a one-minute recap. Get quizzed later. Find it again in your own words.">
+  <meta property="og:image" content="https://learnablelabs.github.io/second-brain/media/how-it-works-poster.png">
+  <link rel="icon" href="media/favicon.png">
+  <style>
+    :root { --navy: #08112f; --panel: #111c48; --line: #ffffff22; --text: #f4f6ff; --muted: #c3d0ee; --gold: #ffc35a; --teal: #6fe0d2;
+      color-scheme: dark; font: 1.0625rem/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--navy); color: var(--text); }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(60rem 30rem at 85% -10%, #1d3b8a 0, transparent 70%), radial-gradient(50rem 30rem at -10% 40%, #3b1d6e66 0, transparent 70%), var(--navy); }
+    a { color: var(--teal); text-underline-offset: .18em; }
+    .wrap { width: min(calc(100% - 2.5rem), 68rem); margin: 0 auto; }
+    header { display: flex; align-items: center; gap: .7rem; padding: 1.4rem 0; }
+    header img { width: 2.6rem; height: 2.6rem; }
+    header b { font-size: 1.2rem; }
+    header nav { margin-left: auto; display: flex; gap: 1.2rem; font-size: .95rem; }
+    .hero { display: grid; grid-template-columns: 1fr 1.25fr; gap: 3rem; align-items: center; padding: 2.5rem 0 3.5rem; }
+    h1 { font-size: clamp(2.4rem, 5.5vw, 4rem); line-height: 1.04; margin: 0 0 1rem; letter-spacing: -.02em; }
+    h1 em { font-style: normal; color: var(--gold); }
+    .lede { color: var(--muted); font-size: 1.2rem; margin: 0 0 1.6rem; }
+    .cta { display: flex; flex-wrap: wrap; gap: .8rem; align-items: center; }
+    .button { display: inline-block; padding: .85rem 1.4rem; border-radius: 99px; font-weight: 700; text-decoration: none; }
+    .primary { background: var(--gold); color: #1d1606; }
+    .secondary { border: 1px solid #ffffff55; color: var(--text); }
+    .note { color: var(--muted); font-size: .9rem; margin-top: .9rem; }
+    video { width: 100%; border-radius: 1.1rem; border: 1px solid var(--line); box-shadow: 0 1.5rem 4rem #0009; background: #000; display: block; }
+    section { padding: 3rem 0; border-top: 1px solid var(--line); }
+    h2 { font-size: clamp(1.7rem, 3.5vw, 2.4rem); margin: 0 0 1.6rem; line-height: 1.15; }
+    .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.2rem; list-style: none; padding: 0; margin: 0; counter-reset: step; }
+    .steps li { background: var(--panel); border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; counter-increment: step; }
+    .steps img { width: 100%; display: block; aspect-ratio: 16 / 9; object-fit: cover; object-position: center; border-bottom: 1px solid var(--line); }
+    .steps div { padding: 1rem 1.1rem 1.2rem; }
+    .steps h3 { margin: 0 0 .35rem; font-size: 1.1rem; }
+    .steps h3::before { content: counter(step) ". "; color: var(--gold); }
+    .steps p { margin: 0; color: var(--muted); font-size: .95rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; }
+    .checks { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+    .checks li::before { content: "✓"; color: var(--teal); font-weight: 700; margin-right: .6rem; }
+    ol.install { padding-left: 1.3rem; margin: 0; display: grid; gap: .5rem; }
+    code { background: #ffffff14; padding: .1rem .35rem; border-radius: .3rem; font-size: .92em; }
+    details { background: var(--panel); border: 1px solid var(--line); border-radius: .8rem; padding: .9rem 1.1rem; margin-bottom: .7rem; }
+    summary { cursor: pointer; font-weight: 700; }
+    details p { color: var(--muted); margin: .6rem 0 0; }
+    footer { padding: 2rem 0 3rem; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 1.4rem; }
+    @media (max-width: 60rem) { .hero, .grid2 { grid-template-columns: 1fr; } .steps { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 34rem) { .steps { grid-template-columns: 1fr; } header nav { display: none; } }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="media/logo.png" alt="">
+    <b>Second Brain</b>
+    <nav><a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#install">Install</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div>
+        <h1>Remember <em>what you read</em>.</h1>
+        <p class="lede">Save a page in one click. Watch your day as a recap of under a minute, right in Chrome. Get a quick quiz a few days later, and find anything again in your own words.</p>
+        <div class="cta">
+          <a class="button primary" href="#install">Get the extension</a>
+          <a class="button secondary" href="#how">See how it works</a>
+        </div>
+        <p class="note">Free. No account. Everything stays in your browser.</p>
+      </div>
+      <figure style="margin:0">
+        <video controls preload="metadata" playsinline poster="media/how-it-works-poster.png" aria-describedby="video-caption">
+          <source src="media/how-it-works.mp4" type="video/mp4">
+          <track kind="captions" src="media/how-it-works.vtt" srclang="en" label="English" default>
+          Your browser cannot play this video. <a href="media/how-it-works.mp4">Download it</a>.
+        </video>
+        <figcaption id="video-caption" class="note">One minute: how Second Brain works, with captions.</figcaption>
+      </figure>
+    </div>
+
+    <section id="how">
+      <h2>How it works</h2>
+      <ol class="steps">
+        <li><img src="media/chrome-1-dashboard.jpg" alt="The Second Brain dashboard listing today’s saved pages" loading="lazy"><div><h3>Save</h3><p>Click the brain in the toolbar and press <b>Save this page</b>. It keeps the title, address and a short description.</p></div></li>
+        <li><img src="media/chrome-2-short.jpg" alt="A recap slide showing one saved page" loading="lazy"><div><h3>Watch</h3><p>Press play. Your day becomes a slideshow of under a minute, with captions and optional narration.</p></div></li>
+        <li><img src="media/chrome-4-takeaway.jpg" alt="The last recap slide with a box for one note" loading="lazy"><div><h3>Keep one thing</h3><p>At the end, write one line in your own words. It waits for you on the dashboard.</p></div></li>
+        <li><img src="media/chrome-3-question.jpg" alt="A quick quiz answer showing your guess next to what the page said" loading="lazy"><div><h3>Remember it</h3><p>A few days later the icon shows a number: a quick quiz on a page you saved. Guess first, then check.</p></div></li>
+      </ol>
+      <p class="note">Lost something? The search box finds pages the way you remember them, like “that one about pruning roses”.</p>
+    </section>
+
+    <section id="privacy">
+      <div class="grid2">
+        <div>
+          <h2>Private by design</h2>
+          <p>Second Brain has no servers and no accounts. Your pages, recaps and notes live in your own browser, and the extension does not send them anywhere.</p>
+          <p><a href="privacy.html">Read the privacy policy</a></p>
+        </div>
+        <ul class="checks">
+          <li>Saves only the pages you choose. Automatic saving is off unless you turn it on.</li>
+          <li>Reads a page’s own short description only when you press Save.</li>
+          <li>Narration uses voices already on your computer.</li>
+          <li>Remove any page or day, with Undo. Back up or delete everything from settings.</li>
+          <li>No ads, no tracking, no analytics.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="install">
+      <div class="grid2">
+        <div>
+          <h2>Get the extension</h2>
+          <p>Second Brain is on its way to the Chrome Web Store. Until it is listed, you can build it from the source code and load it into Chrome yourself.</p>
+        </div>
+        <ol class="install">
+          <li>Download or clone <a href="https://github.com/LEARNableLabs/second-brain">the repository</a> and install <a href="https://nodejs.org">Node.js</a>.</li>
+          <li>In the project folder, run <code>npm install</code>, then <code>npm run build -w extension</code>.</li>
+          <li>Open <code>chrome://extensions</code>, switch on <b>Developer mode</b>, and choose <b>Load unpacked</b>.</li>
+          <li>Pick the folder <code>extension/.output/chrome-mv3</code>. The brain appears in your toolbar.</li>
+        </ol>
+      </div>
+    </section>
+
+    <section id="faq">
+      <h2>Questions</h2>
+      <details><summary>Do I have to save every page myself?</summary><p>Yes, by default. That keeps it to the pages you care about. If you prefer, switch on “Also save pages I spend time on” in the popup.</p></details>
+      <details><summary>What is the desktop companion?</summary><p>An optional app for your computer. It writes a daily note into Obsidian and can make longer videos. The extension works fully without it.</p></details>
+      <details><summary>Does it work offline?</summary><p>Yes. Saving, recaps, quizzes and search all run in the browser.</p></details>
+      <details><summary>How do I report a problem?</summary><p>Open an issue in the <a href="https://github.com/LEARNableLabs/second-brain/issues">project issue tracker</a>. It is public, so leave personal browsing details out.</p></details>
+    </section>
+  </main>
+
+  <footer>
+    <span>Second Brain by LEARNableLabs</span>
+    <a href="privacy.html">Privacy policy</a>
+    <a href="https://github.com/LEARNableLabs/second-brain">Source code</a>
+  </footer>
+</div>
+</body>
+</html>

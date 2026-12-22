@@ -6,6 +6,18 @@
 
 Second Brain helps you remember what you read online. It saves pages from your browser, turns them into daily notes, and picks one idea a day for a short lesson.
 
+See the [project page](https://learnablelabs.github.io/second-brain/) for a one-minute video of how it works.
+
+## The Chrome extension on its own
+
+Install the extension and you can start straight away, with no account and no other software:
+
+1. Click the brain in the toolbar and choose **Save this page**.
+2. Choose **Play today’s recap**. Your saved pages become a recap of under a minute that plays in the browser.
+3. Write down one thing to keep. The dashboard keeps every day as cards you can search, and older pages come back so you can test yourself.
+
+Pages, shorts and notes stay in the browser. The desktop companion below is optional and adds daily Obsidian notes and longer videos.
+
 ## How it works
 
 1. **Save.** Click **Save this page** in the browser extension, or turn on automatic capture.
@@ -34,7 +46,7 @@ cd second-brain
 
 4. Restart the browser and click **Sync now** in the extension popup.
 
-To see a lesson first, choose **Try the five-minute sample** in the popup.
+To see a lesson first, open **More** in the popup and choose **Try the five-minute sample**.
 
 ## Everyday commands
 

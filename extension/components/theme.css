@@ -1,0 +1,17 @@
+/* Colours sampled from the main logo. */
+:root {
+  color-scheme: dark;
+  --navy: #0a1233; --card: #121d47; --line: #2b3a72; --ink: #f3f7ff; --soft: #b9c6e6; --teal: #5ed6e0; --gold: #ffc35c;
+  background: var(--navy); color: var(--ink); font: 16px/1.6 system-ui, sans-serif;
+}
+/* Chrome shrinks text on extension pages to 75% unless the body sets its own size. */
+body { font-size: 1rem; font-family: inherit; }
+* { box-sizing: border-box; }
+a { color: var(--teal); text-underline-offset: .18em; }
+button, input, select { min-height: 44px; padding: .45rem .95rem; border: 1px solid #6f80bd; border-radius: .65rem; background: #18255a; color: inherit; font: inherit; }
+button { cursor: pointer; }
+button:hover { background: #22327a; }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--gold); color: #1b1230; border-color: var(--gold); font-weight: 700; padding-inline: 1.3rem; border-radius: 99px; }
+button.primary:hover { background: #ffd385; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }

@@ -60,6 +60,32 @@ it('saves a takeaway on the last scene and stops there', async () => {
   expect(save).toHaveBeenCalledWith('Mine');
 });
 
+it('saves a note once, even when the scene is rebuilt while saving, and keeps it open on failure', async () => {
+  let finish!: () => void;
+  const save = vi.fn(() => new Promise<void>(resolve => { finish = resolve; }));
+  const dialog = playShort(short, [], { save });
+  const key = (name: string) => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: name }));
+  for (let step = 0; step < short.scenes.length; step++) key('ArrowRight');
+  dialog.querySelector('textarea')!.value = 'Once';
+  dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  expect(dialog.querySelector('textarea')!.readOnly).toBe(true);
+  key('ArrowLeft'); key('ArrowRight');
+  Array.from(dialog.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Done')!.click();
+  finish();
+  await vi.waitFor(() => expect(dialog.open).toBe(false));
+  expect(save).toHaveBeenCalledTimes(1);
+
+  const failing = playShort(short, [], { save: async () => { throw new Error('no'); } });
+  for (let step = 0; step < short.scenes.length; step++) failing.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+  const field = failing.querySelector('textarea')!;
+  field.value = 'Keep me';
+  field.dispatchEvent(new Event('input'));
+  Array.from(failing.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === 'Done')!.click();
+  await vi.waitFor(() => expect(failing.textContent).toContain('Could not save'));
+  expect(failing.open).toBe(true);
+  expect(failing.querySelector('textarea')!.value).toBe('Keep me');
+});
+
 it('reveals the answer on request and keeps focus after saving', async () => {
   const dialog = playShort(short, [], { save: async () => {} });
   const key = () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
@@ -91,13 +117,14 @@ it('does not restart from the last scene on a stray click and keeps an unsaved d
   expect(dialog.querySelector('textarea')!.value).toBe('Half a thought');
 });
 
-it('shows the reader’s guess next to the answer and pauses while they type', () => {
+it('shows the reader’s guess next to the answer and waits while they type', () => {
   const dialog = playShort(short);
   const key = () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
   while (!dialog.querySelector('.short-guess')) key();
   const field = dialog.querySelector<HTMLTextAreaElement>('.short-guess textarea')!;
-  field.focus();
-  expect(dialog.querySelector('.short-pause')!.getAttribute('aria-label')).toBe('Play');
+  expect(document.activeElement).toBe(field);
+  advance(60);
+  expect(dialog.querySelector('.short-guess')).not.toBeNull();
   field.value = 'Something about pages';
   field.dispatchEvent(new Event('input'));
   dialog.querySelector('.short-guess')!.dispatchEvent(new Event('submit', { cancelable: true }));
@@ -111,4 +138,9 @@ it('waits at the guess with the cursor in the box', () => {
   expect(document.activeElement).toBe(dialog.querySelector('.short-guess textarea'));
   advance(60);
   expect(dialog.querySelector('.short-guess')).not.toBeNull();
+  // Landing in the box does not silence the question, and the answer is read out too.
+  expect(dialog.querySelector('.short-pause')!.getAttribute('aria-label')).toBe('Pause');
+  const before = spoken.length;
+  dialog.querySelector('.short-guess')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  expect(spoken.length).toBeGreaterThan(before);
 });

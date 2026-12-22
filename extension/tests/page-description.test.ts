@@ -57,9 +57,16 @@ it('removes one page and puts it back on undo', async () => {
   await saveManualCapture('https://example.org/b', 'B', 'example.org');
   const undo = await removeCapture(getToday(), 'https://example.org/a');
   expect((await getStoredDay(getToday())).map(({ title }) => title)).toEqual(['B']);
-  await undo!();
+  expect(await undo!()).toBe(true);
   expect((await getStoredDay(getToday())).map(({ title }) => title).sort()).toEqual(['A', 'B']);
   expect(await removeCapture(getToday(), 'https://example.org/missing')).toBeUndefined();
+  // An older Undo must not undo a newer removal of the same page.
+  const stale = await removeCapture(getToday(), 'https://example.org/a');
+  await saveManualCapture('https://example.org/a', 'A', 'example.org');
+  const fresh = await removeCapture(getToday(), 'https://example.org/a');
+  expect(await stale!()).toBe(false);
+  expect((await getStoredDay(getToday())).map(({ title }) => title)).toEqual(['B']);
+  expect(await fresh!()).toBe(true);
 });
 
 it('shows a badge for a page due for a second look until it is played', async () => {

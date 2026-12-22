@@ -13,7 +13,8 @@ import {
 
 const query = new URLSearchParams(location.search);
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const today = captureDate();
+// Recomputed on every refresh, so a dashboard left open overnight moves on to the new day.
+let today = captureDate();
 let days: Record<string, StoredCapture[]> = {};
 let reflections: Awaited<ReturnType<typeof listReflections>> = [];
 let opened = '';
@@ -65,10 +66,10 @@ async function removePage(capture: ReplayCapture, date: string) {
   const button = node('button', '', 'Undo');
   button.type = 'button';
   button.addEventListener('click', async () => {
-    await undo();
+    const restored = await undo().catch(() => false);
     await refresh();
     if (search.value.trim()) showResults(); else await openDay(opened);
-    notice.replaceChildren(node('span', '', 'Put back.'));
+    notice.replaceChildren(node('span', '', restored ? 'Put back.' : 'Could not put this page back. It may have been removed again, or its day was removed.'));
     // Return to the restored card so keyboard readers keep their place.
     Array.from(document.querySelectorAll<HTMLElement>('.card .remove')).find(item => item.dataset.url === capture.url)?.focus();
     setTimeout(() => { if (!notice.querySelector('button')) notice.hidden = true; }, 3000);
@@ -227,11 +228,20 @@ async function openDay(date: string, play = false) {
   }
   if (id !== request) return;
   $('day').hidden = !bundle;
+  // A day whose pages were all removed can still hold a note; show it on its own.
+  if (!bundle) for (const part of Array.from(document.querySelectorAll<HTMLElement>('#resurfaced, #saved-section'))) part.hidden = true;
+  document.querySelector<HTMLElement>('#day .hero')!.hidden = !bundle;
   if (!bundle) {
-    const firstUse = !Object.values(days).some(entries => entries.length);
+    // Someone with a saved note has used the extension, even if every page is gone.
+    const firstUse = !Object.values(days).some(entries => entries.length) && !reflections.length;
     $('welcome').hidden = !firstUse;
     $('status').textContent = problem || (firstUse ? '' : date === today
       ? 'Nothing saved yet today. Save a page from the toolbar, or pick an earlier day.' : 'Nothing saved on this day.');
+    if (!problem && !firstUse) {
+      $('day').hidden = false;
+      await renderTakeaway(date);
+      if (id === request && $('takeaway').hidden) $('day').hidden = true;
+    }
     return;
   }
   $('status').textContent = '';
@@ -312,10 +322,13 @@ $('play-sample').addEventListener('click', playSample);
 $('play-week').addEventListener('click', playWeek);
 
 async function refresh() {
+  today = captureDate();
   [days, reflections] = await Promise.all([getStoredDays().catch(() => ({})), listReflections().catch(() => [])]);
 }
 
 async function start() {
+  // Listen before the first read, so a page saved while the dashboard loads is not missed.
+  browser.storage.onChanged.addListener(onStorageChange);
   await refresh();
   const requested = query.get('date');
   const latest = Object.keys(days).filter(date => days[date].length).sort().at(-1);
@@ -326,15 +339,30 @@ async function start() {
   const page = query.get('page');
   const asked = page && days[opened]?.find(capture => capture.url === page);
   if (asked) { void markComebackSeen(asked.url); playPage(asked, detailOf(asked), opened, true); }
-  browser.storage.onChanged.addListener((changes, area) => {
-    if (area !== 'local' || !(hasReflectionChange(changes)
-      || Object.keys(changes).some(key => key.startsWith('captures:') || key.startsWith('removedDay:')))) return;
-    // Leave a playing short alone. The page catches up when it closes or reopens.
-    if (document.querySelector('.short-dialog')) {
-      stale ||= Object.keys(changes).some(key => key.startsWith('captures:') || key.startsWith('removedDay:'));
-      return;
-    }
-    void refresh().then(() => { if (search.value.trim()) showResults(); else void openDay(opened); });
-  });
+  started = true;
+  // Catch up on anything saved while the first day was loading.
+  if (changedWhileLoading) onStorageChange({ 'captures:': {} }, 'local');
 }
+
+let started = false;
+let changedWhileLoading = false;
+function onStorageChange(changes: Record<string, unknown>, area: string) {
+  if (area !== 'local' || !(hasReflectionChange(changes)
+    || Object.keys(changes).some(key => key.startsWith('captures:') || key.startsWith('removedDay:')))) return;
+  // Before the first day opens, note the change; start() catches up once it is done.
+  if (!started) { changedWhileLoading = true; return; }
+  // Leave a playing short alone. The page catches up when it closes or reopens.
+  if (document.querySelector('.short-dialog')) {
+    stale ||= Object.keys(changes).some(key => key.startsWith('captures:') || key.startsWith('removedDay:'));
+    return;
+  }
+  void refresh().then(() => { if (search.value.trim()) showResults(); else void openDay(opened); });
+}
+
+// A dashboard left open overnight moves to the new day when it comes back into view.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !started || captureDate() === today) return;
+  void refresh().then(() => { if (!search.value.trim()) void openDay(opened); });
+});
+
 void start();

@@ -405,23 +405,48 @@ export function storeCapture(entry: CaptureEntry, description?: string): Promise
   });
 }
 
-/** Remove one page from this browser, with its recall drafts. Returns what is needed to undo it. */
-export function removeCapture(date: string, url: string): Promise<(() => Promise<void>) | undefined> {
+const PAGE_REMOVALS_KEY = 'pageRemovals';
+const PageRemovalsSchema = z.record(z.string(), z.string());
+
+/**
+ * Remove one page from this browser, with its recall drafts. Returns an undo that resolves true only when it
+ * put the page back: not after the day was removed, the page came back another way, or a newer removal took over.
+ */
+export function removeCapture(date: string, url: string): Promise<(() => Promise<boolean>) | undefined> {
   return withCaptureLock(async () => {
     const captures = await readDay(date);
     const removed = captures.find(capture => capture.url === url);
     if (!removed) return;
     const draftKey = recallDraftPrefix + date;
     const drafts = RecallDraftsSchema.catch([]).parse((await browser.storage.local.get(draftKey))[draftKey] ?? []);
+    const removedDrafts = drafts.filter(draft => draft.url === url);
+    // Each removal gets a token, so an older Undo cannot bring back a page that was saved and removed again since.
+    const slot = `${date} ${url}`;
+    const token = crypto.randomUUID();
+    const removals = PageRemovalsSchema.catch({}).parse((await browser.storage.local.get(PAGE_REMOVALS_KEY))[PAGE_REMOVALS_KEY] ?? {});
     await browser.storage.local.set({
       [prefix + date]: captures.filter(capture => capture.url !== url),
       ...(drafts.length ? { [draftKey]: drafts.filter(draft => draft.url !== url) } : {}),
+      [PAGE_REMOVALS_KEY]: { ...removals, [slot]: token },
     });
     return () => withCaptureLock(async () => {
-      if (await getDayRemoval(date)) return;
+      const owners = PageRemovalsSchema.catch({}).parse((await browser.storage.local.get(PAGE_REMOVALS_KEY))[PAGE_REMOVALS_KEY] ?? {});
+      if (owners[slot] !== token || await getDayRemoval(date)) return false;
       const current = await readDay(date);
-      if (current.some(capture => capture.url === url)) return;
-      await browser.storage.local.set({ [prefix + date]: [...current, removed].sort((a, b) => a.timestamp - b.timestamp) });
+      const { [slot]: _done, ...rest } = owners;
+      if (current.some(capture => capture.url === url)) {
+        await browser.storage.local.set({ [PAGE_REMOVALS_KEY]: rest });
+        return false;
+      }
+      // Bring the answers back too, without overwriting any written since the removal.
+      const now = RecallDraftsSchema.catch([]).parse((await browser.storage.local.get(draftKey))[draftKey] ?? []);
+      const kept = removedDrafts.filter(old => !now.some(draft => draft.url === old.url && draft.prompt === old.prompt));
+      await browser.storage.local.set({
+        [prefix + date]: [...current, removed].sort((a, b) => a.timestamp - b.timestamp),
+        ...(kept.length ? { [draftKey]: [...now, ...kept] } : {}),
+        [PAGE_REMOVALS_KEY]: rest,
+      });
+      return true;
     });
   });
 }

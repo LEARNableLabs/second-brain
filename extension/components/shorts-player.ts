@@ -82,12 +82,36 @@ function drawConstellation(canvas: HTMLCanvasElement, pages: number, progress: (
   return () => cancelAnimationFrame(frame);
 }
 
-function takeawayForm(save: SaveTakeaway, draft: { text: string; guess: string }): HTMLFormElement {
+/** What the reader typed, shared by every rebuild of a scene, so moving back and forth loses nothing. */
+type Draft = { text: string; guess: string; note: 'idle' | 'saving' | 'saved'; saved: string; pending?: Promise<boolean> };
+
+/** Save the note once, whichever form or button asks; resolves true when it is stored. */
+function saveNote(save: SaveTakeaway, draft: Draft): Promise<boolean> {
+  if (draft.note === 'saved') return Promise.resolve(true);
+  if (draft.pending) return draft.pending;
+  const text = draft.text;
+  if (!text.trim()) return Promise.resolve(false);
+  draft.note = 'saving';
+  draft.pending = save(text).then(() => {
+    draft.note = 'saved';
+    draft.saved = text;
+    draft.text = '';
+    return true;
+  }, error => {
+    draft.note = 'idle';
+    throw error;
+  }).finally(() => { draft.pending = undefined; });
+  return draft.pending;
+}
+
+const noteSubmitters = new WeakMap<HTMLElement, () => Promise<boolean>>();
+
+function takeawayForm(save: SaveTakeaway, draft: Draft): HTMLFormElement {
   const form = element('form', 'short-takeaway');
   const field = element('textarea');
   field.rows = 2;
   field.maxLength = 1000;
-  field.value = draft.text;
+  field.value = draft.note === 'saved' ? draft.saved : draft.text;
   field.addEventListener('input', () => { draft.text = field.value; });
   field.placeholder = 'One thing I’ll remember…';
   field.setAttribute('aria-label', 'Your takeaway');
@@ -95,33 +119,42 @@ function takeawayForm(save: SaveTakeaway, draft: { text: string; guess: string }
   const status = element('p', 'short-hint');
   status.setAttribute('role', 'status');
   form.append(field, button, status);
-  let busy = false;
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    if (busy) return;
-    if (!field.value.trim()) { field.focus(); return; }
-    // A disabled button would drop keyboard focus, so ignore repeat presses instead.
-    busy = true;
+  const showSaved = () => {
+    field.readOnly = true;
+    button.setAttribute('aria-disabled', 'true');
+    button.textContent = '✓ Saved to your dashboard';
+    // The button already says so on screen; the status line is for screen readers only.
+    status.classList.add('visually-hidden');
+    status.textContent = 'Saved. You’ll find it on this day’s dashboard.';
+  };
+  const submit = async (): Promise<boolean> => {
+    if (draft.note === 'saved') return true;
+    if (!draft.pending && !field.value.trim()) { field.focus(); return false; }
+    if (!draft.pending) draft.text = field.value;
+    // The text being saved stays as it is until the save is done. A disabled button would drop keyboard focus,
+    // so the button only reads as disabled and repeat presses reuse the same save.
+    field.readOnly = true;
     button.setAttribute('aria-disabled', 'true');
     try {
-      await save(field.value);
-      draft.text = '';
-      field.readOnly = true;
-      button.textContent = '✓ Saved to your dashboard';
-      // The button already says so on screen; the status line is for screen readers only.
-      status.classList.add('visually-hidden');
-      status.textContent = 'Saved. You’ll find it on this day’s dashboard.';
+      await saveNote(save, draft);
+      if (form.isConnected) showSaved();
+      return true;
     } catch (error) {
-      busy = false;
+      field.readOnly = false;
       status.classList.remove('visually-hidden');
       button.removeAttribute('aria-disabled');
       status.textContent = error instanceof RangeError ? error.message : 'Could not save your takeaway. Try again.';
+      return false;
     }
-  });
+  };
+  noteSubmitters.set(form, submit);
+  form.addEventListener('submit', event => { event.preventDefault(); void submit(); });
+  if (draft.note === 'saved') showSaved();
+  else if (draft.pending) void submit();
   return form;
 }
 
-function renderScene(scene: ShortScene, actions: ShortAction[], replay: () => void, reveal: () => void, hold: () => void, draft: { text: string; guess: string }, save?: SaveTakeaway): HTMLElement {
+function renderScene(scene: ShortScene, actions: ShortAction[], replay: () => void, reveal: () => void, hold: () => void, draft: Draft, save?: SaveTakeaway): HTMLElement {
   const card = element('div', `short-scene short-${scene.kind}`);
   card.append(element('p', 'short-eyebrow', scene.eyebrow));
   if (scene.domain) {
@@ -195,9 +228,12 @@ function renderScene(scene: ShortScene, actions: ShortAction[], replay: () => vo
     const done = element('button', 'short-action', 'Done');
     done.type = 'button';
     // Done keeps a note that was typed but not saved yet, so there is only one way to finish.
-    done.addEventListener('click', () => {
-      const note = card.querySelector<HTMLTextAreaElement>('.short-takeaway textarea');
-      if (note && !note.readOnly && note.value.trim()) note.form?.requestSubmit();
+    // If saving fails, the dialog stays open with the text and the error, so nothing is lost.
+    done.addEventListener('click', async () => {
+      const form = card.querySelector<HTMLElement>('.short-takeaway');
+      const submit = form && noteSubmitters.get(form);
+      const unsaved = draft.note === 'saving' || (draft.note === 'idle' && draft.text.trim());
+      if (submit && unsaved && !await submit()) return;
       done.closest('dialog')?.close();
     });
     list.append(again, done);
@@ -239,11 +275,14 @@ export function playShort(short: Short, actions: ShortAction[] = [], options: {
   document.body.append(dialog);
 
   // Kept outside the scene so looking back at an earlier one does not lose what was typed.
-  const draft = { text: '', guess: '' };
+  const draft: Draft = { text: '', guess: '', note: 'idle', saved: '' };
   let index = 0;
   let elapsed = 0;
   let last = 0;
   let playing = true;
+  // Set while a scene waits for the reader to type: narration goes on, but the scene does not move on.
+  let waiting = false;
+  let autoFocusing = false;
   let speaking = false;
   let frame = 0;
   let closed = false;
@@ -293,10 +332,11 @@ export function playShort(short: Short, actions: ShortAction[] = [], options: {
   function show(target: number) {
     index = Math.max(0, Math.min(short.scenes.length - 1, target));
     elapsed = 0;
+    waiting = false;
     const scene = short.scenes[index];
     stage.style.setProperty('--scene-seconds', `${scene.seconds}s`);
     stage.dataset.kind = scene.kind;
-    const card = renderScene(scene, actions, () => { playing = true; showPlaying(); show(0); }, () => { show(index + 1); pause.focus(); }, () => { if (playing) toggle(false); }, draft, options.save);
+    const card = renderScene(scene, actions, () => { playing = true; showPlaying(); show(0); }, () => { show(index + 1); pause.focus(); }, () => { if (autoFocusing) waiting = true; else if (playing) toggle(false); }, draft, options.save);
     view.replaceChildren(card);
     fills.forEach((fill, position) => { fill.style.width = position < index ? '100%' : '0%'; });
     // The last scene waits for the reader, so its bar shows the short as finished.
@@ -305,7 +345,11 @@ export function playShort(short: Short, actions: ShortAction[] = [], options: {
     next.disabled = index === short.scenes.length - 1;
     speak();
     // Both scenes wait for the reader: the guess before the answer, and the takeaway at the end.
-    if ((scene.kind === 'end' || scene.kind === 'question') && dialog.open) card.querySelector('textarea')?.focus();
+    if ((scene.kind === 'end' || scene.kind === 'question') && dialog.open) {
+      autoFocusing = true;
+      card.querySelector('textarea')?.focus();
+      autoFocusing = false;
+    }
   }
 
   /** The last scene waits for the reader, so a stray click or key there must not restart the short. */
@@ -330,7 +374,8 @@ export function playShort(short: Short, actions: ShortAction[] = [], options: {
       fills[index].style.width = `${short.scenes[index].kind === 'end' ? 100 : Math.min(elapsed / seconds, 1) * 100}%`;
       // Let a slower voice finish, but never wait forever for a voice that stopped responding.
       const finished = elapsed >= seconds && (!speaking || elapsed >= seconds * 2 + 4);
-      if (finished && index < short.scenes.length - 1) show(index + 1);
+      if (finished && waiting) { /* the reader is guessing or writing */ }
+      else if (finished && index < short.scenes.length - 1) show(index + 1);
       else if (finished) { playing = false; stopSpeech(); showPlaying(); }
     }
     frame = requestAnimationFrame(tick);

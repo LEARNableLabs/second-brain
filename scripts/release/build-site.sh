@@ -3,10 +3,11 @@
 # Usage: scripts/release/build-site.sh OUTPUT_DIR
 set -eu
 out=${1:?usage: build-site.sh OUTPUT_DIR}
-root=$(cd "$(dirname "$0")/../.." && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd -P)
 # The output is deleted first, so refuse anything that holds or overlaps the sources.
 target=$(realpath -m "$out")
 for source in "$root" "$root/docs/site" "$root/docs/privacy"; do
+  source=$(realpath -m "$source")
   case "$source/" in "${target%/}/"*) echo "Refusing to replace $target: it holds $source." >&2; exit 1 ;; esac
   case "$target/" in "$source"/*) [ "$source" = "$root" ] || { echo "Refusing to write inside $source." >&2; exit 1; } ;; esac
 done

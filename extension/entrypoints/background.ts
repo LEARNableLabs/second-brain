@@ -6,6 +6,8 @@ import {
   releaseInactiveCapturePermissions, saveStorage, saveManualCapture, stopCaptureIfPermissionsAreMissing,
 } from '../components/storage';
 import { exportBrowserCaptures, hasNewPendingCaptures, hasDayRemovalChange } from '../components/capture-store';
+import { readPageDescription } from '../components/page-description';
+import { isComebackChange, showComebackBadge } from '../components/comeback';
 import { createModuleLogger } from '../components/logger';
 import { AUTOMATIC_CAPTURE_PERMISSIONS } from '../components/types';
 import { SAVED_PASSAGE_LIMIT } from '@second-brain/shared/schemas';
@@ -180,7 +182,8 @@ async function captureActiveTab(): Promise<boolean> {
     return false;
   }
   const url = new URL(tab.url);
-  return saveManualCapture(tab.url, tab.title || '', url.hostname);
+  const timestamp = Date.now();
+  return saveManualCapture(tab.url, tab.title || '', url.hostname, undefined, timestamp, await readPageDescription(tab.id, tab.url));
 }
 
 /**
@@ -201,7 +204,9 @@ export async function handleContextMenuClick(
     if (selection && (!text || url.username || url.password)) return;
     const pageTitle = selection ? targetUrl === info.pageUrl : !info.linkUrl;
     const title = (pageTitle ? tab?.title : '') || '';
-    if (await saveManualCapture(targetUrl, title, url.hostname, text)) {
+    const timestamp = Date.now();
+    const description = pageTitle ? await readPageDescription(tab?.id, targetUrl) : undefined;
+    if (await saveManualCapture(targetUrl, title, url.hostname, text, timestamp, description)) {
       logger.info({ source: 'context-menu' }, 'manual capture saved');
     }
   } catch (error) {
@@ -277,6 +282,7 @@ export default defineBackground(() => {
     if (hasNewPendingCaptures(changes) || removalPending) void syncCaptures();
     if (hasDayRemovalChange(changes)) void clearRemovedReplayReminder(changes).catch(reportReminderError);
     if (changes[REPLAY_REMINDERS_KEY]?.newValue === true) checkReminder();
+    if (isComebackChange(changes)) void showComebackBadge().catch(() => {});
   });
   browser.windows.onFocusChanged.addListener(async (windowId) => {
     await saveStorage({ dwellTimestamps: {} });
@@ -288,11 +294,14 @@ export default defineBackground(() => {
     if (alarm.name === 'sync-captures') {
       void syncCaptures();
       checkReminder();
+      // Also catches the date changing while the browser stays open.
+      void showComebackBadge().catch(() => {});
     }
   });
   void browser.alarms.create('sync-captures', { periodInMinutes: 5 });
   void syncCaptures();
   checkReminder();
+  void showComebackBadge().catch(() => {});
 
   // Context menu click handler (menu items registered in handleInstall)
   browser.contextMenus.onClicked.addListener(handleContextMenuClick);

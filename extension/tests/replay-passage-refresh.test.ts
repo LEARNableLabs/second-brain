@@ -36,14 +36,14 @@ it.each([true, false])('cancels stale video when the companion replaces the disp
   await import('../entrypoints/replay/main');
   const topic = document.getElementById('topic')!;
   const watch = document.querySelector<HTMLButtonElement>('#watch-video')!;
-  await vi.waitFor(() => expect(topic.textContent).toBe(quoted ? lesson.topic : 'Revisit one thing'));
+  await vi.waitFor(() => expect(topic.textContent).toBe(quoted ? lesson.topic : 'One page worth a second look'));
   watch.click();
   const [, signal] = vi.mocked(loadReplayVideo).mock.calls[0];
   expect(signal?.aborted).toBe(false);
 
   finishSourceRead({ canPrepare: false, passage: replacement });
   await vi.waitFor(() => expect(document.getElementById('passage-text')?.textContent).toBe(replacement.text));
-  expect(topic.textContent).toBe('Revisit one thing');
+  expect(topic.textContent).toBe('One page worth a second look');
   expect(document.getElementById('answer')?.textContent).toBe(replacement.text);
   expect(signal?.aborted).toBe(true);
   expect(watch.textContent).toBe('Make video for this source');

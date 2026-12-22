@@ -29,6 +29,8 @@ jobs:
       - run: npm run type-check --workspaces --if-present
       - name: Check extension packaging and recovery
         run: python3 scripts/release/test-package.py
+      - name: Check project site assembly and path guards
+        run: python3 scripts/release/test-build-site.py
       - name: Check iOS export validation with fixture profiles
         run: python3 scripts/release/test-export-ios.py
       - name: Check macOS disk-image assembly with fixture commands

@@ -1,6 +1,6 @@
 # Second Brain store submission notes
 
-The [privacy policy](privacy/privacy.html) ships with the Chromium extension, Android app, and iPhone app. The working copy is ready for publisher review. Confirm the publisher name and privacy contact, then make the same policy available at a stable public URL before submitting listings. The public issue tracker in the draft belongs to LEARNableLabs. Confirm whether to use it or a dedicated contact. Use the public URL in the Chrome Web Store, Play Console, and App Store Connect. Add that URL in the iPhone app for App Store review. [Chrome privacy policy requirements](https://developer.chrome.com/docs/webstore/program-policies/privacy) · [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#privacy)
+The [privacy policy](privacy/privacy.html) ships with the Chromium extension, Android app, and iPhone app. The working copy is ready for publisher review. Confirm the publisher name and privacy contact. The policy is public at https://learnablelabs.github.io/second-brain/privacy.html, published from the `gh-pages` branch by `scripts/release/build-site.sh`; use that address in the listings. The public issue tracker in the draft belongs to LEARNableLabs. Confirm whether to use it or a dedicated contact. Use that URL in the Chrome Web Store, Play Console, and App Store Connect. The project page with the explainer video is https://learnablelabs.github.io/second-brain/. Add that URL in the iPhone app for App Store review. [Chrome privacy policy requirements](https://developer.chrome.com/docs/webstore/program-policies/privacy) · [Google Play User Data policy](https://support.google.com/googleplay/android-developer/answer/10144311?hl=en) · [Apple App Review Guidelines](https://developer.apple.com/app-store/review/guidelines/#privacy)
 
 ## macOS companion
 
@@ -92,7 +92,7 @@ python3 scripts/release/test-android.py /path/to/candidate.apk \
 
 ## Listing artwork
 
-- Use the [128 × 128 Chrome Web Store icon](../extension/public/icon-store-128.png) supplied in the extension ZIP. The **second-brain-chrome-listing-screenshot** artifact contains two 1280 × 800 screenshots from the installed package. The verified local copies are `dist/release/chrome-daily-replay.jpg` and `dist/release/chrome-recall.jpg`. The first shows the fictional lesson video with its chapter and recall controls. The second shows the question with a sample response and the answer still hidden. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images)
+- Use the [128 × 128 Chrome Web Store icon](../extension/public/icon-store-128.png) supplied in the extension ZIP. Upload the four 1280 × 800 screenshots in order: [dashboard](../assets/store/chrome-1-dashboard.png), [short](../assets/store/chrome-2-short.png), [question](../assets/store/chrome-3-question.png), and [takeaway](../assets/store/chrome-4-takeaway.png). Use the [440 × 280 promotional tile](../assets/store/chrome-promo-440x280.png). All pages shown are fictional. [Chrome Web Store image requirements](https://developer.chrome.com/docs/webstore/images)
 - Use the [512 × 512 Play Store icon](../assets/store/play-store-icon.png) in Play Console. After a hosted verification run, review the `second-brain-android-listing-screenshots` artifact. It captures the bundled fictional lesson and recall prompt on the Android 16 emulator for review alongside the signed build. [Play Store icon specifications](https://developer.android.com/distribute/google-play/resources/icon-design-specifications)
 - The [1024 × 1024 App Store icon](../mobile/ios/App/Assets.xcassets/AppIcon.appiconset/AppIcon.png) is selected by the iPhone and iPad target. Compare the `second-brain-iphone-listing-screenshots` and `second-brain-ipad-listing-screenshots` artifacts from hosted verification with the signed build. The same fictional lesson and recall prompt are captured at 1206 × 2622 on iPhone 17 and 2064 × 2752 on a 13-inch iPad Pro. [App Store screenshot sizes](https://developer.apple.com/help/app-store-connect/reference/app-information/screenshot-specifications) · [Apple asset catalog guidance](https://developer.apple.com/documentation/xcode/configuring-your-app-icon)
 
@@ -100,15 +100,26 @@ python3 scripts/release/test-android.py /path/to/candidate.apk \
 
 **Single purpose**
 
-Save web sources on your device and turn them into a daily review.
+Save web pages on your device and review them as short daily recaps.
 
 **Description**
 
-Save a page from the toolbar, keyboard shortcut, or context menu. Use the context menu on text you highlight to save a short passage for later. If you choose automatic capture, Second Brain records the titles and addresses of pages you spend time on in the active tab so you can revisit them later. Daily Replay prompts you to recall and apply one idea from the day. Save a short reflection in your browser to revisit it later. Pair the extension with the local desktop companion for generated notes and video replays, or try the bundled five-minute sample immediately.
+You read something good. A week later it’s gone. Second Brain helps you keep it.
+
+1. Save a page with one click from the toolbar.
+2. Press play. The day’s pages become a short of about a minute that plays right in Chrome, then asks you one question.
+3. Write down one thing to keep.
+
+The dashboard shows each day as cards. Search every page still in your browser by title, site, description, or the text you highlighted. Pages you saved earlier come back after a day, three days, a week, and longer, so you can test what you remember.
+
+It’s private. Pages, shorts, and notes are kept in your browser. There’s no account, no advertising, and no tracking. Narration uses only voices installed on your computer.
+
+You can also use a keyboard shortcut or the context menu, and highlight text to save a passage. If you choose automatic capture, Second Brain records the titles and addresses of pages you spend time on in the active tab so you can revisit them later. Daily Replay prompts you to recall and apply one idea from the day. Save a short reflection in your browser to revisit it later. Pair the extension with the local desktop companion for generated notes and video replays, or try the bundled five-minute sample immediately.
 
 | Permission | Reason |
 | --- | --- |
-| `activeTab` | Read the current page's title and address when you choose to save it. |
+| `activeTab` | Read the current page's title, address, and short description when you choose to save it. |
+| `scripting` | Run one packaged function in the tab you are saving to read its description. It runs only after you choose to save, and no remote code is used. |
 | `storage` | Keep saved sources, reflections, capture preferences, pending sync batches, and removal requests in the browser profile. |
 | `unlimitedStorage` | Retain on-device batches when the companion is unavailable. |
 | `nativeMessaging` | Exchange captures, removal confirmations, and replays with the desktop companion on the same computer. |
@@ -123,10 +134,10 @@ The Chrome disclosure should account for web history and website activity handle
 
 The bundled lesson and manual-capture flow are available immediately after installation. They run within the browser profile without an account or desktop setup.
 
-1. Open the extension popup and choose **Try the five-minute sample**. Choose **Watch the five-minute sample** on the replay page. The fictional day includes nine visits and focuses on what a heat map can tell you about the air.
+1. Open the extension popup and choose **See an example recap**. The short plays in the dashboard without a network connection. Return to the popup, open **More**, and choose **Try the five-minute sample**. Choose **Watch the five-minute sample** on the replay page. The fictional day includes nine visits and focuses on what a heat map can tell you about the air.
 2. Below the video, choose **9 example visits** to inspect the sources. Return to the video, choose **Start recall**, and type a response before choosing **Reveal the answer**.
-3. On an ordinary web page, open the extension popup and choose **Save this page**, then **Review today**. Daily Replay opens a local review for the saved page. The context menu can also save a highlighted passage.
-4. To review the optional capture prompt, turn on **Automatic capture** in the popup and choose **Turn on automatic capture** on the setup page. Chrome labels the grant **Read your browsing history**. Approving it enables capture for pages you spend time on in the active tab. Manual capture is available when this permission is declined.
+3. On an ordinary web page, open the extension popup and choose **Save this page**, then **Play today’s recap**. At the end, type a takeaway and save it. Close the short to see the page’s card and your takeaway on the dashboard. **Backup and settings** at the bottom of the dashboard opens Daily Replay, with optional exercises, backup and day removal. Pages saved earlier come back after a day, three days, a week and longer: the toolbar icon shows a badge, and **Quick quiz** in the popup plays a short that asks for a guess before showing the page again. The context menu can also save a highlighted passage.
+4. To review the optional capture prompt, turn on **Also save pages I spend time on** in the popup and choose **Turn on automatic capture** on the setup page. Chrome labels the grant **Read your browsing history**. Approving it enables capture for pages you spend time on in the active tab. Manual capture is available when this permission is declined.
 
 ## Android and iPhone listing copy
 

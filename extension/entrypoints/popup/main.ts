@@ -4,9 +4,14 @@ import { addToBlocklist, loadBlocklist, isBlocked } from '../../components/block
 import { PASSAGE_SYNC_CONFLICT, PASSAGE_SYNC_UNSUPPORTED } from '../../components/native-sync';
 import { AUTOMATIC_CAPTURE_PERMISSIONS } from '../../components/types';
 import { captureDate } from '../../components/capture-store';
+import { readPageDescription } from '../../components/page-description';
+import { dueComeback } from '../../components/comeback';
+import { pageTitle } from '../../components/shorts';
 
-function syncIssue(error?: string): string {
+function syncIssue(error?: string, connected = true): string {
   if (error === PASSAGE_SYNC_CONFLICT || error === PASSAGE_SYNC_UNSUPPORTED) return error;
+  // Most people never install the companion, so a missing one is not a problem to report.
+  if (!connected) return 'Your pages are saved in this browser.';
   return 'Saved in browser. Local sync unavailable. Open Desktop companion setup to check the connection.';
 }
 
@@ -67,9 +72,11 @@ export async function initPopup(): Promise<void> {
   if (captureError && session?.captureWriteFailed) captureError.hidden = false;
   const syncStatus = document.getElementById('syncStatus');
   if (syncStatus) syncStatus.textContent = storage.syncError
-    ? syncIssue(storage.syncError)
+    ? syncIssue(storage.syncError, Boolean(storage.lastExportTimestamp))
     : storage.lastExportTimestamp ? `Synced ${formatTimeAgo(Date.now() - storage.lastExportTimestamp)}`
-    : 'Captures are saved in this browser.';
+    : 'Your pages are saved in this browser.';
+  const syncNow = document.getElementById('syncButton');
+  if (syncNow) syncNow.hidden = !storage.lastExportTimestamp;
 
   // Set toggle state
   const pauseToggle = document.getElementById('pauseToggle') as HTMLInputElement;
@@ -89,6 +96,7 @@ export async function initPopup(): Promise<void> {
       captureError.hidden = false;
     }
   }
+  showShortButton(todayCount, await latestDay());
   const lastTimestamp = storage.lastCaptureTimestamp;
 
   // Update stats or show empty state
@@ -131,16 +139,27 @@ export async function initPopup(): Promise<void> {
         saveButton.dataset.url = currentTab.url;
         saveButton.dataset.title = currentTab.title || '';
         saveButton.dataset.domain = domain;
+        if (currentTab.id !== undefined) saveButton.dataset.tabId = String(currentTab.id);
+      }
+      const pageName = document.getElementById('pageName');
+      if (pageName) pageName.textContent = currentTab.title || domain;
+      const today = await browser.storage.local.get(`captures:${captureDate()}`).catch(() => ({}));
+      const already = (today as Record<string, { url: string; source: string }[]>)[`captures:${captureDate()}`]
+        ?.some(entry => entry.url === currentTab.url && entry.source === 'manual');
+      if (saveButton && already) {
+        saveButton.textContent = '✓ Saved today';
+        saveButton.classList.add('saved');
+        saveButton.disabled = true;
       }
 
       const blockButton = document.getElementById('blockButton') as HTMLButtonElement;
       if (blockButton) {
         if (alreadySkipped) {
-          blockButton.textContent = `Skipping: ${domain}`;
+          blockButton.textContent = `Never saved automatically: ${domain}`;
           blockButton.disabled = true;
           blockButton.classList.add('already-skipped');
         } else {
-          blockButton.textContent = `Skip this domain: ${domain}`;
+          blockButton.textContent = `Never save automatically: ${domain}`;
           blockButton.disabled = false;
           blockButton.dataset.domain = domain;
         }
@@ -151,6 +170,8 @@ export async function initPopup(): Promise<void> {
       if (saveButton) {
         saveButton.style.display = 'none';
       }
+      const pageName = document.getElementById('pageName');
+      if (pageName) pageName.textContent = 'Open a web page to save it.';
       const blockButton = document.getElementById('blockButton') as HTMLButtonElement;
       if (blockButton) {
         blockButton.style.display = 'none';
@@ -161,19 +182,68 @@ export async function initPopup(): Promise<void> {
     console.error('Failed to get current tab URL:', error);
     const blockButton = document.getElementById('blockButton') as HTMLButtonElement;
     if (blockButton) {
-      blockButton.textContent = 'Skip this domain';
+      blockButton.textContent = 'Never save this site automatically';
       blockButton.disabled = true;
     }
   }
 
+  await showComeback();
   // Attach event listeners
   attachEventListeners();
+}
+
+/** An older page due for a second look, which the toolbar badge points to. */
+async function showComeback(): Promise<void> {
+  const found = await dueComeback().catch(() => undefined);
+  const section = document.getElementById('comeback');
+  if (!section || !found) return;
+  document.getElementById('comebackAge')!.textContent = `Quiz on an older save · ${found.days === 1 ? 'yesterday' : `${found.days} days ago`}`;
+  document.getElementById('comebackTitle')!.textContent = pageTitle(found.capture);
+  document.getElementById('comebackButton')!.addEventListener('click', async () => {
+    const search = new URLSearchParams({ date: found.date, page: found.capture.url });
+    try { await browser.tabs.create({ url: `${browser.runtime.getURL('home.html')}?${search}` }); }
+    catch { showToast('Could not open Second Brain.'); }
+  });
+  section.hidden = false;
+}
+
+/** The most recent earlier day with pages, so returning readers see their own short rather than the sample. */
+async function latestDay(): Promise<string | undefined> {
+  const state = await browser.storage.local.get().catch(() => ({})) as Record<string, unknown>;
+  return Object.entries(state).filter(([key, value]) => key.startsWith('captures:') && Array.isArray(value) && value.length)
+    .map(([key]) => key.slice('captures:'.length)).filter(date => date < captureDate()).sort().at(-1);
+}
+
+/** Before the first save of the day, play the latest day, or the sample for someone new. */
+function showShortButton(pagesToday: number, earlier?: string): void {
+  const button = document.getElementById('shortButton');
+  if (!button) return;
+  const date = pagesToday ? captureDate() : earlier;
+  button.dataset.sample = String(!date);
+  button.dataset.date = date ?? '';
+  const yesterday = new Date(); yesterday.setDate(yesterday.getDate() - 1);
+  const name = !date ? '' : date === captureDate() ? 'today’s' : date === captureDate(yesterday) ? 'yesterday’s' : 'your last';
+  button.textContent = date ? `▶ Play ${name} recap` : '▶ See an example recap';
+  button.title = 'A slideshow of under a minute about the pages you saved';
 }
 
 /**
  * Attach event listeners to interactive elements
  */
 function attachEventListeners(): void {
+  const openHome = async (search = '') => {
+    try {
+      await browser.tabs.create({ url: browser.runtime.getURL('home.html') + search });
+    } catch {
+      showToast('Could not open Second Brain.');
+    }
+  };
+  document.getElementById('dashboardButton')?.addEventListener('click', () => { void openHome(); });
+  document.getElementById('shortButton')?.addEventListener('click', event => {
+    const sample = (event.currentTarget as HTMLElement).dataset.sample === 'true';
+    void openHome(sample ? '?sample=1' : `?date=${(event.currentTarget as HTMLElement).dataset.date || captureDate()}&play=1`);
+  });
+
   const replayButton = document.getElementById('replayButton');
   let savedDate: string | undefined;
   replayButton?.addEventListener('click', async () => {
@@ -246,7 +316,11 @@ function attachEventListeners(): void {
 
       try {
         const timestamp = Date.now();
-        if (!await saveManualCapture(url, title, domain, undefined, timestamp)) {
+        saveButton.disabled = true;
+        const { tabId } = saveButton.dataset;
+        const description = await readPageDescription(tabId ? Number(tabId) : undefined, url);
+        if (!await saveManualCapture(url, title, domain, undefined, timestamp, description)) {
+          saveButton.disabled = false;
           showToast('Today was removed. This page was not saved.');
           return;
         }
@@ -256,8 +330,9 @@ function attachEventListeners(): void {
         saveButton.classList.add('saved');
         saveButton.disabled = true;
         savedDate = captureDate(new Date(timestamp));
-        if (replayButton) replayButton.textContent = 'Review today';
-        showToast('Page saved for Daily Replay.');
+        showToast('Saved. Find it on your dashboard.');
+        showShortButton(1);
+        document.getElementById('shortButton')?.focus();
         const count = document.getElementById('todayCount');
         if (count) count.textContent = String(await getTodayCount());
         document.getElementById('emptyState')?.classList.remove('visible');
@@ -267,6 +342,7 @@ function attachEventListeners(): void {
         if (last) last.textContent = 'just now';
       } catch (error) {
         console.error('Failed to save manually:', error);
+        saveButton.disabled = false;
         showToast('Failed to save page');
       }
     });
@@ -282,7 +358,7 @@ function attachEventListeners(): void {
       try {
         await addToBlocklist(domain);
         blockButton.disabled = true;
-        blockButton.textContent = `Skipping: ${domain}`;
+        blockButton.textContent = `Never saved automatically: ${domain}`;
         blockButton.classList.add('already-skipped');
         showToast(`Skipped: ${domain}`);
       } catch (error) {
@@ -325,7 +401,7 @@ function attachEventListeners(): void {
         const skipped = isBlocked(domain, domains);
         button.dataset.domain = domain;
         button.disabled = skipped;
-        button.textContent = `${skipped ? 'Skipping' : 'Skip this domain'}: ${domain}`;
+        button.textContent = `${skipped ? 'Never saved automatically' : 'Never save automatically'}: ${domain}`;
         button.classList.toggle('already-skipped', skipped);
       }
     } catch (err) { error.textContent = (err as Error).message; }

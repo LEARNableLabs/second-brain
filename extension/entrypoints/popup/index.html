@@ -3,77 +3,69 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Second Brain Capture</title>
+  <title>Second Brain</title>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <!-- Header: Title + Toggle -->
-  <div class="header">
-    <h1>Second Brain</h1>
+  <header class="header">
+    <img src="/logo.png" alt="" width="36" height="36">
+    <h1><b>second</b>-brain</h1>
+    <button id="dashboardButton" class="quiet-button" type="button">Dashboard</button>
+  </header>
+  <p id="captureError" class="capture-error" role="alert" hidden>Could not save a capture. Check device storage and try saving again.</p>
+
+  <main class="actions">
+    <p id="pageName" class="page-name"></p>
+    <button class="btn-save" id="saveButton" type="button">Save this page</button>
+    <p class="capture-help save-help">Kept in this browser: the title, address and a short description.</p>
+    <button class="btn-short" id="shortButton" type="button">▶ See an example short</button>
+
+    <section id="comeback" class="comeback" hidden>
+      <p><b id="comebackAge"></b><span id="comebackTitle"></span></p>
+      <button id="comebackButton" type="button" title="One question, then the answer">▶ Quick quiz</button>
+    </section>
+    <div class="stats" id="statsSection">
+      <p><b id="todayCount">0</b> saved today · last <span id="lastCapture">—</span></p>
+    </div>
+    <div class="empty-state" id="emptyState">
+      <p>Save a page and it becomes part of today’s recap: a slideshow of under a minute about what you saved.</p>
+    </div>
+
+  </main>
+
+  <section class="automatic" aria-label="Automatic capture">
     <div class="toggle-container">
-      <span class="toggle-label" id="toggleLabel">Automatic capture</span>
+      <span class="toggle-label" id="toggleLabel">Also save pages I spend time on</span>
       <label class="toggle-switch">
         <input type="checkbox" id="pauseToggle" aria-labelledby="toggleLabel" aria-describedby="captureHelp">
         <span class="slider"></span>
       </label>
     </div>
-  </div>
-  <p id="captureHelp" class="capture-help">Optional. Save the title and address of pages you spend time on.</p>
-  <p id="captureError" class="capture-help" role="alert" hidden>Could not save a capture. Check device storage and try saving again.</p>
+    <p id="captureHelp" class="capture-help">Saves the title and web address of pages you stay on for a while. Off unless you turn it on.</p>
+    <p class="pause-banner capture-help" id="pauseBanner">Right now only pages you save are kept.</p>
+  </section>
 
-  <!-- Pause Banner (hidden by default) -->
-  <div class="pause-banner" id="pauseBanner">
-    <span class="pause-badge">Manual only</span>
-    <span class="pause-text">Only pages you save are captured.</span>
-  </div>
-
-  <!-- Stats Section -->
-  <div class="stats" id="statsSection">
-    <div class="stat">
-      <div class="stat-number" id="todayCount">0</div>
-      <div class="stat-label">Pages today</div>
-    </div>
-    <div class="stat">
-      <div class="stat-number" id="lastCapture">—</div>
-      <div class="stat-label">Last capture</div>
-    </div>
-  </div>
-
-  <!-- Empty State (hidden by default) -->
-  <div class="empty-state" id="emptyState">
-    <h2>No captures yet</h2>
-    <p>Save a page to start your daily replay.</p>
-  </div>
-
-  <!-- Actions -->
-  <div class="actions">
-    <button class="btn-block" type="button" id="replayButton">Open Daily Replay</button>
-    <button class="btn-save" id="saveButton">
-      ⭐ Save this page
-    </button>
-    <button id="sampleReplayButton" class="sample-link" type="button">Try the five-minute sample</button>
-    <button class="btn-block" id="blockButton" disabled>
-      Skip this domain: loading...
-    </button>
-    <a class="link-edit" id="editLink" href="#">Edit skipped sites</a>
-    <form id="skipEditor" hidden>
-      <label for="skippedDomains">Skipped domains, one per line</label>
-      <textarea id="skippedDomains" rows="6" spellcheck="false" placeholder="example.com"></textarea>
-      <button class="btn-save" type="submit">Save skipped sites</button>
-      <p id="skipError" role="alert"></p>
-    </form>
-    <div class="sync-status">
-      <p id="syncStatus" role="status">Waiting to sync with the local app</p>
+  <details class="settings">
+    <summary>More</summary>
+    <div class="settings-body">
+      <button class="link-edit" type="button" id="replayButton">Backup and settings</button>
+      <button id="sampleReplayButton" class="link-edit" type="button">Try the five-minute sample</button>
+      <button class="btn-block" id="blockButton" type="button" disabled>Never save this site automatically</button>
+      <a class="link-edit" id="editLink" href="#">Edit skipped sites</a>
+      <form id="skipEditor" hidden>
+        <label for="skippedDomains">Skipped domains, one per line</label>
+        <textarea id="skippedDomains" rows="6" spellcheck="false" placeholder="example.com"></textarea>
+        <button class="btn-save" type="submit">Save skipped sites</button>
+        <p id="skipError" role="alert"></p>
+      </form>
+      <p id="syncStatus" class="capture-help" role="status"></p>
       <button id="syncButton" class="link-edit" type="button">Sync now</button>
-      <button id="desktopSetupButton" class="link-edit" type="button">Desktop companion setup</button>
+      <button id="desktopSetupButton" class="link-edit" type="button">Desktop companion (optional)</button>
+      <a class="link-edit" id="privacyLink" href="#">Privacy policy</a>
     </div>
-  </div>
+  </details>
 
-  <a class="link-edit" id="privacyLink" href="#">Privacy policy</a>
-
-  <!-- Toast Notification -->
   <div class="toast" id="toast" role="status"></div>
-
   <script src="./main.ts" type="module"></script>
 </body>
 </html>

@@ -69,6 +69,8 @@ const confirmation = document.querySelector<HTMLDialogElement>('#remove-confirma
 const sampleLink = document.querySelector<HTMLAnchorElement>('#sample-link')!;
 const query = new URLSearchParams(location.search);
 const sampleMode = query.get('sample') === '1';
+let linkedSource = query.get('source') ?? '';
+let playOnOpen = query.get('play') === '1';
 const phoneDownloadStarted = 'Phone replay download started. Move the MP4 to your phone, then choose Import replay in Second Brain.';
 const reviewQuestion = 'Without looking back, what makes your example a good fit for the idea?';
 const editor = sampleMode ? undefined : prepareReflectionEditor((date, link) => {
@@ -223,7 +225,7 @@ function showSourceSlide(day: boolean) {
   slidePassage.hidden = day || !passage;
   slidePassage.textContent = passage?.text ?? '';
   slideBack.hidden = day;
-  slideNext.textContent = day ? 'Review selected source' : 'Start recall';
+  slideNext.textContent = day ? 'Review selected source' : 'Test yourself';
   if (slides.open) slideHeading.focus();
 }
 
@@ -255,8 +257,8 @@ function show(bundle: ReplayBundle, passages: ReplayPassage[], evidence?: Source
     recallReflection.disabled = true;
   }
   text('mode', sampleMode ? 'Sample day · Fictional activity'
-    : sourceLessonActive && passage ? 'Saved-passage deep dive' : lesson ? 'Deep dive' : 'Source review');
-  text('topic', lesson?.topic ?? 'Revisit one thing');
+    : sourceLessonActive && passage ? 'Saved-passage deep dive' : lesson ? 'Deep dive' : 'Look again');
+  text('topic', lesson?.topic ?? 'One page worth a second look');
   const suggestsManualSave = !bundle.focusUrl && source?.source === 'manual' && captures.length > 1;
   text('why', lesson?.why ?? (passage
     ? 'Read your saved passage and look for one idea you can put into practice.'
@@ -427,7 +429,7 @@ async function openSource(prepare: boolean) {
       displayed = focusReplay(active, source.url);
       if (active === day.bundle) {
         day.bundle = displayed;
-        focusSource.options[0].textContent = 'Suggested source';
+        focusSource.options[0].textContent = `Suggested: ${sourceName(source)}`;
       }
     }
     if (changedVideoEvidence && !focusSource.value) day.video = false;
@@ -497,7 +499,8 @@ function prepareReplay(bundle: ReplayBundle, options: ReplayOptions = {}, select
   daily = { ...options, bundle };
   const suggested = replaySource(bundle)?.url;
   const alternatives = bundle.captures.filter(capture => capture.url !== suggested);
-  focusSource.replaceChildren(new Option(bundle.lesson ? 'Suggested deep dive' : 'Suggested source', ''),
+  focusSource.replaceChildren(new Option(bundle.lesson ? 'Suggested deep dive'
+    : `Suggested: ${sourceName(bundle.captures.find(capture => capture.url === suggested) ?? bundle.captures[0])}`, ''),
     ...alternatives.map(capture => new Option(sourceName(capture), capture.url)));
   sourcePicker.hidden = alternatives.length === 0;
   focusSource.value = alternatives.some(capture => capture.url === selection) ? selection : '';
@@ -643,6 +646,13 @@ function showSample() {
   document.getElementById('exit-sample')!.hidden = false;
   document.getElementById('download')!.hidden = true;
   prepareReplay(sampleReplay, { video: true });
+  playLinkedVideo();
+}
+
+/** A play button elsewhere in the extension leads straight to the video. */
+function playLinkedVideo() {
+  if (playOnOpen && daily?.video && !focusSource.value) void requestVideo('watch');
+  playOnOpen = false;
 }
 
 watchVideo.addEventListener('click', () => { void requestVideo('watch'); });
@@ -802,7 +812,8 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
   clearVideo();
   sampleLink.hidden = true;
   let day = dateInput.value;
-  const selection = openedDate === day ? focusSource.value : '';
+  const selection = openedDate === day ? focusSource.value : linkedSource;
+  linkedSource = '';
   if (openedDate !== day) removeButton.textContent = 'Remove this day';
   openedDate = day;
   removalState = undefined;
@@ -852,7 +863,7 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
     removeButton.textContent = 'Remove this day';
     if (removal) {
       if (removal === 'pending') {
-        status.textContent = 'Browser data removed. Desktop removal is queued.';
+        status.textContent = 'Removed from this browser. If you use the desktop companion, its copy is removed when it next connects.';
         removeButton.textContent = 'Retry desktop removal';
       } else if (removal === 'archived') {
         status.textContent = 'This date was marked as removed in the restored browser backup.';
@@ -882,9 +893,10 @@ async function openDay(focusFrom?: HTMLElement, fallbackDate?: string, destinati
     }
     status.textContent = companionLoadFailed
       ? 'Could not open the companion recap. Showing captures saved in this browser.'
-      : browserOnly ? 'Showing captures saved in this browser.' : '';
+      : browserOnly ? 'Showing pages saved in this browser.' : '';
     const prompt = prepareReplay(bundle, replayView, selection);
     editor?.show(day, prompt, reflection);
+    playLinkedVideo();
     if (focusWhenRequested && document.activeElement === focusWhenRequested) {
       document.getElementById(destination === 'reflection' ? 'reflection-heading' : 'topic')!.focus();
     }

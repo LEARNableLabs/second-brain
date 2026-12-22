@@ -34,14 +34,20 @@ describe('popup interactions', () => {
     expect(state[`captures:${getToday()}`][0].source).toBe('manual');
     expect(document.getElementById('emptyState')!.classList.contains('visible')).toBe(false);
     const replayButton = document.getElementById('replayButton')!;
-    expect(replayButton.textContent).toBe('Review today');
+    expect(replayButton.textContent).toBe('Backup and settings');
     expect(document.getElementById('sampleReplayButton')!.closest('#emptyState')).toBeNull();
     replayButton.click();
     await vi.waitFor(() => expect(chrome.tabs.create).toHaveBeenCalledWith({
       url: `chrome-extension://mock-id/replay.html?date=${getToday()}`,
     }));
   });
+  it('does not report a missing companion to people who never connected one', async () => {
+    await initPopup();
+    expect(document.getElementById('syncStatus')!.textContent).toBe('Your pages are saved in this browser.');
+    expect(document.getElementById('syncButton')!.hidden).toBe(true);
+  });
   it('retries sync from the popup and shows the result', async () => {
+    state.lastExportTimestamp = 1;
     await initPopup();
     expect(document.getElementById('syncStatus')!.textContent).toContain('unavailable');
     document.getElementById('syncButton')!.click();

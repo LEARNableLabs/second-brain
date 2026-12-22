@@ -2,6 +2,7 @@ import browser from 'webextension-polyfill';
 import { z } from 'zod';
 import { AUTOMATIC_CAPTURE_PERMISSIONS, CaptureEntrySchema, DwellTimestampsSchema, type CaptureEntry } from './types';
 import { withCaptureLock } from './capture-lock';
+import { DESCRIPTION_LIMIT } from './page-description';
 
 const prefix = 'captures:';
 const removalPrefix = 'removedDay:';
@@ -9,7 +10,10 @@ const reflectionPrefix = 'reflection:';
 const recallDraftPrefix = 'recallDraft:';
 const playbackPrefix = 'playback:';
 const layoutKey = 'captureLayout';
-const StoredCaptureSchema = CaptureEntrySchema.extend({ acknowledged: z.boolean().optional() });
+// The description stays in this browser. CaptureEntrySchema leaves it out of sync and exports.
+const StoredCaptureSchema = CaptureEntrySchema.extend({
+  acknowledged: z.boolean().optional(), description: z.string().max(DESCRIPTION_LIMIT).optional().catch(undefined),
+});
 const DaySchema = z.array(StoredCaptureSchema);
 const LegacySchema = z.record(z.string(), z.array(CaptureEntrySchema));
 export type StoredCapture = z.infer<typeof StoredCaptureSchema>;
@@ -294,6 +298,19 @@ export function writeReflection(
   });
 }
 
+/** Add to what the reader already wrote for this day, keeping the question each answer belongs to. */
+export async function addTakeaway(date: string, prompt: string, text: string): Promise<void> {
+  const current = await getReflection(date);
+  const added = text.trim();
+  if (!current) {
+    await writeReflection(date, { prompt, text: added });
+    return;
+  }
+  const combined = current.prompt === prompt ? `${current.text}\n\n${added}` : `${current.text}\n\n${prompt}\n${added}`;
+  if (combined.length > REFLECTION_LIMIT) throw new RangeError('This day’s reflection is full. Edit it in Daily Replay.');
+  await writeReflection(date, { prompt: current.prompt, text: combined }, current.revision);
+}
+
 export function hasReflectionChange(changes: Record<string, unknown>): boolean {
   return Object.keys(changes).some(key => key.startsWith(reflectionPrefix));
 }
@@ -351,7 +368,7 @@ export function hasDayRemovalChange(
     && isRemoval(newValue) && (state === undefined || newValue === state));
 }
 
-export function storeCapture(entry: CaptureEntry): Promise<boolean> {
+export function storeCapture(entry: CaptureEntry, description?: string): Promise<boolean> {
   return withCaptureLock(async () => {
     await migrateLegacy();
     if (entry.source === 'live') {
@@ -373,8 +390,9 @@ export function storeCapture(entry: CaptureEntry): Promise<boolean> {
         existing.passage = { text: entry.passage.text, savedAt };
         delete existing.acknowledged;
       }
+      if (description) existing.description = description;
     } else {
-      captures.push(CaptureEntrySchema.parse(entry));
+      captures.push({ ...CaptureEntrySchema.parse(entry), ...(description ? { description } : {}) });
     }
 
     // Chrome can revoke a permission before its onRemoved listener updates the saved setting.
@@ -384,6 +402,52 @@ export function storeCapture(entry: CaptureEntry): Promise<boolean> {
       lastCaptureTimestamp: entry.source === 'manual' ? Date.now() : entry.timestamp,
     });
     return true;
+  });
+}
+
+const PAGE_REMOVALS_KEY = 'pageRemovals';
+const PageRemovalsSchema = z.record(z.string(), z.string());
+
+/**
+ * Remove one page from this browser, with its recall drafts. Returns an undo that resolves true only when it
+ * put the page back: not after the day was removed, the page came back another way, or a newer removal took over.
+ */
+export function removeCapture(date: string, url: string): Promise<(() => Promise<boolean>) | undefined> {
+  return withCaptureLock(async () => {
+    const captures = await readDay(date);
+    const removed = captures.find(capture => capture.url === url);
+    if (!removed) return;
+    const draftKey = recallDraftPrefix + date;
+    const drafts = RecallDraftsSchema.catch([]).parse((await browser.storage.local.get(draftKey))[draftKey] ?? []);
+    const removedDrafts = drafts.filter(draft => draft.url === url);
+    // Each removal gets a token, so an older Undo cannot bring back a page that was saved and removed again since.
+    const slot = `${date} ${url}`;
+    const token = crypto.randomUUID();
+    const removals = PageRemovalsSchema.catch({}).parse((await browser.storage.local.get(PAGE_REMOVALS_KEY))[PAGE_REMOVALS_KEY] ?? {});
+    await browser.storage.local.set({
+      [prefix + date]: captures.filter(capture => capture.url !== url),
+      ...(drafts.length ? { [draftKey]: drafts.filter(draft => draft.url !== url) } : {}),
+      [PAGE_REMOVALS_KEY]: { ...removals, [slot]: token },
+    });
+    return () => withCaptureLock(async () => {
+      const owners = PageRemovalsSchema.catch({}).parse((await browser.storage.local.get(PAGE_REMOVALS_KEY))[PAGE_REMOVALS_KEY] ?? {});
+      if (owners[slot] !== token || await getDayRemoval(date)) return false;
+      const current = await readDay(date);
+      const { [slot]: _done, ...rest } = owners;
+      if (current.some(capture => capture.url === url)) {
+        await browser.storage.local.set({ [PAGE_REMOVALS_KEY]: rest });
+        return false;
+      }
+      // Bring the answers back too, without overwriting any written since the removal.
+      const now = RecallDraftsSchema.catch([]).parse((await browser.storage.local.get(draftKey))[draftKey] ?? []);
+      const kept = removedDrafts.filter(old => !now.some(draft => draft.url === old.url && draft.prompt === old.prompt));
+      await browser.storage.local.set({
+        [prefix + date]: [...current, removed].sort((a, b) => a.timestamp - b.timestamp),
+        ...(kept.length ? { [draftKey]: [...now, ...kept] } : {}),
+        [PAGE_REMOVALS_KEY]: rest,
+      });
+      return true;
+    });
   });
 }
 
